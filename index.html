@@ -3945,6 +3945,17 @@
             return { result: { success: true, message: 'गाव हटवण्यात आले.' } };
           }
 
+          case 'getOutcomeIndicatorData': {
+            const [yearParam, customPopulation] = args;
+            const rep = executeLocalOutcomeIndicatorReport(yearParam, customPopulation);
+            return { result: rep && rep.data ? rep.data : rep };
+          }
+
+          case 'generateOutcomeIndicatorReportWebApp': {
+            const [yearParam, customPopulation] = args;
+            return { result: executeLocalOutcomeIndicatorReport(yearParam, customPopulation) };
+          }
+
           case 'getDrivePhotos': {
             return { result: { success: true, folders: [], files: [] } };
           }
@@ -24435,6 +24446,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const s = String(val).trim();
           const mIso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
           if (mIso) return new Date(parseInt(mIso[1]), parseInt(mIso[2]) - 1, parseInt(mIso[3]), 12, 0, 0);
+          const mDmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+          if (mDmy) return new Date(parseInt(mDmy[3]), parseInt(mDmy[2]) - 1, parseInt(mDmy[1]), 12, 0, 0);
           const d = new Date(s);
           return isNaN(d.getTime()) ? null : d;
         };
@@ -24474,7 +24487,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           if (cnt <= 0) return;
           const code = String(r[5] || '').toUpperCase().trim();
           const comb = `${r[2] || ''} ${r[3] || ''} ${r[4] || ''} ${code}`.toLowerCase();
-          const isOpd = code.startsWith('54P') || comb.includes('बाह्य') || comb.includes('opd') || comb.includes('प्रा.आ.केंद्र');
+          const isOpd = code === '54P' || code.startsWith('54P') || comb.includes('बाह्य') || comb.includes('opd') || comb.includes('ओपीडी') || comb.includes('वैद्यकीय अधिकारी') || comb.includes('दवाखाना') || comb.includes('प्रा.आ.केंद्र');
           if (isOpd) buckets[m].passive += cnt;
           else buckets[m].active += cnt;
           buckets[m].total += cnt;
