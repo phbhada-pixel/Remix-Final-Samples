@@ -184,6 +184,7 @@ import {
   transferAllDataToSupabase
 } from './services/supabaseStore.js';
 import {
+  REQUIRED_DRIVE_EMAIL,
   extractBearerToken,
   uploadFileToGoogleDrive
 } from './services/googleDriveService.js';
@@ -407,7 +408,8 @@ app.get('/api/rpc', (req, res) => {
     configured: isSupabaseConfigured(),
     keyType,
     schemaReady: isSupabaseConfigured() && lastSupabaseError === null,
-    lastErrorCode: lastSupabaseError?.code || null
+    lastErrorCode: lastSupabaseError?.code || null,
+    requiredDriveEmail: REQUIRED_DRIVE_EMAIL
   });
 });
 
@@ -2559,18 +2561,19 @@ const ALLOWED_REPORT_MIME = {
   webp: 'image/webp'
 };
 
-app.post('/api/nwbdcp/upload-report-copy', async (req, res) => {
+app.post(['/api/nwbdcp/upload-report-copy', '/api/drive/upload-report-copy'], async (req, res) => {
   try {
     const accessToken = extractBearerToken(req);
     if (!accessToken) {
       return res.status(401).json({
         success: false,
         code: 'GOOGLE_AUTH_REQUIRED',
-        error: '⚠️ फाईल Google Drive वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.'
+        requiredDriveEmail: REQUIRED_DRIVE_EMAIL,
+        error: `⚠️ फाईल Google Drive (${REQUIRED_DRIVE_EMAIL}) वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.`
       });
     }
 
-    const { sampleId, fileData, fileName, user = 'Web User', userEmail = '', replacementReason = '' } = req.body || {};
+    const { sampleId, fileData, fileName, module = 'NWBDCP', replacementReason = '' } = req.body || {};
     if (!fileData || !fileName) {
       return res.status(400).json({ success: false, error: '⚠️ कृपया अहवालाची प्रत (फाईल) निवडा.' });
     }
@@ -2595,6 +2598,7 @@ app.post('/api/nwbdcp/upload-report-copy', async (req, res) => {
       return res.status(400).json({ success: false, error: '⚠️ फाईलचा आकार १५ MB पेक्षा जास्त असू शकत नाही.' });
     }
 
+    const normalizedModule = String(module || 'NWBDCP').toUpperCase() === 'DENGUE' ? 'DENGUE' : 'NWBDCP';
     const uploaded = await uploadFileToGoogleDrive({
       accessToken,
       sampleId,
@@ -2602,12 +2606,12 @@ app.post('/api/nwbdcp/upload-report-copy', async (req, res) => {
       fileBuffer,
       ext,
       mimeType: ALLOWED_REPORT_MIME[ext],
-      userEmail: userEmail || user
+      module: normalizedModule
     });
 
     const reportCopy = await recordGoogleDriveFileInSupabase({
       sampleId,
-      module: 'NWBDCP',
+      module: normalizedModule,
       driveFileId: uploaded.driveFileId,
       fileName: uploaded.fileName,
       webViewLink: uploaded.webViewLink,
@@ -2623,7 +2627,7 @@ app.post('/api/nwbdcp/upload-report-copy', async (req, res) => {
 
     return res.json({
       success: true,
-      message: '✅ प्रयोगशाळा अहवालाची प्रत Google Drive वर अपलोड होऊन लिंक Supabase मध्ये जतन झाली!',
+      message: `✅ प्रयोगशाळा अहवालाची प्रत Google Drive (${uploaded.uploadedBy}) वर अपलोड होऊन लिंक Supabase मध्ये जतन झाली!`,
       reportCopy: {
         ...reportCopy,
         previewUrl: uploaded.previewUrl,
@@ -2631,10 +2635,11 @@ app.post('/api/nwbdcp/upload-report-copy', async (req, res) => {
       }
     });
   } catch (err) {
-    console.error('Error uploading NWBDCP report copy to Google Drive:', err.message);
+    console.error('Error uploading report copy to Google Drive:', err.message);
     return res.status(err.statusCode || 500).json({
       success: false,
       code: err.code || 'UPLOAD_ERROR',
+      requiredDriveEmail: REQUIRED_DRIVE_EMAIL,
       error: err.message || '⚠️ अहवालाची प्रत अपलोड करण्यात अडचण आली.'
     });
   }

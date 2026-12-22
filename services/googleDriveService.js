@@ -1,9 +1,15 @@
 // Google Drive REST v3 helper using client-side OAuth Bearer tokens.
 // Zero server-side OAuth secrets or redirect flows — tokens come from Authorization: Bearer <token>.
+// Strictly enforces that uploaded files go ONLY to the configured Google Drive account (nhpbhada@gmail.com).
 
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
-const ROOT_FOLDER_NAME = 'PHC_Bhada_NWBDCP_Reports';
+const NWBDCP_ROOT_FOLDER = 'PHC_Bhada_NWBDCP_Reports';
+const DENGUE_ROOT_FOLDER = 'PHC_Bhada_Dengue_Reports';
+
+export const REQUIRED_DRIVE_EMAIL = String(
+  process.env.GOOGLE_DRIVE_ACCOUNT_EMAIL || 'nhpbhada@gmail.com'
+).trim().toLowerCase();
 
 function formatBytes(bytes) {
   const n = Number(bytes) || 0;
@@ -48,6 +54,39 @@ async function driveRequest(url, accessToken, options = {}) {
   return res.json();
 }
 
+export async function verifyGoogleDriveAccount(accessToken, expectedEmail = REQUIRED_DRIVE_EMAIL) {
+  if (!accessToken) {
+    const err = new Error(`Google Drive (${expectedEmail}) साठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.`);
+    err.statusCode = 401;
+    err.code = 'GOOGLE_AUTH_REQUIRED';
+    throw err;
+  }
+
+  const about = await driveRequest(
+    `${DRIVE_API_BASE}/about?fields=user(emailAddress,displayName)`,
+    accessToken
+  );
+
+  const actualEmail = String(about?.user?.emailAddress || '').trim().toLowerCase();
+  const targetEmail = String(expectedEmail || REQUIRED_DRIVE_EMAIL).trim().toLowerCase();
+
+  if (!actualEmail || actualEmail !== targetEmail) {
+    const err = new Error(
+      `⚠️ चुकीचे Google खाते (${actualEmail || 'अज्ञात'}). सर्व फाईल्स फक्त ${targetEmail} या Google Drive वरच अपलोड करणे अनिवार्य आहे.`
+    );
+    err.statusCode = 403;
+    err.code = 'GOOGLE_DRIVE_WRONG_ACCOUNT';
+    err.actualEmail = actualEmail;
+    err.expectedEmail = targetEmail;
+    throw err;
+  }
+
+  return {
+    email: actualEmail,
+    displayName: about?.user?.displayName || actualEmail
+  };
+}
+
 export async function findOrCreateDriveFolder(accessToken, folderName, parentId = null) {
   const safeName = escapeDriveQueryValue(folderName);
   let query = `mimeType = 'application/vnd.google-apps.folder' and name = '${safeName}' and trashed = false`;
@@ -83,30 +122,27 @@ export async function uploadFileToGoogleDrive({
   fileBuffer,
   ext,
   mimeType,
-  userEmail = ''
+  module = 'NWBDCP'
 }) {
-  if (!accessToken) {
-    const err = new Error('Google Drive साठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.');
-    err.statusCode = 401;
-    err.code = 'GOOGLE_AUTH_REQUIRED';
-    throw err;
-  }
+  // Always verify the OAuth token actually belongs to nhpbhada@gmail.com before creating/uploading anything
+  const verifiedUser = await verifyGoogleDriveAccount(accessToken, REQUIRED_DRIVE_EMAIL);
 
   const cleanSampleId = String(sampleId || `GENERIC_${Date.now()}`).replace(/[^a-zA-Z0-9_\-]/g, '_');
   const yearFolder = String(new Date().getFullYear());
   const monthFolder = String(new Date().getMonth() + 1).padStart(2, '0');
+  const rootFolderName = String(module).toUpperCase() === 'DENGUE' ? DENGUE_ROOT_FOLDER : NWBDCP_ROOT_FOLDER;
 
-  const rootId = await findOrCreateDriveFolder(accessToken, ROOT_FOLDER_NAME);
+  const rootId = await findOrCreateDriveFolder(accessToken, rootFolderName);
   const yearId = await findOrCreateDriveFolder(accessToken, yearFolder, rootId);
   const monthId = await findOrCreateDriveFolder(accessToken, monthFolder, yearId);
 
   const safeExt = String(ext || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pdf';
   const savedFileName = `REP_${cleanSampleId}_${Date.now()}.${safeExt}`;
-  const folderPath = `${ROOT_FOLDER_NAME}/${yearFolder}/${monthFolder}`;
+  const folderPath = `${rootFolderName}/${yearFolder}/${monthFolder}`;
 
   const metadata = {
     name: savedFileName,
-    description: `PHC Bhada NWBDCP Lab Report — Sample: ${cleanSampleId} (Original: ${fileName})`,
+    description: `PHC Bhada ${module} Lab Report — ID: ${cleanSampleId} (Original: ${fileName})`,
     parents: [monthId]
   };
 
@@ -150,6 +186,6 @@ export async function uploadFileToGoogleDrive({
     webContentLink,
     previewUrl,
     uploadedAt,
-    uploadedBy: userEmail || 'Google Drive User'
+    uploadedBy: verifiedUser.email
   };
 }

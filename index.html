@@ -6096,7 +6096,7 @@
                   <span>📎 प्रयोगशाळा अहवालाची प्रत (Report Copy) <span style="color:#dc2626;">* (अनिवार्य)</span>:</span>
                 </label>
                 <div style="font-size:11.5px; color:#64748b; margin-bottom:8px;">
-                  मान्य फाईल प्रकार: <b>PDF, JPG, JPEG, PNG, WEBP</b> (कमाल मर्यादा: १५ MB). सर्व फाईल्स <b>Google Drive</b> वर जतन होतात (डेटाबेस लिंक: Supabase).
+                  मान्य फाईल प्रकार: <b>PDF, JPG, JPEG, PNG, WEBP</b> (कमाल मर्यादा: १५ MB). सर्व फाईल्स फक्त <b>Google Drive (nhpbhada@gmail.com)</b> वर जतन होतात (डेटाबेस लिंक: Supabase).
                 </div>
                 <div data-gdrive-auth-slot style="margin-bottom:8px;"></div>
                 
@@ -9237,8 +9237,9 @@
                 <!-- Common Upload File -->
                 <div style="grid-column:span 2;">
                   <label class="form-label" style="font-weight:700; color:#1a365d;">
-                    📎 GMC एकत्रित अहवाल पत्र स्कॅन प्रत (Upload Consolidated Batch PDF / Image)
+                    📎 GMC एकत्रित अहवाल पत्र स्कॅन प्रत (Google Drive: nhpbhada@gmail.com)
                   </label>
+                  <div data-gdrive-auth-slot style="margin-bottom:6px;"></div>
                   <div style="display:flex; gap:10px; align-items:center;">
                     <input type="file" id="dgBatchReportFile" accept="image/*,.pdf" class="form-control" style="font-size:12px; padding:6px;" onchange="handleBatchFileUpload(event)">
                     <button type="button" class="sheet-btn" id="btnBatchFileClear" style="display:none; padding:6px 12px; font-size:12px; background:#e2e8f0; color:#4a5568;" onclick="removeBatchFile()">काढून टाका</button>
@@ -10374,6 +10375,11 @@
           <button type="button" class="sheet-btn dg-disease-btn" id="btnDiseaseDengue" style="padding:4px 10px; font-size:12px; font-weight:700; background:#edf2f7; color:#4a5568;" onclick="switchReportDiseaseTab('dengue')">🦟 फक्त डेंगी</button>
           <button type="button" class="sheet-btn dg-disease-btn" id="btnDiseaseChik" style="padding:4px 10px; font-size:12px; font-weight:700; background:#edf2f7; color:#4a5568;" onclick="switchReportDiseaseTab('chikungunya')">🦠 फक्त चिकनगुनिया</button>
         </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <span style="font-size:12px; color:#1e40af; font-weight:700;">☁️ सर्व प्रयोगशाळा अहवाल फाईल्स Google Drive (nhpbhada@gmail.com) वर जतन केल्या जातील:</span>
+        <div data-gdrive-auth-slot></div>
       </div>
 
       <input type="hidden" id="dgModalPatientId" value="">
@@ -19177,7 +19183,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
     }
 
-    function saveLabReportModal() {
+    async function saveLabReportModal() {
       const patientId = document.getElementById('dgModalPatientId').value;
       if (!patientId) {
         showToast('⚠️ रुग्ण आयडी आढळला नाही.');
@@ -19185,6 +19191,51 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
 
       const activeDisease = document.getElementById('dgModalActiveDisease').value || 'both';
+      let dengueFileVal = mModalDengueFileBase64 || '';
+      let dengueFileName = mModalDengueFileName || '';
+      let chikFileVal = mModalChikFileBase64 || '';
+      let chikFileName = mModalChikFileName || '';
+
+      const btnSave = document.getElementById('btnSaveLabReportModal');
+      const msgEl = document.getElementById('dgModalSaveMsg');
+      if (btnSave) {
+        btnSave.disabled = true;
+        btnSave.textContent = '⏳ सेव्ह होत आहे...';
+      }
+      if (msgEl) msgEl.textContent = 'प्रयोगशाळा अहवाल नोंदविला जात आहे...';
+
+      try {
+        if (dengueFileVal && dengueFileVal.startsWith('data:') && window.uploadReportToGoogleDrive) {
+          if (msgEl) msgEl.textContent = '☁️ डेंगी अहवाल Google Drive (nhpbhada@gmail.com) वर अपलोड होत आहे...';
+          const up = await window.uploadReportToGoogleDrive({
+            sampleId: `${patientId}_DENGUE`,
+            fileData: dengueFileVal,
+            fileName: dengueFileName || `${patientId}_dengue_report.pdf`,
+            module: 'DENGUE'
+          });
+          dengueFileVal = up.reportFileUrl;
+          dengueFileName = up.reportFileName;
+        }
+        if (chikFileVal && chikFileVal.startsWith('data:') && window.uploadReportToGoogleDrive) {
+          if (msgEl) msgEl.textContent = '☁️ चिकनगुनिया अहवाल Google Drive (nhpbhada@gmail.com) वर अपलोड होत आहे...';
+          const up = await window.uploadReportToGoogleDrive({
+            sampleId: `${patientId}_CHIK`,
+            fileData: chikFileVal,
+            fileName: chikFileName || `${patientId}_chik_report.pdf`,
+            module: 'DENGUE'
+          });
+          chikFileVal = up.reportFileUrl;
+          chikFileName = up.reportFileName;
+        }
+      } catch (uploadErr) {
+        if (btnSave) {
+          btnSave.disabled = false;
+          btnSave.textContent = '💾 अहवाल सेव्ह करा (Save Report)';
+        }
+        if (msgEl) msgEl.textContent = '⚠️ ' + uploadErr.message;
+        alert('⚠️ ' + uploadErr.message);
+        return;
+      }
 
       const payload = {
         id: patientId,
@@ -19194,24 +19245,16 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         dengueReportDate: document.getElementById('dgModalDengueReportDate')?.value || '',
         dengueTestType: document.getElementById('dgModalDengueTestType')?.value || 'NS1 Ag ELISA',
         dengueRemarks: document.getElementById('dgModalDengueRemarks')?.value || '',
-        dengueReportFile: mModalDengueFileBase64 || '',
-        dengueReportFileName: mModalDengueFileName || '',
+        dengueReportFile: dengueFileVal,
+        dengueReportFileName: dengueFileName,
         chikungunyaResult: document.getElementById('dgModalChikResult')?.value || 'Pending',
         chikungunyaReportRef: document.getElementById('dgModalChikReportRef')?.value || '',
         chikungunyaReportDate: document.getElementById('dgModalChikReportDate')?.value || '',
         chikungunyaTestType: document.getElementById('dgModalChikTestType')?.value || 'Chikungunya IgM ELISA',
         chikungunyaRemarks: document.getElementById('dgModalChikRemarks')?.value || '',
-        chikungunyaReportFile: mModalChikFileBase64 || '',
-        chikungunyaReportFileName: mModalChikFileName || ''
+        chikungunyaReportFile: chikFileVal,
+        chikungunyaReportFileName: chikFileName
       };
-
-      const btnSave = document.getElementById('btnSaveLabReportModal');
-      const msgEl = document.getElementById('dgModalSaveMsg');
-      if (btnSave) {
-        btnSave.disabled = true;
-        btnSave.textContent = '⏳ सेव्ह होत आहे...';
-      }
-      if (msgEl) msgEl.textContent = 'प्रयोगशाळा अहवाल नोंदविला जात आहे...';
 
       google.script.run
         .withSuccessHandler(res => {
@@ -19262,11 +19305,15 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       if (downloadBtn) {
         downloadBtn.href = fileData;
+        downloadBtn.target = fileData.startsWith('http') ? '_blank' : '_self';
         downloadBtn.download = fileName;
       }
 
       if (contentEl) {
-        if (fileData.startsWith('data:application/pdf') || fileData.endsWith('.pdf')) {
+        const driveMatch = String(fileData).match(/\/d\/([a-zA-Z0-9_\-]+)/);
+        if (driveMatch) {
+          contentEl.innerHTML = `<iframe src="https://drive.google.com/file/d/${driveMatch[1]}/preview" allow="autoplay" style="width:100%; height:550px; border:none; border-radius:6px;"></iframe>`;
+        } else if (fileData.startsWith('data:application/pdf') || fileData.endsWith('.pdf')) {
           contentEl.innerHTML = `<iframe src="${fileData}" style="width:100%; height:550px; border:none; border-radius:6px;"></iframe>`;
         } else {
           contentEl.innerHTML = `<img src="${fileData}" alt="Report" style="max-width:100%; max-height:550px; object-fit:contain; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">`;
@@ -19573,7 +19620,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (modal) modal.style.display = 'flex';
     }
 
-    function saveBatchLabReport() {
+    async function saveBatchLabReport() {
       const selDate = document.getElementById('dgBatchSelectDate')?.value;
       if (!selDate) {
         alert('⚠️ कृपया प्रथम नमुना पाठवल्याचा दिनांक निवडा.');
@@ -19618,18 +19665,6 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         });
       });
 
-      const payload = {
-        dateCollection: selDate,
-        targetDisease: mActiveBatchDisease,
-        reportRefNo: reportRefNo,
-        reportReceivedDate: reportDate,
-        testType: testType,
-        reportFile: mBatchReportFileBase64 || '',
-        reportFileName: mBatchReportFileName || '',
-        commonRemarks: commonRemarks,
-        patientResults: patientResults
-      };
-
       const btnSave = document.getElementById('btnSaveBatchReport');
       const statusMsg = document.getElementById('dgBatchSaveStatusMsg');
       if (btnSave) {
@@ -19637,6 +19672,43 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         btnSave.textContent = '⏳ अहवाल सेव्ह होत आहेत...';
       }
       if (statusMsg) statusMsg.textContent = 'सर्व रुग्णांचे अहवाल सेव्ह होत आहेत, कृपया थांबा...';
+
+      let batchFileVal = mBatchReportFileBase64 || '';
+      let batchFileName = mBatchReportFileName || '';
+
+      try {
+        if (batchFileVal && batchFileVal.startsWith('data:') && window.uploadReportToGoogleDrive) {
+          if (statusMsg) statusMsg.textContent = '☁️ एकत्रित अहवाल फाईल Google Drive (nhpbhada@gmail.com) वर अपलोड होत आहे...';
+          const up = await window.uploadReportToGoogleDrive({
+            sampleId: `DENGUE_BATCH_${selDate.replace(/[^0-9]/g, '') || Date.now()}`,
+            fileData: batchFileVal,
+            fileName: batchFileName || `GMC_Batch_${selDate}.pdf`,
+            module: 'DENGUE'
+          });
+          batchFileVal = up.reportFileUrl;
+          batchFileName = up.reportFileName;
+        }
+      } catch (uploadErr) {
+        if (btnSave) {
+          btnSave.disabled = false;
+          btnSave.textContent = '💾 संपूर्ण बॅचचा एकत्रित अहवाल सेव्ह करा (Save Complete Batch Report)';
+        }
+        if (statusMsg) statusMsg.textContent = '⚠️ ' + uploadErr.message;
+        alert('⚠️ ' + uploadErr.message);
+        return;
+      }
+
+      const payload = {
+        dateCollection: selDate,
+        targetDisease: mActiveBatchDisease,
+        reportRefNo: reportRefNo,
+        reportReceivedDate: reportDate,
+        testType: testType,
+        reportFile: batchFileVal,
+        reportFileName: batchFileName,
+        commonRemarks: commonRemarks,
+        patientResults: patientResults
+      };
 
       google.script.run
         .withSuccessHandler(res => {
@@ -20636,11 +20708,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       <div style="margin-bottom:16px;">
         <label style="font-weight:800; font-size:13px; color:#0369a1; margin-bottom:4px; display:block;">
-          📎 नवीन अहवाल प्रत निवडा (New Report Copy) <span style="color:#dc2626;">*</span>:
+          📎 नवीन अहवाल प्रत निवडा (New Report Copy — Google Drive: nhpbhada@gmail.com) <span style="color:#dc2626;">*</span>:
         </label>
         <div style="font-size:11.5px; color:#64748b; margin-bottom:8px;">
           मान्य फाईल: PDF, JPG, JPEG, PNG, WEBP (कमाल १५ MB)
         </div>
+        <div data-gdrive-auth-slot style="margin-bottom:8px;"></div>
         <input type="file" id="nwbdcpReplaceRepFileInput" accept=".pdf,image/jpeg,image/png,image/webp" class="mui-form-control" style="font-weight:600;">
       </div>
 
@@ -22176,7 +22249,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         try {
           const authInfo = await (window.ensureGoogleDriveAuth ? window.ensureGoogleDriveAuth() : Promise.resolve(null));
           if (!authInfo || !authInfo.accessToken) {
-            alert('⚠️ फाईल Google Drive वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.');
+            alert('⚠️ फाईल Google Drive (nhpbhada@gmail.com) वर अपलोड करण्यासाठी आधी "Sign in with Google (nhpbhada@gmail.com)" वर क्लिक करून लॉगिन करा.');
             return;
           }
 
@@ -22191,17 +22264,18 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
               fileData: selectedLabReportFileObj.fileData,
               fileName: selectedLabReportFileObj.fileName,
               fileType: selectedLabReportFileObj.fileType,
+              module: 'NWBDCP',
               user: authInfo.email || 'Web User',
               userEmail: authInfo.email || ''
             })
           }).then(async r => ({ status: r.status, data: await r.json() }));
 
-          if (uploadRes.status === 401 && window.clearGoogleDriveToken) {
+          if ((uploadRes.status === 401 || uploadRes.status === 403) && window.clearGoogleDriveToken) {
             window.clearGoogleDriveToken();
           }
 
           if (!uploadRes.data || !uploadRes.data.success || !uploadRes.data.reportCopy) {
-            alert('⚠️ Google Drive वर अहवालाची प्रत अपलोड करण्यात अडचण आली.\n' + (uploadRes.data?.error || ''));
+            alert('⚠️ Google Drive (nhpbhada@gmail.com) वर अहवालाची प्रत अपलोड करण्यात अडचण आली.\n' + (uploadRes.data?.error || ''));
             return;
           }
 
@@ -22380,7 +22454,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             })
           }).then(async r => ({ status: r.status, data: await r.json() }));
 
-          if (uploadRes.status === 401 && window.clearGoogleDriveToken) {
+          if ((uploadRes.status === 401 || uploadRes.status === 403) && window.clearGoogleDriveToken) {
             window.clearGoogleDriveToken();
           }
 
@@ -23893,11 +23967,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
 </script>
 
-<!-- Client-side Firebase Auth (Google Drive OAuth, in-memory token cache only) -->
+<!-- Client-side Firebase Auth (Google Drive OAuth, strictly locked to nhpbhada@gmail.com, in-memory token cache only) -->
 <script type="module">
   import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
   import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 
+  const REQUIRED_DRIVE_EMAIL = 'nhpbhada@gmail.com';
   const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
   const GOOGLE_SVG = `<svg width="18" height="18" viewBox="0 0 48 48" style="display:block;">
     <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
@@ -23919,11 +23994,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
   function renderGoogleDriveAuthSlots() {
     const slots = document.querySelectorAll('[data-gdrive-auth-slot]');
+    const signedEmail = String(currentGoogleUser?.email || '').trim().toLowerCase();
+    const isConnected = Boolean(currentGoogleUser && cachedAccessToken && signedEmail === REQUIRED_DRIVE_EMAIL);
     slots.forEach(slot => {
-      if (currentGoogleUser && cachedAccessToken) {
+      if (isConnected) {
         slot.innerHTML = `
           <div style="display:inline-flex; align-items:center; gap:8px; background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; padding:5px 10px; border-radius:20px; font-size:12px; font-weight:700;">
-            <span>☁️ Drive: ${escapeHtmlAttr(currentGoogleUser.email || 'Connected')}</span>
+            <span>☁️ Drive: ${escapeHtmlAttr(REQUIRED_DRIVE_EMAIL)}</span>
             <button type="button" data-gdrive-signout style="background:#ffffff; border:1px solid #a7f3d0; color:#065f46; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer;">Sign out</button>
           </div>
         `;
@@ -23933,13 +24010,25 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         slot.innerHTML = `
           <button type="button" class="gsi-material-button" data-gdrive-signin ${isSigningIn ? 'disabled' : ''}>
             <span class="gsi-material-button-icon">${GOOGLE_SVG}</span>
-            <span>${isSigningIn ? 'Connecting...' : 'Sign in with Google'}</span>
+            <span>${isSigningIn ? 'Connecting...' : `Sign in with Google (${REQUIRED_DRIVE_EMAIL})`}</span>
           </button>
         `;
         const inBtn = slot.querySelector('[data-gdrive-signin]');
         if (inBtn) inBtn.addEventListener('click', () => window.googleDriveSignIn());
       }
     });
+  }
+
+  async function verifyDriveTokenEmail(accessToken, authUserEmail = '') {
+    const aboutRes = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (!aboutRes.ok) {
+      const errBody = await aboutRes.text().catch(() => '');
+      throw new Error(`Google Drive खाते तपासता आले नाही (${aboutRes.status}): ${errBody.slice(0, 120)}`);
+    }
+    const about = await aboutRes.json();
+    return String(about?.user?.emailAddress || authUserEmail || '').trim().toLowerCase();
   }
 
   async function initGoogleDriveAuth() {
@@ -23951,11 +24040,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       DRIVE_SCOPES.forEach(s => providerInstance.addScope(s));
       providerInstance.setCustomParameters({
         prompt: 'select_account',
-        login_hint: 'nhpbhada@gmail.com'
+        login_hint: REQUIRED_DRIVE_EMAIL
       });
 
       onAuthStateChanged(authInstance, (user) => {
-        if (user && cachedAccessToken) {
+        const email = String(user?.email || '').trim().toLowerCase();
+        if (user && cachedAccessToken && email === REQUIRED_DRIVE_EMAIL) {
           currentGoogleUser = user;
         } else if (!isSigningIn) {
           currentGoogleUser = null;
@@ -23979,16 +24069,28 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (!cred?.accessToken) {
         throw new Error('Google Drive access token मिळाला नाही.');
       }
+
+      const verifiedEmail = await verifyDriveTokenEmail(cred.accessToken, result.user?.email || '');
+      if (verifiedEmail !== REQUIRED_DRIVE_EMAIL) {
+        cachedAccessToken = null;
+        currentGoogleUser = null;
+        await signOut(authInstance).catch(() => {});
+        const msg = `⚠️ चुकीचे Google खाते (${verifiedEmail || 'अज्ञात'}). Google Drive साठी फक्त ${REQUIRED_DRIVE_EMAIL} या खात्यानेच साइन-इन करणे आवश्यक आहे.`;
+        alert(msg);
+        if (window.showToast) window.showToast(msg, 'error');
+        return null;
+      }
+
       cachedAccessToken = cred.accessToken;
       currentGoogleUser = result.user;
       if (window.showToast) {
-        window.showToast(`✅ Google Drive कनेक्ट झाले: ${currentGoogleUser.email || ''}`, 'success');
+        window.showToast(`✅ Google Drive कनेक्ट झाले: ${REQUIRED_DRIVE_EMAIL}`, 'success');
       }
-      return { accessToken: cachedAccessToken, email: currentGoogleUser.email || '' };
+      return { accessToken: cachedAccessToken, email: REQUIRED_DRIVE_EMAIL };
     } catch (err) {
       console.error('Google Drive sign-in error:', err);
       if (window.showToast) {
-        window.showToast('⚠️ Google Sign-In रद्द झाले किंवा ब्लॉक झाले. पॉप-अप allow करून पुन्हा प्रयत्न करा.', 'warning');
+        window.showToast('⚠️ Google Sign-In रद्द झाले किंवा ब्लॉक झाले. पॉप-अप allow करून nhpbhada@gmail.com ने लॉगिन करा.', 'warning');
       }
       return null;
     } finally {
@@ -24011,14 +24113,39 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
   window.clearGoogleDriveToken = function() {
     cachedAccessToken = null;
+    currentGoogleUser = null;
     renderGoogleDriveAuthSlots();
   };
 
   window.ensureGoogleDriveAuth = async function() {
-    if (cachedAccessToken && currentGoogleUser) {
-      return { accessToken: cachedAccessToken, email: currentGoogleUser.email || '' };
+    const email = String(currentGoogleUser?.email || '').trim().toLowerCase();
+    if (cachedAccessToken && currentGoogleUser && email === REQUIRED_DRIVE_EMAIL) {
+      return { accessToken: cachedAccessToken, email: REQUIRED_DRIVE_EMAIL };
     }
     return window.googleDriveSignIn();
+  };
+
+  window.uploadReportToGoogleDrive = async function({ sampleId, fileData, fileName, module = 'NWBDCP', replacementReason = '' }) {
+    const authInfo = await window.ensureGoogleDriveAuth();
+    if (!authInfo || !authInfo.accessToken) {
+      throw new Error(`फाईल Google Drive (${REQUIRED_DRIVE_EMAIL}) वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.`);
+    }
+    const res = await fetch('/api/drive/upload-report-copy', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${authInfo.accessToken}`
+      },
+      body: JSON.stringify({ sampleId, fileData, fileName, module, replacementReason })
+    });
+    const data = await res.json();
+    if (res.status === 401 || res.status === 403) {
+      window.clearGoogleDriveToken();
+    }
+    if (!res.ok || !data?.success || !data?.reportCopy) {
+      throw new Error(data?.error || 'Google Drive वर फाईल अपलोड करताना त्रुटी आली.');
+    }
+    return data.reportCopy;
   };
 
   initGoogleDriveAuth();
