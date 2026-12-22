@@ -78,21 +78,12 @@ export function getSupabaseClient() {
 }
 
 export function assertSupabaseConfigured() {
-  const { keyType } = getSupabaseConfig();
   const client = getSupabaseClient();
   if (!client) {
     const err = new Error(
       'Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables.'
     );
     err.code = 'SUPABASE_NOT_CONFIGURED';
-    err.statusCode = 503;
-    throw err;
-  }
-  if (keyType === 'publishable') {
-    const err = new Error(
-      'SUPABASE_SERVICE_ROLE_KEY is currently set to a publishable key (sb_publishable_...). Replace it with your Supabase Secret API key (sb_secret_...) or legacy service_role key so server-side database access can bypass Row Level Security.'
-    );
-    err.code = 'SUPABASE_WRONG_KEY_TYPE';
     err.statusCode = 503;
     throw err;
   }

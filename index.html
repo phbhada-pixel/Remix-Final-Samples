@@ -117,10 +117,20 @@
       const isStaticHosting = (typeof window !== 'undefined' && window.location && (
         window.location.hostname.endsWith('github.io') ||
         window.location.protocol === 'file:' ||
-        window.location.hostname.includes('github')
+        window.location.hostname.includes('github') ||
+        new URLSearchParams(window.location.search).get('static') === '1'
       ));
 
       let serverUnavailable = isStaticHosting;
+      if (typeof window !== 'undefined') {
+        window.isStaticHostingMode = isStaticHosting;
+        window.__STATIC_NWBDCP_DATA__ = window.__STATIC_NWBDCP_DATA__ || {
+          waterSources: [],
+          sampleDispatches: [],
+          retests: [],
+          auditLogs: []
+        };
+      }
 
       // LocalStorage persistence disabled: all data is stored exclusively in Supabase PostgreSQL.
       function getLocalStore(key, defaultVal) {
@@ -135,6 +145,419 @@
       }
 
       const defaultSnap = {};
+      let staticSupabaseCfg = null;
+      let staticSupabaseHydrated = false;
+      let staticSupabasePromise = null;
+
+      function parseSupabaseKeyType(k) {
+        return String(k || '').trim();
+      }
+
+      async function loadStaticSupabaseConfig() {
+        if (staticSupabaseCfg) return staticSupabaseCfg;
+        try {
+          const res = await fetch('./supabase-client-config.json', { cache: 'no-store' });
+          if (res.ok) {
+            const cfg = await res.json();
+            const url = String(cfg?.url || '').trim().replace(/\/+$/, '');
+            const key = parseSupabaseKeyType(cfg?.publishableKey || cfg?.anonKey);
+            if (url && key) {
+              staticSupabaseCfg = { url, key };
+              return staticSupabaseCfg;
+            }
+          }
+        } catch (err) {
+          console.warn('[SupabaseStatic] Config fetch warning:', err.message);
+        }
+        return null;
+      }
+
+      async function sbRestSelectAll(cfg, table, orderCol = '') {
+        const rows = [];
+        const pageSize = 1000;
+        let from = 0;
+        const orderQuery = orderCol ? `&order=${encodeURIComponent(orderCol)}` : '';
+        while (true) {
+          const to = from + pageSize - 1;
+          const res = await fetch(`${cfg.url}/rest/v1/${encodeURIComponent(table)}?select=*${orderQuery}`, {
+            headers: {
+              apikey: cfg.key,
+              Authorization: `Bearer ${cfg.key}`,
+              Range: `${from}-${to}`,
+              'Range-Unit': 'items'
+            }
+          });
+          if (!res.ok) {
+            console.warn(`[SupabaseStatic] Read ${table} returned ${res.status}`);
+            break;
+          }
+          const batch = await res.json();
+          if (!Array.isArray(batch) || batch.length === 0) break;
+          rows.push(...batch);
+          if (batch.length < pageSize) break;
+          from += pageSize;
+        }
+        return rows;
+      }
+
+      async function sbRestUpsert(table, rows, onConflict = 'id') {
+        const cfg = await loadStaticSupabaseConfig();
+        if (!cfg || !Array.isArray(rows) || rows.length === 0) return { success: false, error: 'Supabase config missing' };
+        const q = onConflict ? `?on_conflict=${encodeURIComponent(onConflict)}` : '';
+        const res = await fetch(`${cfg.url}/rest/v1/${encodeURIComponent(table)}${q}`, {
+          method: 'POST',
+          headers: {
+            apikey: cfg.key,
+            Authorization: `Bearer ${cfg.key}`,
+            'Content-Type': 'application/json',
+            Prefer: 'resolution=merge-duplicates,return=minimal'
+          },
+          body: JSON.stringify(rows)
+        });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => '');
+          return { success: false, error: `Supabase upsert failed (${res.status}): ${txt.slice(0, 180)}` };
+        }
+        return { success: true };
+      }
+
+      async function sbRestDelete(table, queryString) {
+        const cfg = await loadStaticSupabaseConfig();
+        if (!cfg) return { success: false, error: 'Supabase config missing' };
+        const res = await fetch(`${cfg.url}/rest/v1/${encodeURIComponent(table)}?${queryString}`, {
+          method: 'DELETE',
+          headers: {
+            apikey: cfg.key,
+            Authorization: `Bearer ${cfg.key}`
+          }
+        });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => '');
+          return { success: false, error: `Supabase delete failed (${res.status}): ${txt.slice(0, 180)}` };
+        }
+        return { success: true };
+      }
+
+      function rebuildClientMasterFromEmployees(emps) {
+        clientMasterData = (emps || []).map(e => ({
+          id: e.id || '',
+          upkendra: e.upkendra || '',
+          employeeName: e.employeeName || '',
+          designation: e.designation || '',
+          category: e.category || '',
+          bsCode: e.bsCode || '',
+          mobile: e.mobile || '',
+          villageList: Array.isArray(e.villageList) ? e.villageList : []
+        }));
+      }
+
+      async function ensureStaticSupabaseHydrated(force = false) {
+        if (staticSupabaseHydrated && !force) return true;
+        if (staticSupabasePromise && !force) return staticSupabasePromise;
+
+        staticSupabasePromise = (async () => {
+          const cfg = await loadStaticSupabaseConfig();
+          if (!cfg) return false;
+
+          const MARATHI_MONTHS_ORDER = [
+            'जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून',
+            'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'
+          ];
+          const monthIdx = (name) => {
+            const s = String(name || '');
+            const i = MARATHI_MONTHS_ORDER.findIndex(m => s.includes(m));
+            return i >= 0 ? i : 99;
+          };
+          const monthDocId = (name) => {
+            const idx = monthIdx(name);
+            return idx < 12 ? `MONTH_2026_${String(idx + 1).padStart(2, '0')}` : `MONTH_${String(name || '').replace(/\s+/g, '_').slice(0, 48)}`;
+          };
+          const deriveEmpCat = (designation = '', explicit = '') => {
+            if (explicit) return String(explicit);
+            const d = String(designation || '');
+            const low = d.toLowerCase();
+            if (d.includes('आशा') || low.includes('asha')) return 'ASHA';
+            if (d.includes('सेविका') || low.includes('anm')) return 'ANM';
+            if (d.includes('वैद्यकीय') || d.includes('प्रा.आ.केंद्र') || low.includes('opd') || low.includes('mo')) return 'MO';
+            return 'MPW';
+          };
+          const toDateObj = (v) => {
+            if (!v) return new Date();
+            const d = new Date(String(v));
+            return isNaN(d.getTime()) ? new Date() : d;
+          };
+
+          const [subRows, vilMasterRows, empRows, monthRows, bsRows, vilDetailRows, dengueRows, transferRows, waterRows, dispatchRows, retestRows, logRows, fileRows] = await Promise.all([
+            sbRestSelectAll(cfg, 'NVBDCP_Subcenters', 'id.asc'),
+            sbRestSelectAll(cfg, 'NVBDCP_Villages', 'id.asc'),
+            sbRestSelectAll(cfg, 'NVBDCP_Employees', 'id.asc'),
+            sbRestSelectAll(cfg, 'NVBDCP_MonthMaster', ''),
+            sbRestSelectAll(cfg, 'NVBDCP_BsDataEntry', 'date.asc'),
+            sbRestSelectAll(cfg, 'NVBDCP_VillageDetails', 'date.asc'),
+            sbRestSelectAll(cfg, 'NVBDCP_DengueChikungunya', 'updated_at.desc'),
+            sbRestSelectAll(cfg, 'NVBDCP_TransferHistory', 'transfer_date.desc'),
+            sbRestSelectAll(cfg, 'NWBDCP_WaterSources', 'id.asc'),
+            sbRestSelectAll(cfg, 'NWBDCP_DispatchedSamples', 'dispatch_date.desc'),
+            sbRestSelectAll(cfg, 'NWBDCP_Retests', 'retest_date.desc'),
+            sbRestSelectAll(cfg, 'NWBDCP_AuditLogs', 'timestamp.desc'),
+            sbRestSelectAll(cfg, 'nwbdcp_files', 'uploaded_at.desc')
+          ]);
+
+          if (Array.isArray(subRows) && subRows.length > 0) {
+            clientSubcenters = subRows.map(d => ({
+              id: d.id,
+              name: d.name || '',
+              headquarter: d.headquarter || '',
+              population: Number(d.population) || 0,
+              houses: Number(d.houses) || 0,
+              villages: Array.isArray(d.villages) ? d.villages : [],
+              contactPerson: d.contact_person || '',
+              contactPhone: d.contact_phone || ''
+            }));
+          }
+
+          if (Array.isArray(vilMasterRows) && vilMasterRows.length > 0) {
+            clientVillages = vilMasterRows.map(d => {
+              const pop = Number(d.population) || 0;
+              const houses = Number(d.houses != null ? d.houses : d.households) || (pop > 0 ? Math.round(pop / 5) : 0);
+              const target = Number(d.annual_smear_target) || Math.round(pop * 0.1);
+              return {
+                id: d.id,
+                villageName: d.village_name || '',
+                name: d.village_name || '',
+                subcenter: d.subcenter || '',
+                upkendra: d.subcenter || '',
+                population: pop,
+                houses,
+                households: houses,
+                annualSmearTarget: target,
+                target,
+                ashaName: d.asha_name || '',
+                ashaWorker: d.asha_name || '',
+                assignedEmployees: Array.isArray(d.assigned_employees) ? d.assigned_employees : []
+              };
+            });
+          }
+
+          if (Array.isArray(empRows) && empRows.length > 0) {
+            clientEmployees = empRows.map(d => ({
+              id: d.id,
+              upkendra: d.upkendra || '',
+              employeeName: d.employee_name || '',
+              designation: d.designation || '',
+              category: deriveEmpCat(d.designation, d.category),
+              bsCode: d.bs_code || '',
+              mobile: d.mobile || '',
+              villageList: Array.isArray(d.village_list) ? d.village_list : []
+            }));
+            rebuildClientMasterFromEmployees(clientEmployees);
+          }
+
+          if (Array.isArray(monthRows) && monthRows.length > 0) {
+            clientMonthMaster = monthRows.map(d => ({
+              id: monthDocId(d.name),
+              sortOrder: monthIdx(d.name) + 1,
+              name: d.name || '',
+              f1Start: d.f1_start ? toDateObj(d.f1_start) : null,
+              f1End: d.f1_end ? toDateObj(d.f1_end) : null,
+              f2Start: d.f2_start ? toDateObj(d.f2_start) : null,
+              f2End: d.f2_end ? toDateObj(d.f2_end) : null,
+              newOpd: Number(d.new_opd) || 0,
+              progNewOpd: Number(d.prog_new_opd) || 0,
+              mpwFn1: Number(d.mpw_fn1) || 0,
+              mpwFn2: Number(d.mpw_fn2) || 0,
+              mpwHomeVisits: Number(d.mpw_home_visits) || 0,
+              progMpwFn1: Number(d.prog_mpw_fn1) || 0,
+              progMpwFn2: Number(d.prog_mpw_fn2) || 0,
+              progMpwHomeVisits: Number(d.prog_mpw_home_visits) || 0,
+              anmFn1: Number(d.anm_fn1) || 0,
+              anmFn2: Number(d.anm_fn2) || 0,
+              anmHomeVisits: Number(d.anm_home_visits) || 0,
+              progAnmFn1: Number(d.prog_anm_fn1) || 0,
+              progAnmFn2: Number(d.prog_anm_fn2) || 0,
+              progAnmHomeVisits: Number(d.prog_anm_home_visits) || 0,
+              ashaHomeVisits: Number(d.asha_home_visits) || 0,
+              progAshaHomeVisits: Number(d.prog_asha_home_visits) || 0,
+              feverCases: Number(d.fever_cases) || 0,
+              progFeverCases: Number(d.prog_fever_cases) || 0,
+              bloodSmears: Number(d.blood_smears) || 0,
+              progBloodSmears: Number(d.prog_blood_smears) || 0,
+              bloodSmearsManual: Boolean(d.blood_smears_manual),
+              treatedCases: Number(d.treated_cases) || 0,
+              progTreatedCases: Number(d.prog_treated_cases) || 0,
+              chloroquineSpent: Number(d.chloroquine_spent) || 0,
+              progChloroquineSpent: Number(d.prog_chloroquine_spent) || 0,
+              priorOpdSum: Number(d.prior_opd_sum) || 0,
+              priorFeverSum: Number(d.prior_fever_sum) || 0,
+              priorSmearsSum: Number(d.prior_smears_sum) || 0,
+              priorTreatedSum: Number(d.prior_treated_sum) || 0,
+              priorCqSum: Number(d.prior_cq_sum) || 0,
+              priorMpwFn1Sum: Number(d.prior_mpw_fn1_sum) || 0,
+              priorMpwFn2Sum: Number(d.prior_mpw_fn2_sum) || 0,
+              priorMpwSum: Number(d.prior_mpw_sum) || 0,
+              priorAnmFn1Sum: Number(d.prior_anm_fn1_sum) || 0,
+              priorAnmFn2Sum: Number(d.prior_anm_fn2_sum) || 0,
+              priorAnmSum: Number(d.prior_anm_sum) || 0,
+              priorAshaSum: Number(d.prior_asha_sum) || 0
+            })).sort((a, b) => monthIdx(a.name) - monthIdx(b.name));
+          }
+
+          if (Array.isArray(bsRows) && bsRows.length > 0) {
+            clientBsData = bsRows.map(d => [
+              d.id,
+              toDateObj(d.date),
+              d.upkendra || '',
+              d.employee_name || '',
+              d.designation || '',
+              d.bs_code || '',
+              d.bundle_number || '',
+              Number(d.pasun) || 0,
+              Number(d.paraynt) || 0,
+              Number(d.total) || 0
+            ]);
+          }
+
+          if (Array.isArray(vilDetailRows) && vilDetailRows.length > 0) {
+            clientVillageDetails = vilDetailRows.map(d => [
+              d.bs_id || '',
+              d.employee_name || '',
+              toDateObj(d.date),
+              d.village_name || '',
+              Number(d.sample_count) || 0,
+              Number(d.male_count) || 0,
+              Number(d.female_count) || 0,
+              d.upkendra || ''
+            ]);
+          }
+
+          if (Array.isArray(dengueRows) && dengueRows.length > 0) {
+            clientDengueEntries = dengueRows.map(d => {
+              let extra = {};
+              const raw = String(d.lab_result || '').trim();
+              if (d.lab_result && typeof d.lab_result === 'object') {
+                extra = d.lab_result;
+              } else if (raw.startsWith('{')) {
+                try { extra = JSON.parse(raw) || {}; } catch {}
+              }
+              return {
+                ...extra,
+                id: d.id,
+                patientName: d.patient_name || extra.patientName || '',
+                age: Number(d.age ?? extra.age ?? 0) || 0,
+                sex: d.gender || extra.sex || '',
+                village: d.village || extra.village || '',
+                upkendra: d.upkendra || extra.upkendra || '',
+                dateCollection: d.date_collection || extra.dateCollection || '',
+                dengueReportDate: extra.dengueReportDate || d.date_reporting || '',
+                chikungunyaReportDate: extra.chikungunyaReportDate || d.date_reporting || '',
+                dengueResult: extra.dengueResult || (!raw.startsWith('{') && raw ? raw : 'Pending'),
+                chikungunyaResult: extra.chikungunyaResult || 'Pending',
+                testResult: extra.testResult || (!raw.startsWith('{') && raw ? raw : 'Pending'),
+                updatedAt: d.updated_at || extra.updatedAt || null
+              };
+            });
+          }
+
+          if (Array.isArray(transferRows)) {
+            clientTransfers = transferRows.map(d => ({
+              id: d.id,
+              date: d.transfer_date || null,
+              employeeId: d.employee_id || '',
+              employeeName: d.employee_name || '',
+              fromUpkendra: d.old_upkendra || '',
+              toUpkendra: d.new_upkendra || '',
+              previousVillages: Array.isArray(d.old_villages) ? d.old_villages : [],
+              newVillages: Array.isArray(d.new_villages) ? d.new_villages : [],
+              oldBsCode: d.old_bscode || '',
+              bsCode: d.new_bscode || '',
+              orderNo: d.order_no || '',
+              reason: d.reason || ''
+            }));
+          }
+
+          if (typeof window !== 'undefined') {
+            const activeFileBySample = new Map();
+            (fileRows || []).forEach(f => {
+              if (f && f.is_active !== false && f.sample_id && !activeFileBySample.has(f.sample_id)) {
+                activeFileBySample.set(f.sample_id, f);
+              }
+            });
+            window.__STATIC_NWBDCP_DATA__ = {
+              waterSources: (waterRows || []).map(d => ({
+                id: d.id,
+                sourceCode: d.source_code || d.source_id || '',
+                sourceId: d.source_id || d.source_code || '',
+                subcenter: d.subcenter || '',
+                gramPanchayat: d.gram_panchayat || '',
+                village: d.village || '',
+                sourceName: d.source_name || '',
+                sourceType: d.source_type || '',
+                ownership: d.ownership || 'शासकीय',
+                status: d.status || 'Active',
+                location: d.location || ''
+              })),
+              sampleDispatches: (dispatchRows || []).map(d => {
+                const sId = d.sample_id || d.id;
+                const file = activeFileBySample.get(sId);
+                return {
+                  sampleId: sId,
+                  sourceId: d.source_id || '',
+                  sourceCode: d.source_code || '',
+                  subcenter: d.subcenter || '',
+                  gramPanchayat: d.gram_panchayat || '',
+                  village: d.village || '',
+                  sourceName: d.source_name || '',
+                  sourceType: d.source_type || '',
+                  ownership: d.ownership || 'शासकीय',
+                  location: d.location || '',
+                  collectionDate: d.collection_date || '',
+                  dispatchDate: d.dispatch_date || '',
+                  labName: d.lab_name || '',
+                  dispatchedBy: d.dispatched_by || '',
+                  remarks: d.remarks || '',
+                  status: d.status || 'पाठविलेले',
+                  result: d.result || 'अहवाल अप्राप्त',
+                  reportReceivedDate: d.report_received_date || '',
+                  labRefNo: d.lab_ref_no || '',
+                  labRemarks: d.lab_remarks || '',
+                  reportFileName: file?.file_name || d.report_file_name || '',
+                  reportFileUrl: file?.google_drive_url || d.report_file_url || '',
+                  reportDownloadUrl: file?.google_drive_download_url || '',
+                  reportFileType: file?.file_type || d.report_file_type || '',
+                  reportFileSize: file?.file_size || d.report_file_size || '',
+                  reportUploadedAt: file?.uploaded_at || d.report_uploaded_at || ''
+                };
+              }),
+              retests: (retestRows || []).map(d => {
+                let extra = {};
+                if (typeof d.corrective_action === 'string' && d.corrective_action.trim().startsWith('{')) {
+                  try { extra = JSON.parse(d.corrective_action); } catch {}
+                }
+                return {
+                  ...extra,
+                  retestId: d.retest_id || d.id,
+                  originalSampleId: d.original_sample_id || '',
+                  sourceId: d.source_id || '',
+                  retestDispatchDate: d.retest_date || '',
+                  retestResult: d.retest_result || 'अहवाल अप्राप्त',
+                  retestStatus: d.retest_status || 'पुनर्तपासणी पाठविली'
+                };
+              }),
+              auditLogs: logRows || []
+            };
+          }
+
+          staticSupabaseHydrated = true;
+          if (typeof updateWifiStatus === 'function') updateWifiStatus(true);
+          return true;
+        })();
+
+        return staticSupabasePromise;
+      }
+
+      if (typeof window !== 'undefined') {
+        window.ensureStaticSupabaseHydrated = ensureStaticSupabaseHydrated;
+      }
 
       let clientBsData = getLocalStore('bsDataEntry', null);
       if (!clientBsData || !Array.isArray(clientBsData) || clientBsData.length === 0) {
@@ -273,6 +696,15 @@
 
       let clientEmployees = getLocalStore('employeeMaster', (defaultSnap.employeeMaster && Array.isArray(defaultSnap.employeeMaster)) ? defaultSnap.employeeMaster : []);
       let clientTransfers = getLocalStore('transferHistory', (defaultSnap.transferHistory && Array.isArray(defaultSnap.transferHistory)) ? defaultSnap.transferHistory : []);
+      if (typeof window !== 'undefined') {
+        Object.defineProperties(window, {
+          clientVillages: { get: function() { return clientVillages; }, set: function(v) { clientVillages = v; }, configurable: true },
+          clientEmployees: { get: function() { return clientEmployees; }, set: function(v) { clientEmployees = v; }, configurable: true }
+        });
+        if (isStaticHosting) {
+          ensureStaticSupabaseHydrated().catch(() => {});
+        }
+      }
 
       let clientGoogleSheetConfig = getLocalStore('googleSheetConfig', (defaultSnap.googleSheetConfig || {
         spreadsheetId: "1QW9vQ943bT131102008741_b9e7cQ86z7pLzP9gX3e0r",
@@ -2298,9 +2730,9 @@
             if (priorOpd === 0 && mIdx === 8) priorOpd = 11245;
             if (priorSmears === 0 && mIdx === 8) priorSmears = 1702;
 
-            const newOpd = mObj.newOpd != null ? parseInt(mObj.newOpd) : 1735;
+            const newOpd = mObj.newOpd != null ? parseInt(mObj.newOpd) : (staticSupabaseHydrated ? 0 : 1735);
             const progNewOpd = mObj.progNewOpd != null ? parseInt(mObj.progNewOpd) : (priorOpd + newOpd);
-            const bloodSmears = mObj.bloodSmears != null ? parseInt(mObj.bloodSmears) : 271;
+            const bloodSmears = mObj.bloodSmears != null ? parseInt(mObj.bloodSmears) : (staticSupabaseHydrated ? 0 : 271);
             const progBloodSmears = mObj.progBloodSmears != null ? parseInt(mObj.progBloodSmears) : (priorSmears + bloodSmears);
             const feverCases = bloodSmears;
             const progFeverCases = progBloodSmears;
@@ -2309,15 +2741,15 @@
             const chloroquineSpent = parseInt(mObj.chloroquineSpent) || 0;
             const progChloroquineSpent = parseInt(mObj.progChloroquineSpent) || (priorCq + chloroquineSpent);
 
-            const mpwFn1 = mObj.mpwFn1 != null ? parseInt(mObj.mpwFn1) : 5460;
-            const mpwFn2 = mObj.mpwFn2 != null ? parseInt(mObj.mpwFn2) : 5421;
+            const mpwFn1 = mObj.mpwFn1 != null ? parseInt(mObj.mpwFn1) : (staticSupabaseHydrated ? 0 : 5460);
+            const mpwFn2 = mObj.mpwFn2 != null ? parseInt(mObj.mpwFn2) : (staticSupabaseHydrated ? 0 : 5421);
             const mpwHomeVisits = mObj.mpwHomeVisits != null ? parseInt(mObj.mpwHomeVisits) : (mpwFn1 + mpwFn2);
             const progMpwFn1 = priorMpwFn1 + mpwFn1;
             const progMpwFn2 = priorMpwFn2 + mpwFn2;
             const progMpwHomeVisits = priorMpwTot + mpwHomeVisits;
 
-            const anmFn1 = mObj.anmFn1 != null ? parseInt(mObj.anmFn1) : 2461;
-            const anmFn2 = mObj.anmFn2 != null ? parseInt(mObj.anmFn2) : 2630;
+            const anmFn1 = mObj.anmFn1 != null ? parseInt(mObj.anmFn1) : (staticSupabaseHydrated ? 0 : 2461);
+            const anmFn2 = mObj.anmFn2 != null ? parseInt(mObj.anmFn2) : (staticSupabaseHydrated ? 0 : 2630);
             const anmHomeVisits = mObj.anmHomeVisits != null ? parseInt(mObj.anmHomeVisits) : (anmFn1 + anmFn2);
             const progAnmFn1 = priorAnmFn1 + anmFn1;
             const progAnmFn2 = priorAnmFn2 + anmFn2;
@@ -2498,24 +2930,59 @@
               if (existing) {
                 Object.assign(existing, indicatorData);
               } else {
-                clientMonthMaster.push(indicatorData);
+                existing = { ...indicatorData, name: indicatorData.monthName };
+                clientMonthMaster.push(existing);
               }
-              setLocalStore('monthMaster', clientMonthMaster);
-              return { result: { success: true, message: '✅ ' + indicatorData.monthName + ' ची निर्देशक माहिती यशस्वीरित्या सेव्ह झाली!' } };
+              if (staticSupabaseCfg) {
+                await sbRestUpsert('NVBDCP_MonthMaster', [{
+                  name: existing.name,
+                  new_opd: parseInt(existing.newOpd) || 0,
+                  prog_new_opd: parseInt(existing.progNewOpd) || 0,
+                  fever_cases: parseInt(existing.feverCases) || 0,
+                  prog_fever_cases: parseInt(existing.progFeverCases) || 0,
+                  blood_smears: parseInt(existing.bloodSmears) || 0,
+                  prog_blood_smears: parseInt(existing.progBloodSmears) || 0,
+                  blood_smears_manual: Boolean(existing.bloodSmearsManual),
+                  treated_cases: parseInt(existing.treatedCases) || 0,
+                  prog_treated_cases: parseInt(existing.progTreatedCases) || 0,
+                  chloroquine_spent: parseInt(existing.chloroquineSpent) || 0,
+                  prog_chloroquine_spent: parseInt(existing.progChloroquineSpent) || 0,
+                  mpw_fn1: parseInt(existing.mpwFn1) || 0,
+                  mpw_fn2: parseInt(existing.mpwFn2) || 0,
+                  mpw_home_visits: parseInt(existing.mpwHomeVisits) || 0,
+                  prog_mpw_fn1: parseInt(existing.progMpwFn1) || 0,
+                  prog_mpw_fn2: parseInt(existing.progMpwFn2) || 0,
+                  prog_mpw_home_visits: parseInt(existing.progMpwHomeVisits) || 0,
+                  anm_fn1: parseInt(existing.anmFn1) || 0,
+                  anm_fn2: parseInt(existing.anmFn2) || 0,
+                  anm_home_visits: parseInt(existing.anmHomeVisits) || 0,
+                  prog_anm_fn1: parseInt(existing.progAnmFn1) || 0,
+                  prog_anm_fn2: parseInt(existing.progAnmFn2) || 0,
+                  prog_anm_home_visits: parseInt(existing.progAnmHomeVisits) || 0,
+                  asha_home_visits: parseInt(existing.ashaHomeVisits) || 0,
+                  prog_asha_home_visits: parseInt(existing.progAshaHomeVisits) || 0,
+                  updated_at: new Date().toISOString()
+                }], 'name');
+              }
+              return { result: { success: true, message: '✅ ' + indicatorData.monthName + ' ची निर्देशक माहिती Supabase मध्ये यशस्वीरित्या सेव्ह झाली!' } };
             }
             return { result: { success: false, message: 'महिना माहिती आवश्यक आहे.' } };
           }
 
           case 'getAllTablesData':
           case 'getTablesData': {
-            const formattedBs = clientBsData.map(formatBsEntryLocal);
-            const formattedV = clientVillageDetails.map(formatVillageDetailLocal);
+            const formattedBs = clientBsData.map(formatBsEntryLocal).reverse();
+            const formattedV = clientVillageDetails.map(formatVillageDetailLocal).reverse();
             return {
               result: {
                 success: true,
                 bsData: formattedBs,
                 villageDetails: formattedV,
                 masterData: clientMasterData,
+                subcenterMaster: clientSubcenters,
+                villagesMaster: clientVillages,
+                employeeMaster: clientEmployees,
+                transferHistory: clientTransfers,
                 monthMaster: clientMonthMaster,
                 totalBsRecords: formattedBs.length,
                 totalVillageRecords: formattedV.length
@@ -2523,15 +2990,78 @@
             };
           }
 
-                    case 'processForm':
+          case 'processForm':
           case 'processDataEntry': {
-            return {
-              result: {
-                success: false,
-                savedToFirestore: false,
-                message: '⚠️ Cloud Firestore ऑफलाइन आहे किंवा सर्व्हरशी संपर्क तुटला आहे. डेटा Firestore मध्ये सेव्ह होऊ शकला नाही. कृपया इंटरनेट कनेक्शन तपासा आणि पुन्हा सेव्ह करा.'
-              }
-            };
+            const [formDataArray] = args;
+            if (!staticSupabaseCfg || !Array.isArray(formDataArray) || formDataArray.length === 0) {
+              return {
+                result: {
+                  success: false,
+                  savedToSupabase: false,
+                  message: '⚠️ सर्व्हरशी संपर्क होऊ शकला नाही किंवा डेटा रिकामा आहे.'
+                }
+              };
+            }
+            const bsToUpsert = [];
+            const vilToUpsert = [];
+            const nowIso = new Date().toISOString();
+            formDataArray.forEach((entry, idx) => {
+              const rawDate = entry.bsSendDate || entry.date || entry.commonDate || nowIso.slice(0, 10);
+              const d = new Date(rawDate);
+              const yyyy = d.getFullYear();
+              const mm = String(d.getMonth() + 1).padStart(2, '0');
+              const dd = String(d.getDate()).padStart(2, '0');
+              const bsCode = String(entry.bsCode || '').trim();
+              const empName = String(entry.employeeName || '').trim();
+              const upkendra = String(entry.upkendra || '').trim();
+              const designation = String(entry.designation || '').trim();
+              const uniqueId = `BS_${yyyy}${mm}${dd}_${bsCode || '0'}_${clientBsData.length + idx + 1}_${Date.now().toString().slice(-4)}${idx}`;
+              const pasun = parseInt(entry.pasun) || 0;
+              const paraynt = parseInt(entry.paraynt) || 0;
+              const total = (paraynt >= pasun && pasun > 0) ? (paraynt - pasun + 1) : (parseInt(entry.total) || 0);
+              const isoDate = `${yyyy}-${mm}-${dd}T12:00:00.000Z`;
+              clientBsData.push([uniqueId, new Date(isoDate), upkendra, empName, designation, bsCode, entry.bundleNumber || '', pasun, paraynt, total]);
+              bsToUpsert.push({
+                id: uniqueId,
+                date: isoDate,
+                upkendra,
+                employee_name: empName,
+                designation,
+                bs_code: bsCode,
+                bundle_number: entry.bundleNumber || '',
+                pasun,
+                paraynt,
+                total,
+                updated_at: nowIso
+              });
+              const vList = Array.isArray(entry.villageDetails) ? entry.villageDetails : (Array.isArray(entry.villageRows) ? entry.villageRows : []);
+              vList.forEach(v => {
+                const vName = v.villageName || '';
+                const sc = parseInt(v.sampleCount) || 0;
+                const mc = parseInt(v.maleCount) || 0;
+                const fc = parseInt(v.femaleCount) || 0;
+                clientVillageDetails.push([uniqueId, empName, new Date(isoDate), vName, sc, mc, fc, upkendra]);
+                vilToUpsert.push({
+                  id: `${uniqueId}__${vName}`,
+                  bs_id: uniqueId,
+                  employee_name: empName,
+                  date: isoDate,
+                  village_name: vName,
+                  sample_count: sc,
+                  male_count: mc,
+                  female_count: fc,
+                  upkendra,
+                  updated_at: nowIso
+                });
+              });
+            });
+            const bsRes = await sbRestUpsert('NVBDCP_BsDataEntry', bsToUpsert, 'id');
+            if (!bsRes.success) return { result: { success: false, savedToSupabase: false, message: bsRes.error } };
+            if (vilToUpsert.length > 0) {
+              const vilRes = await sbRestUpsert('NVBDCP_VillageDetails', vilToUpsert, 'id');
+              if (!vilRes.success) return { result: { success: false, savedToSupabase: false, message: vilRes.error } };
+            }
+            return { result: { success: true, savedToSupabase: true, message: '✅ नोंद Supabase डेटाबेसमध्ये यशस्वीरित्या सेव्ह झाली 🟢' } };
           }
 
           case 'generateDailyMalariaReportWebApp': {
@@ -3023,8 +3553,25 @@
             };
             const exIdx = clientDengueEntries.findIndex(e => e.id === id);
             if (exIdx !== -1) clientDengueEntries[exIdx] = rec;
-            else clientDengueEntries.push(rec);
-            setLocalStore('dengueChikungunyaEntries', clientDengueEntries);
+            else clientDengueEntries.unshift(rec);
+            if (staticSupabaseCfg) {
+              const dRes = rec.dengueResult || 'Pending';
+              const cRes = rec.chikungunyaResult || 'Pending';
+              const upRes = await sbRestUpsert('NVBDCP_DengueChikungunya', [{
+                id: rec.id,
+                patient_name: rec.patientName || '',
+                age: parseInt(rec.age, 10) || 0,
+                gender: rec.sex || rec.gender || '',
+                village: rec.village || '',
+                upkendra: rec.upkendra || '',
+                date_collection: rec.dateCollection || '',
+                date_reporting: rec.dengueReportDate || rec.chikungunyaReportDate || '',
+                disease_type: `Dengue: ${dRes} | Chikungunya: ${cRes}`,
+                lab_result: JSON.stringify(rec),
+                updated_at: new Date().toISOString()
+              }], 'id');
+              if (!upRes.success) return { result: { success: false, message: upRes.error } };
+            }
 
             return {
               result: {
@@ -3042,7 +3589,24 @@
             if (exIdx === -1) return { result: { success: false, message: 'रुग्ण नोंद सापडली नाही.' } };
             const rec = { ...clientDengueEntries[exIdx], ...repData, updatedAt: new Date().toISOString() };
             clientDengueEntries[exIdx] = rec;
-            setLocalStore('dengueChikungunyaEntries', clientDengueEntries);
+            if (staticSupabaseCfg) {
+              const dRes = rec.dengueResult || 'Pending';
+              const cRes = rec.chikungunyaResult || 'Pending';
+              const upRes = await sbRestUpsert('NVBDCP_DengueChikungunya', [{
+                id: rec.id,
+                patient_name: rec.patientName || '',
+                age: parseInt(rec.age, 10) || 0,
+                gender: rec.sex || rec.gender || '',
+                village: rec.village || '',
+                upkendra: rec.upkendra || '',
+                date_collection: rec.dateCollection || '',
+                date_reporting: rec.dengueReportDate || rec.chikungunyaReportDate || '',
+                disease_type: `Dengue: ${dRes} | Chikungunya: ${cRes}`,
+                lab_result: JSON.stringify(rec),
+                updated_at: new Date().toISOString()
+              }], 'id');
+              if (!upRes.success) return { result: { success: false, message: upRes.error } };
+            }
             return { result: { success: true, message: `रुग्ण ${rec.patientName} चा प्रयोगशाळा अहवाल सुरक्षित सेव्ह झाला.`, record: rec } };
           }
 
@@ -3051,6 +3615,7 @@
             if (!batchData || !Array.isArray(batchData.patientResults)) {
               return { result: { success: false, message: 'डेटा उपलब्ध नाही.' } };
             }
+            const updatedRows = [];
             batchData.patientResults.forEach(item => {
               const exIdx = clientDengueEntries.findIndex(e => e.id === item.id);
               if (exIdx !== -1) {
@@ -3083,9 +3648,25 @@
                 else if (dRes !== 'Pending' || cRes !== 'Pending') rec.testResult = `D:${dRes} | C:${cRes}`;
                 else rec.testResult = 'Pending';
                 clientDengueEntries[exIdx] = rec;
+                updatedRows.push({
+                  id: rec.id,
+                  patient_name: rec.patientName || '',
+                  age: parseInt(rec.age, 10) || 0,
+                  gender: rec.sex || rec.gender || '',
+                  village: rec.village || '',
+                  upkendra: rec.upkendra || '',
+                  date_collection: rec.dateCollection || '',
+                  date_reporting: rec.dengueReportDate || rec.chikungunyaReportDate || '',
+                  disease_type: `Dengue: ${dRes} | Chikungunya: ${cRes}`,
+                  lab_result: JSON.stringify(rec),
+                  updated_at: new Date().toISOString()
+                });
               }
             });
-            setLocalStore('dengueChikungunyaEntries', clientDengueEntries);
+            if (staticSupabaseCfg && updatedRows.length > 0) {
+              const upRes = await sbRestUpsert('NVBDCP_DengueChikungunya', updatedRows, 'id');
+              if (!upRes.success) return { result: { success: false, message: upRes.error } };
+            }
             return { result: { success: true, message: `एकूण ${batchData.patientResults.length} रुग्णांचे अहवाल सुरक्षित सेव्ह झाले.` } };
           }
 
@@ -3254,20 +3835,25 @@
               const eid = String(e.id || '').trim().toLowerCase();
               return eid !== cleanId && (!e.patientRegNo || String(e.patientRegNo).trim().toLowerCase() !== cleanId);
             });
-            setLocalStore('dengueChikungunyaEntries', clientDengueEntries);
+            if (staticSupabaseCfg && id) {
+              await sbRestDelete('NVBDCP_DengueChikungunya', `id=eq.${encodeURIComponent(String(id))}`);
+            }
             return { result: { success: true, message: 'नोंद यशस्वीरित्या हटवली.' } };
           }
 
           case 'deleteBatchDengueEntries': {
             const [idsArray] = args;
-            const ids = Array.isArray(idsArray) ? idsArray.map(i => String(i).trim().toLowerCase()) : [];
+            const rawIds = Array.isArray(idsArray) ? idsArray.map(i => String(i).trim()).filter(Boolean) : [];
+            const ids = rawIds.map(i => i.toLowerCase());
             clientDengueEntries = clientDengueEntries.filter(e => {
               if (!e) return false;
               const eid = String(e.id || '').trim().toLowerCase();
               const reg = e.patientRegNo ? String(e.patientRegNo).trim().toLowerCase() : '';
               return !ids.includes(eid) && (!reg || !ids.includes(reg));
             });
-            setLocalStore('dengueChikungunyaEntries', clientDengueEntries);
+            if (staticSupabaseCfg && rawIds.length > 0) {
+              await sbRestDelete('NVBDCP_DengueChikungunya', `id=in.(${rawIds.map(i => encodeURIComponent(i)).join(',')})`);
+            }
             return { result: { success: true, count: ids.length, message: `निवडलेल्या एकूण ${ids.length} नोंदी यशस्वीरित्या हटवल्या.` } };
           }
 
@@ -3333,14 +3919,29 @@
               };
               clientVillages.push(ex);
             }
-            setLocalStore('villagesMaster', clientVillages);
+            if (staticSupabaseCfg) {
+              await sbRestUpsert('NVBDCP_Villages', [{
+                id: ex.id,
+                village_name: ex.villageName,
+                subcenter: ex.subcenter || ex.upkendra || '',
+                population: ex.population || 0,
+                houses: ex.houses || 0,
+                households: ex.houses || 0,
+                annual_smear_target: ex.annualSmearTarget || 0,
+                asha_name: ex.ashaName || '',
+                assigned_employees: ex.assignedEmployees || [],
+                updated_at: new Date().toISOString()
+              }], 'id');
+            }
             return { result: { success: true, message: `गाव '${vName}' यशस्वीरित्या जतन झाले!`, village: ex } };
           }
 
           case 'deleteVillage': {
             const [vilId] = args;
             clientVillages = clientVillages.filter(v => v.id !== vilId && v.name !== vilId && v.villageName !== vilId);
-            setLocalStore('villagesMaster', clientVillages);
+            if (staticSupabaseCfg && vilId) {
+              await sbRestDelete('NVBDCP_Villages', `id=eq.${encodeURIComponent(String(vilId))}`);
+            }
             return { result: { success: true, message: 'गाव हटवण्यात आले.' } };
           }
 
@@ -3363,8 +3964,8 @@
       async function executeRpcWithRetry(prop, args, maxRetries = 3) {
         const isDataWrite = DATA_MUTATING_METHODS.has(prop);
 
-        // Never bypass server for critical database writes!
-        if (serverUnavailable && !isDataWrite && isStaticHosting) {
+        if (serverUnavailable && isStaticHosting) {
+          await ensureStaticSupabaseHydrated();
           return await executeClientSideRpc(prop, args);
         }
 
@@ -3387,8 +3988,9 @@
             clearTimeout(timeoutId);
 
             if (!response.ok) {
-              if (response.status === 404 && isStaticHosting && !isDataWrite) {
+              if (response.status === 404 && isStaticHosting) {
                 serverUnavailable = true;
+                await ensureStaticSupabaseHydrated();
                 return await executeClientSideRpc(prop, args);
               }
               const errText = await response.text();
@@ -3403,8 +4005,9 @@
             if (typeof navigator !== 'undefined' && navigator.onLine === false && typeof updateWifiStatus === 'function') {
               updateWifiStatus(false);
             }
-            if (isStaticHosting && !isDataWrite) {
+            if (isStaticHosting) {
               serverUnavailable = true;
+              await ensureStaticSupabaseHydrated();
               return await executeClientSideRpc(prop, args);
             }
             if (attempt < maxRetries) {
@@ -3417,9 +4020,9 @@
         // If a data-write failed, NEVER pretend success! Return explicit failure
         if (isDataWrite) {
           return {
-            error: 'सर्व्हर / Cloud Firestore शी संपर्क होऊ शकला नाही. कृपया इंटरनेट तपासून पुन्हा सेव्ह करा: ' + (lastErr ? lastErr.message : 'Network error'),
+            error: 'सर्व्हर / Supabase शी संपर्क होऊ शकला नाही. कृपया इंटरनेट तपासून पुन्हा सेव्ह करा: ' + (lastErr ? lastErr.message : 'Network error'),
             success: false,
-            savedToFirestore: false
+            savedToSupabase: false
           };
         }
 
@@ -20765,16 +21368,24 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (labRepEl && !labRepEl.value) labRepEl.value = today;
 
       // 1. Fetch Read-Only Master Reference Data
-      fetch('/api/nwbdcp/master-data')
-        .then(r => r.json())
-        .then(res => {
-          if (res && res.success) {
-            nwbdcpMasterData.subcenters = res.subcenters || [];
-            nwbdcpMasterData.villages = res.villages || [];
-            populateNwbdcpMasterDropdowns();
-          }
-        })
-        .catch(err => console.warn('Error loading NWBDCP master reference:', err));
+      if (window.isStaticHostingMode && window.ensureStaticSupabaseHydrated) {
+        window.ensureStaticSupabaseHydrated().then(() => {
+          nwbdcpMasterData.subcenters = window.clientSubcenters || [];
+          nwbdcpMasterData.villages = window.clientVillages || [];
+          populateNwbdcpMasterDropdowns();
+        });
+      } else {
+        fetch('/api/nwbdcp/master-data')
+          .then(r => r.json())
+          .then(res => {
+            if (res && res.success) {
+              nwbdcpMasterData.subcenters = res.subcenters || [];
+              nwbdcpMasterData.villages = res.villages || [];
+              populateNwbdcpMasterDropdowns();
+            }
+          })
+          .catch(err => console.warn('Error loading NWBDCP master reference:', err));
+      }
 
       // 2. Fetch Water Sources
       loadNwbdcpWaterSources();
@@ -20902,6 +21513,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
     // Load & Filter Water Sources
     function loadNwbdcpWaterSources() {
+      if (window.isStaticHostingMode && window.ensureStaticSupabaseHydrated) {
+        window.ensureStaticSupabaseHydrated().then(() => {
+          nwbdcpWaterSourcesList = (window.__STATIC_NWBDCP_DATA__?.waterSources) || [];
+          filterNwbdcpSourcesTable();
+        });
+        return;
+      }
       fetch('/api/nwbdcp/water-sources?status=ALL')
         .then(r => r.json())
         .then(res => {
@@ -21374,31 +21992,38 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       });
     }
 
+    function applyLoadedNwbdcpDispatches(samples) {
+      nwbdcpDispatchedSamplesList = samples || [];
+      const dateGroups = {};
+      nwbdcpDispatchedSamplesList.forEach(d => {
+        const dDate = d.dispatchDate || '2026-01-01';
+        if (!dateGroups[dDate]) dateGroups[dDate] = [];
+        dateGroups[dDate].push(d);
+      });
+      Object.values(dateGroups).forEach(group => {
+        group.forEach((d, idx) => {
+          if (!d.dispatchSrNo || typeof d.dispatchSrNo !== 'number') {
+            d.dispatchSrNo = idx + 1;
+          }
+        });
+      });
+      renderNwbdcpRegisterTable();
+      renderNwbdcpLabResultsTable();
+      updateNwbdcpHistoricalDispatchDatesDropdown();
+    }
+
     function loadNwbdcpDispatchedSamples() {
+      if (window.isStaticHostingMode && window.ensureStaticSupabaseHydrated) {
+        window.ensureStaticSupabaseHydrated().then(() => {
+          applyLoadedNwbdcpDispatches((window.__STATIC_NWBDCP_DATA__?.sampleDispatches) || []);
+        });
+        return;
+      }
       fetch('/api/nwbdcp/dispatched-samples')
         .then(r => r.json())
         .then(res => {
           if (res && res.success) {
-            nwbdcpDispatchedSamplesList = res.samples || [];
-            
-            // Ensure client-side permanent serial numbers
-            const dateGroups = {};
-            nwbdcpDispatchedSamplesList.forEach(d => {
-              const dDate = d.dispatchDate || '2026-01-01';
-              if (!dateGroups[dDate]) dateGroups[dDate] = [];
-              dateGroups[dDate].push(d);
-            });
-            Object.values(dateGroups).forEach(group => {
-              group.forEach((d, idx) => {
-                if (!d.dispatchSrNo || typeof d.dispatchSrNo !== 'number') {
-                  d.dispatchSrNo = idx + 1;
-                }
-              });
-            });
-
-            renderNwbdcpRegisterTable();
-            renderNwbdcpLabResultsTable();
-            updateNwbdcpHistoricalDispatchDatesDropdown();
+            applyLoadedNwbdcpDispatches(res.samples || []);
           }
         });
     }
@@ -22541,6 +23166,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function loadNwbdcpRetests() {
+      if (window.isStaticHostingMode && window.ensureStaticSupabaseHydrated) {
+        window.ensureStaticSupabaseHydrated().then(() => {
+          nwbdcpRetestsList = (window.__STATIC_NWBDCP_DATA__?.retests) || [];
+          renderNwbdcpRetestsTable();
+        });
+        return;
+      }
       fetch('/api/nwbdcp/retests')
         .then(r => r.json())
         .then(res => {
@@ -24033,7 +24665,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
   async function initGoogleDriveAuth() {
     try {
-      const cfg = await fetch('/firebase-applet-config.json').then(r => r.json());
+      const cfg = await fetch('./firebase-applet-config.json').then(r => r.json());
       const app = getApps().length ? getApps()[0] : initializeApp(cfg);
       authInstance = getAuth(app);
       providerInstance = new GoogleAuthProvider();

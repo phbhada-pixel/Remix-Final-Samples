@@ -398,6 +398,22 @@ app.get('/firebase-applet-config.json', (req, res) => {
   return res.status(404).json({ error: 'Firebase client config not found' });
 });
 
+// Serve public Supabase client config (URL + publishable key only, never secret keys)
+app.get('/supabase-client-config.json', (req, res) => {
+  const { url, serviceRoleKey, keyType } = getSupabaseConfig();
+  const publicEnvKey = String(process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+  const publishableKey = publicEnvKey || (keyType === 'publishable' ? serviceRoleKey : '');
+  if (url && publishableKey) {
+    return res.json({ url, publishableKey });
+  }
+  const cfgPath = path.join(__dirname, 'supabase-client-config.json');
+  if (fs.existsSync(cfgPath)) {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.sendFile(cfgPath);
+  }
+  return res.status(404).json({ error: 'Supabase public client config not found' });
+});
+
 // RPC health/info endpoint
 app.get('/api/rpc', (req, res) => {
   const { keyType } = getSupabaseConfig();
@@ -409,7 +425,16 @@ app.get('/api/rpc', (req, res) => {
     keyType,
     schemaReady: isSupabaseConfigured() && lastSupabaseError === null,
     lastErrorCode: lastSupabaseError?.code || null,
-    requiredDriveEmail: REQUIRED_DRIVE_EMAIL
+    requiredDriveEmail: REQUIRED_DRIVE_EMAIL,
+    counts: {
+      bsDataEntry: bsDataEntry.length,
+      villageDetails: villageDetails.length,
+      dengue: dengueChikungunyaEntries.length,
+      employees: employeeMaster.length,
+      villages: villagesMaster.length,
+      subcenters: subcenterMaster.length,
+      waterSources: nwbdcpWaterSources.length
+    }
   });
 });
 

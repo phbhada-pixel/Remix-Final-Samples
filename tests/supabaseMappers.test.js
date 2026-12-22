@@ -48,7 +48,7 @@ test('unconfigured Supabase throws 503 SUPABASE_NOT_CONFIGURED', () => {
   }
 });
 
-test('classifySupabaseKey and assertSupabaseConfigured reject publishable keys', () => {
+test('classifySupabaseKey detects key types and assertSupabaseConfigured accepts valid url+key', () => {
   assert.equal(classifySupabaseKey(''), 'missing');
   assert.equal(classifySupabaseKey('sb_publishable_abc123'), 'publishable');
   assert.equal(classifySupabaseKey('sb_secret_abc123'), 'secret');
@@ -60,12 +60,10 @@ test('classifySupabaseKey and assertSupabaseConfigured reject publishable keys',
   const prevUrl = process.env.SUPABASE_URL;
   const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.SUPABASE_URL = 'https://example.supabase.co';
-  process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_publishable_wrong_key_type';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_publishable_public_key_example';
   try {
-    assert.throws(
-      () => assertSupabaseConfigured(),
-      (err) => err.code === 'SUPABASE_WRONG_KEY_TYPE' && err.statusCode === 503
-    );
+    const client = assertSupabaseConfigured();
+    assert.ok(client, 'Supabase client should initialize with configured key');
   } finally {
     if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl;
     else delete process.env.SUPABASE_URL;
