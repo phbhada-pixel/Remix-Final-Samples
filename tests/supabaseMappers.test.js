@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  isSupabaseConfigured,
+  assertSupabaseConfigured,
+  mapBsRowToDb,
+  mapDbToBsRow,
+  mapVillageDetailToDb,
+  mapDbToVillageDetail,
+  mapSubcenterToDb,
+  mapDbToSubcenter,
+  mapVillageMasterToDb,
+  mapDbToVillageMaster,
+  mapEmployeeToDb,
+  mapDbToEmployee,
+  mapMonthToDb,
+  mapDbToMonth,
+  mapDengueToDb,
+  mapDbToDengue,
+  mapWaterSourceToDb,
+  mapDbToWaterSource,
+  mapSampleDispatchToDb,
+  mapDbToSampleDispatch,
+  mapRetestToDb,
+  mapDbToRetest,
+  mapAuditLogToDb,
+  mapDbToAuditLog
+} from '../services/supabaseStore.js';
+
+test('unconfigured Supabase throws 503 SUPABASE_NOT_CONFIGURED', () => {
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  try {
+    assert.equal(isSupabaseConfigured(), false);
+    assert.throws(
+      () => assertSupabaseConfigured(),
+      (err) => err.code === 'SUPABASE_NOT_CONFIGURED' && err.statusCode === 503
+    );
+  } finally {
+    if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl;
+    if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+});
+
+test('all records in data/db.json and data/nwbdcp_db.json round-trip losslessly through Supabase mappers', () => {
+  const db = JSON.parse(fs.readFileSync('data/db.json', 'utf8'));
+  const nw = JSON.parse(fs.readFileSync('data/nwbdcp_db.json', 'utf8'));
+
+  // bs_data_entry
+  const bsSeen = new Set();
+  for (const row of db.bsDataEntry) {
+    const mapped = mapBsRowToDb(row);
+    assert.ok(mapped.id, 'bs_data_entry id required');
+    assert.ok(!bsSeen.has(mapped.id), `duplicate bs_data_entry id: ${mapped.id}`);
+    bsSeen.add(mapped.id);
+    const back = mapDbToBsRow(mapped);
+    assert.equal(back[0], row[0]);
+    assert.equal(back[2], row[2]);
+    assert.equal(back[3], row[3]);
+    assert.equal(back[9], parseInt(row[9], 10) || 0);
+  }
+  assert.equal(bsSeen.size, db.bsDataEntry.length);
+
+  // village_details
+  const vdSeen = new Set();
+  for (const v of db.villageDetails) {
+    const mapped = mapVillageDetailToDb(v);
+    assert.ok(mapped.row_key, 'village_details row_key required');
+    assert.ok(!vdSeen.has(mapped.row_key), `duplicate village_details row_key: ${mapped.row_key}`);
+    vdSeen.add(mapped.row_key);
+    const back = mapDbToVillageDetail(mapped);
+    assert.equal(back[0], v[0]);
+    assert.equal(back[3], v[3]);
+    assert.equal(back[4], parseInt(v[4], 10) || 0);
+  }
+  assert.equal(vdSeen.size, db.villageDetails.length);
+
+  // subcenter_master
+  for (const sc of db.subcenterMaster) {
+    const back = mapDbToSubcenter(mapSubcenterToDb(sc));
+    assert.equal(back.id, sc.id);
+    assert.equal(back.name, sc.name);
+    assert.deepEqual(back.villages, sc.villages);
+  }
+
+  // villages_master
+  for (const vil of db.villagesMaster) {
+    const back = mapDbToVillageMaster(mapVillageMasterToDb(vil));
+    assert.equal(back.id, vil.id);
+    assert.equal(back.villageName, vil.villageName);
+    assert.equal(back.subcenter, vil.subcenter);
+  }
+
+  // employee_master
+  for (const emp of db.employeeMaster) {
+    const back = mapDbToEmployee(mapEmployeeToDb(emp));
+    assert.equal(back.id, emp.id);
+    assert.equal(back.employeeName, emp.employeeName);
+    assert.deepEqual(back.villageList, emp.villageList);
+  }
+
+  // month_master
+  db.monthMaster.forEach((m, i) => {
+    const mapped = mapMonthToDb(m, i);
+    const back = mapDbToMonth(mapped);
+    assert.equal(back.name, m.name);
+    assert.equal(back.newOpd, parseInt(m.newOpd, 10) || 0);
+    assert.equal(back.bloodSmears, parseInt(m.bloodSmears, 10) || 0);
+  });
+
+  // nwbdcp_water_sources
+  for (const s of nw.waterSources) {
+    const back = mapDbToWaterSource(mapWaterSourceToDb(s));
+    assert.equal(back.id, s.id);
+    assert.equal(back.sourceName, s.sourceName);
+  }
+
+  // nwbdcp_sample_dispatches
+  for (const d of nw.sampleDispatches) {
+    const back = mapDbToSampleDispatch(mapSampleDispatchToDb(d));
+    assert.equal(back.sampleId, d.sampleId);
+    assert.equal(back.sourceName, d.sourceName);
+  }
+
+  // nwbdcp_audit_logs
+  for (const l of nw.auditLogs) {
+    const back = mapDbToAuditLog(mapAuditLogToDb(l));
+    assert.equal(back.id, l.id);
+    assert.equal(back.details, l.details);
+  }
+});
+
+test('dengue and retest mappers preserve full Marathi & clinical payloads', () => {
+  const dengueSample = {
+    id: 'DENGUE_20261222_001',
+    patientName: 'उदाहरण रुग्ण',
+    village: 'भादा',
+    age: 34,
+    sex: 'Male',
+    dengueResult: 'Positive',
+    clinicalFever: 3,
+    extraField: 'preserved-in-jsonb'
+  };
+  const backD = mapDbToDengue(mapDengueToDb(dengueSample));
+  assert.equal(backD.id, dengueSample.id);
+  assert.equal(backD.patientName, dengueSample.patientName);
+  assert.equal(backD.dengueResult, 'Positive');
+  assert.equal(backD.extraField, 'preserved-in-jsonb');
+
+  const retestSample = {
+    retestId: 'NWBDCP-RETEST-20261222-001',
+    originalSampleId: 'NWBDCP-20260930-0001',
+    village: 'आलमला',
+    retestResult: 'पिण्यास योग्य'
+  };
+  const backR = mapDbToRetest(mapRetestToDb(retestSample));
+  assert.equal(backR.retestId, retestSample.retestId);
+  assert.equal(backR.retestResult, 'पिण्यास योग्य');
+});
