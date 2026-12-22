@@ -388,6 +388,11 @@ app.get('/defaultData.js', (req, res) => {
   res.send('window.DEFAULT_DB_SNAPSHOT = {};\n');
 });
 
+app.get('/static-helpers.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.sendFile(path.join(__dirname, 'static-helpers.js'));
+});
+
 // Serve public Firebase client config for client-side Google Sign-In (Drive OAuth)
 app.get('/firebase-applet-config.json', (req, res) => {
   const cfgPath = path.join(__dirname, 'firebase-applet-config.json');

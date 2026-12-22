@@ -1,0 +1,3387 @@
+(function (global) {
+  'use strict';
+
+  const MONTH_SPECS_2026 = [
+    { name: 'जानेवारी २०२६', days: 31, f1EndDay: 15 },
+    { name: 'फेब्रुवारी २०२६', days: 28, f1EndDay: 14 },
+    { name: 'मार्च २०२६', days: 31, f1EndDay: 15 },
+    { name: 'एप्रिल २०२६', days: 30, f1EndDay: 15 },
+    { name: 'मे २०२६', days: 31, f1EndDay: 15 },
+    { name: 'जून २०२६', days: 30, f1EndDay: 15 },
+    { name: 'जुलै २०२६', days: 31, f1EndDay: 15 },
+    { name: 'ऑगस्ट २०२६', days: 31, f1EndDay: 15 },
+    { name: 'सप्टेंबर २०२६', days: 30, f1EndDay: 15 },
+    { name: 'ऑक्टोबर २०२६', days: 31, f1EndDay: 15 },
+    { name: 'नोव्हेंबर २०२६', days: 30, f1EndDay: 15 },
+    { name: 'डिसेंबर २०२६', days: 31, f1EndDay: 15 }
+  ];
+
+  function toAsciiDigits(str) {
+    if (str == null) return '';
+    const devanagari = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+    return String(str).replace(/[०-९]/g, d => {
+      const idx = devanagari.indexOf(d);
+      return idx >= 0 ? String(idx) : d;
+    });
+  }
+
+  function toInt(v, def = 0) {
+    const n = parseInt(v, 10);
+    return isNaN(n) ? def : n;
+  }
+
+  function cleanStr(s) {
+    return String(s || '').trim();
+  }
+
+  function cleanNorm(s) {
+    return String(s || '').replace(/[\s.\-_]/g, '').toLowerCase();
+  }
+
+  function createDefaultMonthMaster2026() {
+    return MONTH_SPECS_2026.map((m, idx) => ({
+      name: m.name,
+      f1Start: new Date(2026, idx, 1),
+      f1End: new Date(2026, idx, m.f1EndDay),
+      f2Start: new Date(2026, idx, m.f1EndDay + 1),
+      f2End: new Date(2026, idx, m.days, 23, 59, 59),
+      newOpd: 0, progNewOpd: 0,
+      mpwFn1: 0, mpwFn2: 0, mpwHomeVisits: 0,
+      progMpwFn1: 0, progMpwFn2: 0, progMpwHomeVisits: 0,
+      anmFn1: 0, anmFn2: 0, anmHomeVisits: 0,
+      progAnmFn1: 0, progAnmFn2: 0, progAnmHomeVisits: 0,
+      ashaHomeVisits: 0, progAshaHomeVisits: 0,
+      feverCases: 0, progFeverCases: 0,
+      bloodSmears: 0, progBloodSmears: 0,
+      bloodSmearsManual: false,
+      treatedCases: 0, progTreatedCases: 0,
+      chloroquineSpent: 0, progChloroquineSpent: 0
+    }));
+  }
+
+  function parseDateSafe(val) {
+    if (!val) return null;
+    if (val instanceof Date) return isNaN(val.getTime()) ? null : new Date(val.getTime());
+    const s = toAsciiDigits(String(val).trim());
+    const mIso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (mIso) return new Date(parseInt(mIso[1], 10), parseInt(mIso[2], 10) - 1, parseInt(mIso[3], 10), 12, 0, 0);
+    const mDmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+    if (mDmy) {
+      let y = parseInt(mDmy[3], 10);
+      if (y < 100) y += 2000;
+      return new Date(y, parseInt(mDmy[2], 10) - 1, parseInt(mDmy[1], 10), 12, 0, 0);
+    }
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function parseIndianDate(str, fallbackId = '') {
+    if (str instanceof Date && !isNaN(str.getTime())) return new Date(str.getTime());
+    if (fallbackId && typeof fallbackId === 'string') {
+      const idMatch = fallbackId.match(/BS_(\d{4})(\d{2})(\d{2})_/);
+      if (idMatch) {
+        return new Date(parseInt(idMatch[1], 10), parseInt(idMatch[2], 10) - 1, parseInt(idMatch[3], 10), 12, 0, 0);
+      }
+    }
+    const d = parseDateSafe(str);
+    return d || new Date();
+  }
+
+  function validateDateDdMmYyyy(rawDate, uniqueId = '') {
+    if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
+      const dd = String(rawDate.getDate()).padStart(2, '0');
+      const mm = String(rawDate.getMonth() + 1).padStart(2, '0');
+      const yyyy = rawDate.getFullYear();
+      return {
+        isValid: true,
+        isStrictDdMmYyyy: true,
+        isAutoNormalized: false,
+        normalized: `${dd}-${mm}-${yyyy}`,
+        parsedDate: rawDate
+      };
+    }
+
+    const s = toAsciiDigits(String(rawDate || '').trim());
+    if (!s && uniqueId) {
+      const idMatch = String(uniqueId).match(/BS_(\d{4})(\d{2})(\d{2})_/);
+      if (idMatch) {
+        const y = parseInt(idMatch[1], 10);
+        const m = parseInt(idMatch[2], 10);
+        const d = parseInt(idMatch[3], 10);
+        return {
+          isValid: true,
+          isStrictDdMmYyyy: false,
+          isAutoNormalized: true,
+          normalized: `${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`,
+          parsedDate: new Date(y, m - 1, d, 12, 0, 0)
+        };
+      }
+    }
+
+    const dmy4 = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (dmy4) {
+      const d = parseInt(dmy4[1], 10);
+      const m = parseInt(dmy4[2], 10);
+      const y = parseInt(dmy4[3], 10);
+      if (d >= 1 && d <= 31 && m >= 1 && m <= 12 && y >= 1990 && y <= 2100) {
+        const strict = /^\d{2}-\d{2}-\d{4}$/.test(s);
+        return {
+          isValid: true,
+          isStrictDdMmYyyy: strict,
+          isAutoNormalized: !strict,
+          normalized: `${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`,
+          parsedDate: new Date(y, m - 1, d, 12, 0, 0)
+        };
+      }
+    }
+
+    const ymd4 = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    if (ymd4) {
+      const y = parseInt(ymd4[1], 10);
+      const m = parseInt(ymd4[2], 10);
+      const d = parseInt(ymd4[3], 10);
+      if (d >= 1 && d <= 31 && m >= 1 && m <= 12 && y >= 1990 && y <= 2100) {
+        return {
+          isValid: true,
+          isStrictDdMmYyyy: false,
+          isAutoNormalized: true,
+          normalized: `${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`,
+          parsedDate: new Date(y, m - 1, d, 12, 0, 0)
+        };
+      }
+    }
+
+    const dmy2 = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})$/);
+    if (dmy2) {
+      const d = parseInt(dmy2[1], 10);
+      const m = parseInt(dmy2[2], 10);
+      const y = 2000 + parseInt(dmy2[3], 10);
+      if (d >= 1 && d <= 31 && m >= 1 && m <= 12) {
+        return {
+          isValid: true,
+          isStrictDdMmYyyy: false,
+          isAutoNormalized: true,
+          normalized: `${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`,
+          parsedDate: new Date(y, m - 1, d, 12, 0, 0)
+        };
+      }
+    }
+
+    const fallback = parseIndianDate(rawDate, uniqueId);
+    const dd = String(fallback.getDate()).padStart(2, '0');
+    const mm = String(fallback.getMonth() + 1).padStart(2, '0');
+    const yyyy = fallback.getFullYear();
+    return {
+      isValid: false,
+      isStrictDdMmYyyy: false,
+      isAutoNormalized: false,
+      normalized: `${dd}-${mm}-${yyyy}`,
+      parsedDate: fallback
+    };
+  }
+
+  function formatDateDisplay(val) {
+    const d = parseDateSafe(val);
+    if (!d) return String(val || '');
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  }
+
+  function formatDateDash(val) {
+    const d = parseDateSafe(val);
+    if (!d) return String(val || '');
+    return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+  }
+
+  function formatDateIso(val, fallbackIso = null) {
+    const d = parseDateSafe(val);
+    if (!d) return fallbackIso;
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function parseSpreadsheetRows(csvText) {
+    if (!csvText || typeof csvText !== 'string') return [];
+    const text = csvText.replace(/^\uFEFF/, '').trim();
+    if (!text) return [];
+    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+    if (lines.length === 0) return [];
+
+    let delimiter = ',';
+    const tabCount = (lines[0].match(/\t/g) || []).length;
+    const semiCount = (lines[0].match(/;/g) || []).length;
+    const commaCount = (lines[0].match(/,/g) || []).length;
+    if (tabCount > commaCount && tabCount >= semiCount) delimiter = '\t';
+    else if (semiCount > commaCount) delimiter = ';';
+
+    return lines.map(line => {
+      let inQuotes = false;
+      let token = '';
+      const cols = [];
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (c === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            token += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (c === delimiter && !inQuotes) {
+          cols.push(toAsciiDigits(token.replace(/^"|"$/g, '').trim()));
+          token = '';
+        } else {
+          token += c;
+        }
+      }
+      cols.push(toAsciiDigits(token.replace(/^"|"$/g, '').trim()));
+      return cols;
+    });
+  }
+
+  function deriveEmpCategory(designation = '', explicit = '') {
+    if (explicit) return String(explicit);
+    const d = String(designation || '');
+    const low = d.toLowerCase();
+    if (d.includes('आशा') || low.includes('asha')) return 'ASHA';
+    if (d.includes('सेविका') || low.includes('anm')) return 'ANM';
+    if (d.includes('वैद्यकीय') || d.includes('प्रा.आ.केंद्र') || low.includes('opd') || low.includes('mo')) return 'MO';
+    return 'MPW';
+  }
+
+  function syncMasterDataFromEmployees(employees) {
+    return (employees || []).map(e => ({
+      id: e.id || '',
+      upkendra: e.upkendra || '',
+      employeeName: e.employeeName || '',
+      designation: e.designation || '',
+      category: deriveEmpCategory(e.designation, e.category),
+      bsCode: e.bsCode || '',
+      mobile: e.mobile || '',
+      villageList: Array.isArray(e.villageList) ? [...e.villageList] : []
+    }));
+  }
+
+  function isOpdEntry(upkendra, employeeName, designation, bsCode) {
+    const code = String(bsCode || '').toUpperCase().trim();
+    const up = String(upkendra || '').toLowerCase();
+    const emp = String(employeeName || '').toLowerCase();
+    const des = String(designation || '').toLowerCase();
+    return (
+      code === '54P' ||
+      code.startsWith('54P') ||
+      code.includes('54P') ||
+      up.includes('opd') || up.includes('दवाखाना') || up.includes('बाह्य') || up.includes('प्रा.आ.केंद्र') ||
+      emp.includes('opd') || emp.includes('ओपीडी') || emp.includes('वैद्यकीय') || emp.includes('mo') || emp.includes('बाह्य') ||
+      des.includes('वैद्यकीय') || des.includes('mo') || des.includes('opd') || des.includes('ओपीडी') || des.includes('बाह्य') || des.includes('प्रा.आ.केंद्र')
+    );
+  }
+
+  function extractBsCodeFromId(uniqueId) {
+    const parts = String(uniqueId || '').split('_');
+    if (parts.length >= 3 && parts[0] === 'BS') return parts[2];
+    return '';
+  }
+
+  function ensureMonthRanges(monthMaster) {
+    const list = (Array.isArray(monthMaster) && monthMaster.length > 0)
+      ? monthMaster
+      : createDefaultMonthMaster2026();
+    list.forEach((m, idx) => {
+      if (!m.f1Start) {
+        const spec = MONTH_SPECS_2026[idx] || { days: 30, f1EndDay: 15 };
+        m.f1Start = new Date(2026, idx, 1);
+        m.f1End = new Date(2026, idx, spec.f1EndDay);
+        m.f2Start = new Date(2026, idx, spec.f1EndDay + 1);
+        m.f2End = new Date(2026, idx, spec.days, 23, 59, 59);
+      }
+    });
+    return list;
+  }
+
+  function recalculateAllMonthProgressives(monthMaster) {
+    const list = ensureMonthRanges(monthMaster);
+    let priorOpd = 0, priorFever = 0, priorSmears = 0, priorTreated = 0, priorCq = 0;
+    let priorMpwFn1 = 0, priorMpwFn2 = 0, priorMpw = 0;
+    let priorAnmFn1 = 0, priorAnmFn2 = 0, priorAnm = 0;
+    let priorAsha = 0;
+
+    list.forEach(m => {
+      m.priorOpdSum = priorOpd;
+      m.priorFeverSum = priorFever;
+      m.priorSmearsSum = priorSmears;
+      m.priorTreatedSum = priorTreated;
+      m.priorCqSum = priorCq;
+      m.priorMpwFn1Sum = priorMpwFn1;
+      m.priorMpwFn2Sum = priorMpwFn2;
+      m.priorMpwSum = priorMpw;
+      m.priorAnmFn1Sum = priorAnmFn1;
+      m.priorAnmFn2Sum = priorAnmFn2;
+      m.priorAnmSum = priorAnm;
+      m.priorAshaSum = priorAsha;
+
+      const opd = toInt(m.newOpd, 0);
+      const smears = m.bloodSmears != null ? toInt(m.bloodSmears, 0) : toInt(m.feverCases, 0);
+      m.bloodSmears = smears;
+      m.feverCases = smears;
+      m.treatedCases = smears;
+      const cq = toInt(m.chloroquineSpent, 0);
+
+      const mFn1 = toInt(m.mpwFn1, 0);
+      const mFn2 = toInt(m.mpwFn2, 0);
+      const mTot = toInt(m.mpwHomeVisits, 0) || (mFn1 + mFn2);
+      m.mpwHomeVisits = mTot;
+
+      const aFn1 = toInt(m.anmFn1, 0);
+      const aFn2 = toInt(m.anmFn2, 0);
+      const aTot = toInt(m.anmHomeVisits, 0) || (aFn1 + aFn2);
+      m.anmHomeVisits = aTot;
+
+      const asha = toInt(m.ashaHomeVisits, 0);
+
+      priorOpd += opd;
+      priorSmears += smears;
+      priorFever = priorSmears;
+      priorTreated = priorSmears;
+      priorCq += cq;
+      priorMpwFn1 += mFn1;
+      priorMpwFn2 += mFn2;
+      priorMpw += mTot;
+      priorAnmFn1 += aFn1;
+      priorAnmFn2 += aFn2;
+      priorAnm += aTot;
+      priorAsha += asha;
+
+      m.progNewOpd = priorOpd;
+      m.progBloodSmears = priorSmears;
+      m.progFeverCases = priorFever;
+      m.progTreatedCases = priorTreated;
+      m.progChloroquineSpent = priorCq;
+      m.progMpwFn1 = priorMpwFn1;
+      m.progMpwFn2 = priorMpwFn2;
+      m.progMpwHomeVisits = priorMpw;
+      m.progAnmFn1 = priorAnmFn1;
+      m.progAnmFn2 = priorAnmFn2;
+      m.progAnmHomeVisits = priorAnm;
+      m.progAshaHomeVisits = priorAsha;
+    });
+    return list;
+  }
+
+  function reconcileVillageDetailsWithBsData(bsDataEntry, villageDetails) {
+    if (!Array.isArray(bsDataEntry) || !Array.isArray(villageDetails)) return 0;
+    const bsById = new Map();
+    bsDataEntry.forEach(r => { if (r && r[0]) bsById.set(r[0], r); });
+
+    const groups = new Map();
+    villageDetails.forEach(v => {
+      if (!v || !v[0]) return;
+      if (!groups.has(v[0])) groups.set(v[0], []);
+      groups.get(v[0]).push(v);
+    });
+
+    let fixed = 0;
+    groups.forEach((vRows, bsId) => {
+      const bsRow = bsById.get(bsId);
+      if (!bsRow) return;
+      const targetTotal = toInt(bsRow[9], 0);
+      const currentSum = vRows.reduce((s, r) => s + toInt(r[4], 0), 0);
+      if (targetTotal > 0 && currentSum !== targetTotal) {
+        if (vRows.length === 1) {
+          const r = vRows[0];
+          const oldTotal = toInt(r[4], 0);
+          const oldM = toInt(r[5], 0);
+          const oldF = toInt(r[6], 0);
+          r[4] = targetTotal;
+          if (oldTotal > 0 && (oldM + oldF) > 0) {
+            r[5] = Math.round((oldM / oldTotal) * targetTotal);
+            r[6] = Math.max(0, targetTotal - r[5]);
+          } else {
+            r[5] = Math.floor(targetTotal * 0.5);
+            r[6] = targetTotal - r[5];
+          }
+          fixed++;
+        } else if (currentSum > 0) {
+          let running = 0;
+          vRows.forEach((r, idx) => {
+            const orig = toInt(r[4], 0);
+            const origM = toInt(r[5], 0);
+            let newT = (idx === vRows.length - 1)
+              ? Math.max(0, targetTotal - running)
+              : Math.round((orig / currentSum) * targetTotal);
+            running += newT;
+            r[4] = newT;
+            if (orig > 0) {
+              r[5] = Math.round((origM / orig) * newT);
+              r[6] = Math.max(0, newT - r[5]);
+            } else {
+              r[5] = Math.floor(newT * 0.5);
+              r[6] = newT - r[5];
+            }
+          });
+          fixed++;
+        }
+      }
+    });
+    return fixed;
+  }
+
+  function getOpdBsVillagewiseSummary(monthMaster, bsDataEntry, villageDetails, monthName) {
+    const mList = ensureMonthRanges(monthMaster);
+    let mIdx = mList.findIndex(m => cleanStr(m.name) === cleanStr(monthName));
+    if (mIdx === -1) mIdx = new Date().getMonth();
+    const monthObj = mList[mIdx] || mList[0];
+    const startDate = parseDateSafe(monthObj.f1Start) || new Date(2026, mIdx, 1);
+    const endDate = parseDateSafe(monthObj.f2End) || new Date(2026, mIdx + 1, 0, 23, 59, 59);
+    endDate.setHours(23, 59, 59, 999);
+    const yearStart = parseDateSafe(mList[0].f1Start) || new Date(2026, 0, 1);
+
+    const monthVillageRows = (villageDetails || []).filter(v => {
+      const d = parseDateSafe(v[2]);
+      return d && d >= startDate && d <= endDate;
+    });
+    const ytdVillageRows = (villageDetails || []).filter(v => {
+      const d = parseDateSafe(v[2]);
+      return d && d >= yearStart && d <= endDate;
+    });
+    const monthBsRows = (bsDataEntry || []).filter(r => {
+      const d = parseDateSafe(r[1]);
+      return d && d >= startDate && d <= endDate;
+    });
+    const ytdBsRows = (bsDataEntry || []).filter(r => {
+      const d = parseDateSafe(r[1]);
+      return d && d >= yearStart && d <= endDate;
+    });
+
+    let monthlyTotal = 0;
+    let monthlyMale = 0;
+    let monthlyFemale = 0;
+    const monthlyVillagesMap = {};
+
+    const addMonthlyOpdVillage = (vNameRaw, upkRaw, count, male, female) => {
+      const vName = vNameRaw || 'Phc भादा';
+      const upk = upkRaw || 'प्रा.आ.केंद्र';
+      monthlyTotal += count;
+      monthlyMale += male;
+      monthlyFemale += female;
+      if (!monthlyVillagesMap[vName]) {
+        monthlyVillagesMap[vName] = {
+          name: vName,
+          villageName: vName,
+          count: 0,
+          total: 0,
+          smears: 0,
+          monthlyTotal: 0,
+          male: 0,
+          monthlyMale: 0,
+          female: 0,
+          monthlyFemale: 0,
+          upkendra: upk
+        };
+      }
+      monthlyVillagesMap[vName].count += count;
+      monthlyVillagesMap[vName].total += count;
+      monthlyVillagesMap[vName].smears += count;
+      monthlyVillagesMap[vName].monthlyTotal += count;
+      monthlyVillagesMap[vName].male += male;
+      monthlyVillagesMap[vName].monthlyMale += male;
+      monthlyVillagesMap[vName].female += female;
+      monthlyVillagesMap[vName].monthlyFemale += female;
+    };
+
+    let foundMonthlyOpdInVillageDetails = false;
+    monthVillageRows.forEach(v => {
+      const bsRow = monthBsRows.find(r => r[0] === v[0]);
+      const code = (bsRow && bsRow[5]) || extractBsCodeFromId(v[0]);
+      const desig = (bsRow && bsRow[4]) || '';
+      const upk = v[7] || (bsRow && bsRow[2]) || '';
+      const vName = cleanStr(v[3]);
+      const isPhcVillage = vName.toLowerCase().includes('phc') || vName.includes('प्रा.आ.केंद्र');
+      if (!isOpdEntry(upk, v[1], desig, code) && !isPhcVillage) return;
+
+      const vM = toInt(v[5], 0);
+      const vF = toInt(v[6], 0);
+      const count = toInt(v[4], 0) || (vM + vF);
+      if (count <= 0) return;
+
+      foundMonthlyOpdInVillageDetails = true;
+      let male = vM;
+      let female = vF;
+      if (male + female !== count) {
+        if (male + female > 0) {
+          male = Math.round((vM / (vM + vF)) * count);
+          female = count - male;
+        } else {
+          male = Math.floor(count * 0.52);
+          female = count - male;
+        }
+      }
+      addMonthlyOpdVillage(vName || 'Phc भादा', upk || 'प्रा.आ.केंद्र', count, male, female);
+    });
+
+    if (!foundMonthlyOpdInVillageDetails) {
+      monthBsRows.forEach(r => {
+        if (!isOpdEntry(r[2], r[3], r[4], r[5])) return;
+        const count = toInt(r[9], 0);
+        if (count <= 0) return;
+        const male = Math.floor(count * 0.52);
+        const female = count - male;
+        addMonthlyOpdVillage('Phc भादा', r[2] || 'प्रा.आ.केंद्र', count, male, female);
+      });
+    }
+
+    let ytdTotal = 0, ytdMale = 0, ytdFemale = 0;
+    let foundYtd = false;
+    ytdVillageRows.forEach(v => {
+      const bsRow = ytdBsRows.find(r => r[0] === v[0]);
+      const code = (bsRow && bsRow[5]) || extractBsCodeFromId(v[0]);
+      const desig = (bsRow && bsRow[4]) || '';
+      const upk = v[7] || (bsRow && bsRow[2]) || '';
+      const vName = cleanStr(v[3]);
+      const isPhcVillage = vName.toLowerCase().includes('phc') || vName.includes('प्रा.आ.केंद्र');
+      if (!isOpdEntry(upk, v[1], desig, code) && !isPhcVillage) return;
+      const vM = toInt(v[5], 0);
+      const vF = toInt(v[6], 0);
+      const count = toInt(v[4], 0) || (vM + vF);
+      if (count <= 0) return;
+      foundYtd = true;
+      let male = vM, female = vF;
+      if (male + female !== count) {
+        male = (male + female > 0) ? Math.round((vM / (vM + vF)) * count) : Math.floor(count * 0.52);
+        female = count - male;
+      }
+      ytdTotal += count;
+      ytdMale += male;
+      ytdFemale += female;
+    });
+
+    if (!foundYtd) {
+      ytdBsRows.forEach(r => {
+        if (!isOpdEntry(r[2], r[3], r[4], r[5])) return;
+        const count = toInt(r[9], 0);
+        if (count <= 0) return;
+        const male = Math.floor(count * 0.52);
+        ytdTotal += count;
+        ytdMale += male;
+        ytdFemale += (count - male);
+      });
+    }
+
+    return {
+      monthName: monthObj.name,
+      monthlyTotal,
+      monthlyMale,
+      monthlyFemale,
+      ytdTotal,
+      ytdMale,
+      ytdFemale,
+      priorTotal: Math.max(0, ytdTotal - monthlyTotal),
+      villages: Object.values(monthlyVillagesMap)
+    };
+  }
+
+  function computeMonthIndicatorsData({ monthMaster, bsDataEntry, villageDetails, monthName }) {
+    const mList = ensureMonthRanges(monthMaster);
+    let mIdx = mList.findIndex(m => cleanStr(m.name) === cleanStr(monthName));
+    if (mIdx === -1) mIdx = mList.findIndex(m => cleanStr(m.name).includes('सप्टेंबर')) >= 0 ? mList.findIndex(m => cleanStr(m.name).includes('सप्टेंबर')) : 0;
+    const monthObj = mList[mIdx] || mList[0];
+    const opdSummary = getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, monthObj.name);
+
+    if (opdSummary.monthlyTotal > 0 && (!monthObj.bloodSmears || monthObj.bloodSmears === 0 || !monthObj.bloodSmearsManual)) {
+      monthObj.bloodSmears = opdSummary.monthlyTotal;
+    }
+    const bloodSmears = toInt(monthObj.bloodSmears, 0) || (opdSummary.monthlyTotal > 0 ? opdSummary.monthlyTotal : 0);
+    monthObj.bloodSmears = bloodSmears;
+    monthObj.feverCases = bloodSmears;
+    monthObj.treatedCases = bloodSmears;
+
+    recalculateAllMonthProgressives(mList);
+
+    const priorMonths = mList.slice(0, mIdx);
+    const priorOpdSum = monthObj.priorOpdSum != null ? toInt(monthObj.priorOpdSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.newOpd, 0), 0);
+    const priorSmearsSum = monthObj.priorSmearsSum != null ? toInt(monthObj.priorSmearsSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.bloodSmears, 0), 0);
+    const priorCqSum = monthObj.priorCqSum != null ? toInt(monthObj.priorCqSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.chloroquineSpent, 0), 0);
+
+    const newOpd = toInt(monthObj.newOpd, 0);
+    const progNewOpd = monthObj.progNewOpd != null ? toInt(monthObj.progNewOpd, 0) : (priorOpdSum + newOpd);
+    const progBloodSmears = monthObj.progBloodSmears != null ? toInt(monthObj.progBloodSmears, 0) : (priorSmearsSum + bloodSmears);
+    const chloroquineSpent = toInt(monthObj.chloroquineSpent, 0);
+    const progChloroquineSpent = monthObj.progChloroquineSpent != null ? toInt(monthObj.progChloroquineSpent, 0) : (priorCqSum + chloroquineSpent);
+
+    const mpwFn1 = toInt(monthObj.mpwFn1, 0);
+    const mpwFn2 = toInt(monthObj.mpwFn2, 0);
+    const mpwHomeVisits = toInt(monthObj.mpwHomeVisits, 0) || (mpwFn1 + mpwFn2);
+    const progMpwFn1 = (monthObj.priorMpwFn1Sum || 0) + mpwFn1;
+    const progMpwFn2 = (monthObj.priorMpwFn2Sum || 0) + mpwFn2;
+    const progMpwHomeVisits = (monthObj.priorMpwSum || 0) + mpwHomeVisits;
+
+    const anmFn1 = toInt(monthObj.anmFn1, 0);
+    const anmFn2 = toInt(monthObj.anmFn2, 0);
+    const anmHomeVisits = toInt(monthObj.anmHomeVisits, 0) || (anmFn1 + anmFn2);
+    const progAnmFn1 = (monthObj.priorAnmFn1Sum || 0) + anmFn1;
+    const progAnmFn2 = (monthObj.priorAnmFn2Sum || 0) + anmFn2;
+    const progAnmHomeVisits = (monthObj.priorAnmSum || 0) + anmHomeVisits;
+
+    return {
+      success: true,
+      data: {
+        name: monthObj.name,
+        newOpd, progNewOpd,
+        feverCases: bloodSmears, progFeverCases: progBloodSmears,
+        bloodSmears, progBloodSmears,
+        treatedCases: bloodSmears, progTreatedCases: progBloodSmears,
+        chloroquineSpent, progChloroquineSpent,
+        mpwFn1, mpwFn2, mpwHomeVisits,
+        progMpwFn1, progMpwFn2, progMpwHomeVisits,
+        anmFn1, anmFn2, anmHomeVisits,
+        progAnmFn1, progAnmFn2, progAnmHomeVisits,
+        priorOpdSum,
+        priorFeverSum: priorSmearsSum,
+        priorSmearsSum,
+        priorTreatedSum: priorSmearsSum,
+        priorCqSum,
+        priorMpwFn1Sum: monthObj.priorMpwFn1Sum || 0,
+        priorMpwFn2Sum: monthObj.priorMpwFn2Sum || 0,
+        priorMpwSum: monthObj.priorMpwSum || 0,
+        priorAnmFn1Sum: monthObj.priorAnmFn1Sum || 0,
+        priorAnmFn2Sum: monthObj.priorAnmFn2Sum || 0,
+        priorAnmSum: monthObj.priorAnmSum || 0,
+        opdVillagewise: {
+          monthlyTotal: opdSummary.monthlyTotal,
+          ytdTotal: opdSummary.ytdTotal,
+          monthlyMale: opdSummary.monthlyMale,
+          monthlyFemale: opdSummary.monthlyFemale,
+          priorTotal: opdSummary.priorTotal,
+          villages: opdSummary.villages
+        }
+      }
+    };
+  }
+
+  function computeMonthlyDashboardData({ monthMaster, bsDataEntry, villageDetails, subcenterMaster, dengueEntries, selectedMonth }) {
+    const mList = ensureMonthRanges(monthMaster);
+    let mIdx = mList.findIndex(m => cleanStr(m.name) === cleanStr(selectedMonth));
+    if (mIdx === -1) mIdx = new Date().getMonth();
+    const mObj = mList[mIdx] || mList[0];
+
+    reconcileVillageDetailsWithBsData(bsDataEntry, villageDetails);
+    recalculateAllMonthProgressives(mList);
+
+    const opdSummary = getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, mObj.name);
+    if (opdSummary.monthlyTotal > 0 && (!mObj.bloodSmears || mObj.bloodSmears === 0 || !mObj.bloodSmearsManual)) {
+      mObj.bloodSmears = opdSummary.monthlyTotal;
+      mObj.feverCases = opdSummary.monthlyTotal;
+      mObj.treatedCases = opdSummary.monthlyTotal;
+      recalculateAllMonthProgressives(mList);
+    }
+
+    const priorMonths = mList.slice(0, mIdx);
+    const priorOpd = mObj.priorOpdSum != null ? toInt(mObj.priorOpdSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.newOpd, 0), 0);
+    const priorSmears = mObj.priorSmearsSum != null ? toInt(mObj.priorSmearsSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.bloodSmears, 0), 0);
+    const priorCq = mObj.priorCqSum != null ? toInt(mObj.priorCqSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.chloroquineSpent, 0), 0);
+
+    const priorMpwFn1 = mObj.priorMpwFn1Sum != null ? toInt(mObj.priorMpwFn1Sum, 0) : priorMonths.reduce((s, m) => s + toInt(m.mpwFn1, 0), 0);
+    const priorMpwFn2 = mObj.priorMpwFn2Sum != null ? toInt(mObj.priorMpwFn2Sum, 0) : priorMonths.reduce((s, m) => s + toInt(m.mpwFn2, 0), 0);
+    const priorMpw = mObj.priorMpwSum != null ? toInt(mObj.priorMpwSum, 0) : (priorMpwFn1 + priorMpwFn2);
+
+    const priorAnmFn1 = mObj.priorAnmFn1Sum != null ? toInt(mObj.priorAnmFn1Sum, 0) : priorMonths.reduce((s, m) => s + toInt(m.anmFn1, 0), 0);
+    const priorAnmFn2 = mObj.priorAnmFn2Sum != null ? toInt(mObj.priorAnmFn2Sum, 0) : priorMonths.reduce((s, m) => s + toInt(m.anmFn2, 0), 0);
+    const priorAnm = mObj.priorAnmSum != null ? toInt(mObj.priorAnmSum, 0) : (priorAnmFn1 + priorAnmFn2);
+
+    const newOpd = toInt(mObj.newOpd, 0);
+    const progNewOpd = mObj.progNewOpd != null ? toInt(mObj.progNewOpd, 0) : (priorOpd + newOpd);
+
+    const bloodSmears = toInt(mObj.bloodSmears, 0) || (opdSummary.monthlyTotal > 0 ? opdSummary.monthlyTotal : 0);
+    const progBloodSmears = mObj.progBloodSmears != null ? toInt(mObj.progBloodSmears, 0) : (priorSmears + bloodSmears);
+    const feverCases = bloodSmears;
+    const progFeverCases = progBloodSmears;
+    const treatedCases = bloodSmears;
+    const progTreatedCases = progBloodSmears;
+
+    const cqMonthly = toInt(mObj.chloroquineSpent, 0);
+    const progCq = mObj.progChloroquineSpent != null ? toInt(mObj.progChloroquineSpent, 0) : (priorCq + cqMonthly);
+
+    const mpwFn1 = toInt(mObj.mpwFn1, 0);
+    const mpwFn2 = toInt(mObj.mpwFn2, 0);
+    const mpwTot = toInt(mObj.mpwHomeVisits, 0) || (mpwFn1 + mpwFn2);
+    const progMpwFn1 = priorMpwFn1 + mpwFn1;
+    const progMpwFn2 = priorMpwFn2 + mpwFn2;
+    const progMpw = priorMpw + mpwTot;
+
+    const anmFn1 = toInt(mObj.anmFn1, 0);
+    const anmFn2 = toInt(mObj.anmFn2, 0);
+    const anmTot = toInt(mObj.anmHomeVisits, 0) || (anmFn1 + anmFn2);
+    const progAnmFn1 = priorAnmFn1 + anmFn1;
+    const progAnmFn2 = priorAnmFn2 + anmFn2;
+    const progAnm = priorAnm + anmTot;
+
+    const startD = parseDateSafe(mObj.f1Start) || new Date(2026, mIdx, 1);
+    const endD = parseDateSafe(mObj.f2End) || new Date(2026, mIdx + 1, 0, 23, 59, 59);
+    endD.setHours(23, 59, 59, 999);
+
+    let fieldSmears = 0;
+    let opdEntriesSmears = 0;
+    const scSmearsMap = {};
+
+    (bsDataEntry || []).forEach(r => {
+      const d = parseDateSafe(r[1]);
+      if (d && d >= startD && d <= endD) {
+        const cnt = toInt(r[9], 0);
+        if (isOpdEntry(r[2], r[3], r[4], r[5])) {
+          opdEntriesSmears += cnt;
+        } else {
+          fieldSmears += cnt;
+        }
+        const upk = cleanStr(r[2]) || 'भादा';
+        scSmearsMap[upk] = (scSmearsMap[upk] || 0) + cnt;
+      }
+    });
+
+    const totalSmears = fieldSmears + (opdEntriesSmears || bloodSmears);
+    const smearFeverCoverage = feverCases > 0 ? Math.min(100, Math.round((bloodSmears / feverCases) * 100)) : 100;
+    const treatmentCoverage = feverCases > 0 ? Math.min(100, Math.round((treatedCases / feverCases) * 100)) : 100;
+
+    let dPos = 0, cPos = 0, dPending = 0;
+    (dengueEntries || []).forEach(e => {
+      if (e.dengueResult === 'Positive') dPos++;
+      if (e.chikungunyaResult === 'Positive') cPos++;
+      if (e.dengueResult === 'Pending' || e.chikungunyaResult === 'Pending') dPending++;
+    });
+
+    let progSumOpd = 0, progSumSmears = 0, progSumMpw = 0, progSumAnm = 0;
+    const allMonthsData = mList.map((m, i) => {
+      const mOpd = toInt(m.newOpd, 0);
+      const mSmear = toInt(m.bloodSmears, 0);
+      const mMpw = toInt(m.mpwHomeVisits, 0) || (toInt(m.mpwFn1, 0) + toInt(m.mpwFn2, 0));
+      const mAnm = toInt(m.anmHomeVisits, 0) || (toInt(m.anmFn1, 0) + toInt(m.anmFn2, 0));
+      progSumOpd += mOpd;
+      progSumSmears += mSmear;
+      progSumMpw += mMpw;
+      progSumAnm += mAnm;
+      return {
+        name: m.name,
+        index: i,
+        newOpd: mOpd,
+        progNewOpd: m.progNewOpd != null ? toInt(m.progNewOpd, 0) : progSumOpd,
+        bloodSmears: mSmear,
+        progBloodSmears: m.progBloodSmears != null ? toInt(m.progBloodSmears, 0) : progSumSmears,
+        feverCases: mSmear,
+        treatedCases: mSmear,
+        chloroquineSpent: toInt(m.chloroquineSpent, 0),
+        mpwHomeVisits: mMpw,
+        progMpwHomeVisits: m.progMpwHomeVisits != null ? toInt(m.progMpwHomeVisits, 0) : progSumMpw,
+        anmHomeVisits: mAnm,
+        progAnmHomeVisits: m.progAnmHomeVisits != null ? toInt(m.progAnmHomeVisits, 0) : progSumAnm
+      };
+    });
+
+    const subcenterNames = (subcenterMaster && subcenterMaster.length > 0)
+      ? subcenterMaster.map(s => s.name).filter(Boolean)
+      : ['भादा', 'आलमला', 'कोरंगळा', 'बोरगाव', 'भेटा', 'लखनगाव', 'शिवली'];
+    const subcenterBreakdown = subcenterNames.map(sc => {
+      const sm = scSmearsMap[sc] || 0;
+      return {
+        sc,
+        target: 50,
+        smears: sm,
+        fever: sm,
+        treated: sm,
+        opd: 0,
+        mpwVisits: 0,
+        anmVisits: 0,
+        cqSpent: 0,
+        status: sm >= 50 ? 'उत्कृष्ट' : (sm > 0 ? 'सक्रिय' : 'प्रतीक्षेत')
+      };
+    });
+
+    return {
+      success: true,
+      data: {
+        selectedMonth: mObj.name,
+        month: mObj.name,
+        monthName: mObj.name,
+        allMonths: allMonthsData,
+        newOpd: { monthly: newOpd, progressive: progNewOpd, prior: priorOpd },
+        feverCases: { monthly: feverCases, progressive: progFeverCases, prior: priorSmears },
+        bloodSmears: { monthly: bloodSmears, progressive: progBloodSmears, prior: priorSmears },
+        treatedCases: { monthly: treatedCases, progressive: progTreatedCases, prior: priorSmears },
+        chloroquineSpent: { monthly: cqMonthly, progressive: progCq, prior: priorCq },
+        // Keep backwards-compatible flat aliases too
+        monthly: {
+          opd: newOpd, feverCases, bloodSmears, treatedCases,
+          chloroquineSpent: cqMonthly,
+          mpwHomeVisits: mpwTot, anmHomeVisits: anmTot, totalHomeVisits: mpwTot + anmTot
+        },
+        progressive: {
+          opd: progNewOpd, feverCases: progFeverCases, bloodSmears: progBloodSmears, treatedCases: progTreatedCases,
+          chloroquineSpent: progCq,
+          mpwHomeVisits: progMpw, anmHomeVisits: progAnm, totalHomeVisits: progMpw + progAnm
+        },
+        prior: {
+          opd: priorOpd, feverCases: priorSmears, bloodSmears: priorSmears, treatedCases: priorSmears,
+          chloroquineSpent: priorCq,
+          mpwFn1: priorMpwFn1, mpwFn2: priorMpwFn2, mpwTot: priorMpw,
+          anmFn1: priorAnmFn1, anmFn2: priorAnmFn2, anmTot: priorAnm
+        },
+        mpw: {
+          fn1: mpwFn1, fn2: mpwFn2, monthly: mpwTot,
+          progFn1: progMpwFn1, progFn2: progMpwFn2, progressive: progMpw,
+          priorFn1: priorMpwFn1, priorFn2: priorMpwFn2, prior: priorMpw
+        },
+        anm: {
+          fn1: anmFn1, fn2: anmFn2, monthly: anmTot,
+          progFn1: progAnmFn1, progFn2: progAnmFn2, progressive: progAnm,
+          priorFn1: priorAnmFn1, priorFn2: priorAnmFn2, prior: priorAnm
+        },
+        fieldSmears,
+        opdSmears: opdEntriesSmears || bloodSmears,
+        totalSmears,
+        smearFeverCoverage,
+        treatmentCoverage,
+        opdVillagewise: {
+          monthlyTotal: opdSummary.monthlyTotal,
+          ytdTotal: opdSummary.ytdTotal,
+          monthlyMale: opdSummary.monthlyMale,
+          monthlyFemale: opdSummary.monthlyFemale,
+          priorTotal: opdSummary.priorTotal,
+          villages: opdSummary.villages
+        },
+        subcenterBreakdown,
+        dengueSummary: {
+          totalSamples: (dengueEntries || []).length,
+          denguePositive: dPos,
+          chikungunyaPositive: cPos,
+          pendingReports: dPending
+        },
+        templateData: {
+          month: mObj.name,
+          rows: [
+            { sr: 1, title: 'नवीन बाह्यरुग्ण (New OPD Patients)', m: newOpd, p: progNewOpd },
+            { sr: 2, title: 'एकूण तापाचे रुग्ण (Total Fever Cases)', m: feverCases, p: progFeverCases },
+            { sr: 3, title: 'घेतलेले रक्त नमुणे (Blood Smears Examined)', m: bloodSmears, p: progBloodSmears },
+            { sr: 4, title: 'उपचारीत रुग्ण (Treated Fever Cases)', m: treatedCases, p: progTreatedCases },
+            { sr: 5, title: 'क्लोरोक्वीन गोळ्या खर्च (Chloroquine Tablets)', m: cqMonthly, p: progCq },
+            { sr: 6, title: 'आरोग्य सेवक (MPW) गृहभेटी - पंधरवडा १ व २', fn1: mpwFn1, fn2: mpwFn2, m: mpwTot, p: progMpw },
+            { sr: 7, title: 'आरोग्य सेविका (ANM) गृहभेटी - पंधरवडा १ व २', fn1: anmFn1, fn2: anmFn2, m: anmTot, p: progAnm }
+          ]
+        }
+      }
+    };
+  }
+
+  function validateMonthlyReportData({ monthMaster, bsDataEntry, villageDetails, monthName }) {
+    const mList = ensureMonthRanges(monthMaster);
+    const monthObj = mList.find(m => cleanStr(m.name) === cleanStr(monthName));
+    if (!monthObj) {
+      return { success: false, error: `महिना '${monthName || ''}' सापडला नाही.` };
+    }
+    const opdSummary = getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, monthObj.name);
+    const priorMonths = mList.slice(0, mList.indexOf(monthObj));
+    const bloodSmears = toInt(monthObj.bloodSmears, 0);
+    const feverCases = toInt(monthObj.feverCases, 0);
+    const treatedCases = toInt(monthObj.treatedCases, 0);
+    const newOpd = toInt(monthObj.newOpd, 0);
+    const cq = toInt(monthObj.chloroquineSpent, 0);
+
+    const priorSmears = priorMonths.reduce((s, m) => s + toInt(m.bloodSmears, 0), 0);
+    const progBloodSmears = monthObj.progBloodSmears != null ? toInt(monthObj.progBloodSmears, 0) : (priorSmears + bloodSmears);
+    const priorOpd = priorMonths.reduce((s, m) => s + toInt(m.newOpd, 0), 0);
+    const progNewOpd = monthObj.progNewOpd != null ? toInt(monthObj.progNewOpd, 0) : (priorOpd + newOpd);
+
+    const rule1Equal = (bloodSmears === feverCases && bloodSmears === treatedCases);
+    const rule2OpdMatch = (bloodSmears === opdSummary.monthlyTotal);
+    const rule3ProgMatch = (progBloodSmears === (priorSmears + bloodSmears));
+    const isValid = rule1Equal && rule2OpdMatch && rule3ProgMatch;
+
+    return {
+      success: true,
+      monthName: monthObj.name,
+      isValid,
+      rule1: {
+        name: 'तपशील ३ समानता (रक्त नमुने = तापाचे रुग्ण = उपचारीत रुग्ण)',
+        passed: rule1Equal,
+        bloodSmears,
+        feverCases,
+        treatedCases
+      },
+      rule2: {
+        name: 'गावनिहाय OPD रक्त नमुने जुळणी (Village-wise OPD = Monthly Smears)',
+        passed: rule2OpdMatch,
+        monthlySmears: bloodSmears,
+        opdTotal: opdSummary.monthlyTotal,
+        opdVillages: opdSummary.villages
+      },
+      rule3: {
+        name: 'प्रगत संख्या स्वयं-गणना (Progressive YTD = Prior + Current)',
+        passed: rule3ProgMatch,
+        priorSmears,
+        currentSmears: bloodSmears,
+        expectedProg: priorSmears + bloodSmears,
+        actualProg: progBloodSmears
+      },
+      indicators: {
+        newOpd,
+        progNewOpd,
+        bloodSmears,
+        feverCases,
+        treatedCases,
+        chloroquineSpent: cq
+      }
+    };
+  }
+
+  function autoAlignMonthlyReportData({ monthMaster, bsDataEntry, villageDetails, monthName }) {
+    const mList = ensureMonthRanges(monthMaster);
+    const monthObj = mList.find(m => cleanStr(m.name) === cleanStr(monthName));
+    if (!monthObj) {
+      return { success: false, error: `महिना '${monthName || ''}' सापडला नाही.` };
+    }
+    const opdSummary = getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, monthObj.name);
+    const correctSmears = opdSummary.monthlyTotal;
+    monthObj.bloodSmears = correctSmears;
+    monthObj.feverCases = correctSmears;
+    monthObj.treatedCases = correctSmears;
+    recalculateAllMonthProgressives(mList);
+    return {
+      success: true,
+      message: `✅ माहे ${monthObj.name} साठी रक्त नमुने, तापाचे रुग्ण व उपचारीत रुग्ण (${correctSmears}) तंतोतंत सिंक झाले व प्रगत आकडे दुरुस्त झाले!`,
+      alignedValue: correctSmears,
+      updatedMonths: mList
+    };
+  }
+
+  function getLatestBundleNumber(bsDataEntry, targetDate) {
+    let targetDateObj = parseDateSafe(targetDate);
+    if (!targetDateObj) targetDateObj = new Date();
+    const tY = targetDateObj.getFullYear();
+    const tM = targetDateObj.getMonth();
+    const tD = targetDateObj.getDate();
+
+    let sameDateBundle = null;
+    let maxNum = 0;
+
+    for (let i = 0; i < (bsDataEntry || []).length; i++) {
+      const row = bsDataEntry[i];
+      if (!row || !row[6]) continue;
+      const bStr = String(row[6]).trim();
+      const m = bStr.match(/(\d+)/);
+      const num = m ? parseInt(m[1], 10) : 0;
+      if (num > maxNum) maxNum = num;
+
+      if (row[1]) {
+        const d = parseDateSafe(row[1]);
+        if (d && d.getFullYear() === tY && d.getMonth() === tM && d.getDate() === tD) {
+          if (num > 0) sameDateBundle = Math.max(0, num - 1);
+        }
+      }
+    }
+    if (sameDateBundle !== null) return sameDateBundle;
+    return maxNum;
+  }
+
+  function getLastParayntValue(bsDataEntry, employeeMaster, upkendra, employeeName, currentDate, bsCode) {
+    let targetYear = new Date().getFullYear();
+    const parsedCur = parseDateSafe(currentDate);
+    if (parsedCur) targetYear = parsedCur.getFullYear();
+
+    let targetBsCode = cleanStr(bsCode).toUpperCase();
+    if (!targetBsCode && employeeName && Array.isArray(employeeMaster)) {
+      const cleanReqEmp = cleanStr(employeeName).replace(/\s+/g, '');
+      const cleanReqUp = cleanStr(upkendra);
+      const empMatch = employeeMaster.find(e => {
+        const cEmp = cleanStr(e.employeeName).replace(/\s+/g, '');
+        return cEmp === cleanReqEmp || (cEmp.includes(cleanReqEmp) && cleanStr(e.upkendra) === cleanReqUp);
+      });
+      if (empMatch && empMatch.bsCode) targetBsCode = cleanStr(empMatch.bsCode).toUpperCase();
+    }
+
+    const reqUpk = cleanStr(upkendra);
+    const reqEmpNoSpace = cleanStr(employeeName).replace(/\s+/g, '').toLowerCase();
+    let maxVal = 0;
+
+    for (let i = 0; i < (bsDataEntry || []).length; i++) {
+      const row = bsDataEntry[i];
+      if (!row || !row[1]) continue;
+      const d = parseDateSafe(row[1]);
+      if (!d || d.getFullYear() !== targetYear) continue;
+
+      const rowUpk = cleanStr(row[2]);
+      const rowEmp = cleanStr(row[3]).replace(/\s+/g, '').toLowerCase();
+      const rowCode = cleanStr(row[5]).toUpperCase();
+
+      const matchByCode = targetBsCode && rowCode && rowCode === targetBsCode;
+      const matchByNameAndUpk = reqEmpNoSpace && rowEmp === reqEmpNoSpace && rowUpk === reqUpk;
+
+      if (matchByCode || matchByNameAndUpk) {
+        const val = parseInt(row[8], 10);
+        if (!isNaN(val) && val > maxVal) maxVal = val;
+      }
+    }
+    return maxVal;
+  }
+
+  function buildStaffMap(employeeMaster) {
+    const map = {};
+    (employeeMaster || []).forEach(emp => {
+      if (!emp.employeeName) return;
+      const upk = emp.upkendra || 'भादा';
+      const des = emp.designation || 'आरोग्य सेवक (MPW)';
+      let cat = emp.category || 'MPW';
+      if (!emp.category) cat = deriveEmpCategory(des);
+      map[cleanNorm(emp.employeeName)] = {
+        id: emp.id || '',
+        upkendra: upk,
+        employeeName: emp.employeeName,
+        designation: des,
+        category: cat,
+        bsCode: emp.bsCode || '',
+        villages: Array.isArray(emp.villageList) ? [...emp.villageList] : []
+      };
+    });
+    return map;
+  }
+
+  function resolveStaffCategory(staffObj, upkendra, employeeName, designation) {
+    const u = String(upkendra || '');
+    const n = String(employeeName || '');
+    const d = String(designation || '');
+    if (staffObj && staffObj.category) return staffObj.category;
+    const cat = deriveEmpCategory(`${d} ${u} ${n}`);
+    return cat;
+  }
+
+  function getEmployeeVillageMonthlyData({ monthMaster, bsDataEntry, villageDetails, employeeMaster, villagesMaster, subcenterMaster }, month, filterUpkendra = 'All', filterEmployee = 'All', filterStaffType = 'All') {
+    const mList = ensureMonthRanges(monthMaster);
+    const monthObj = mList.find(m => cleanStr(m.name) === cleanStr(month)) || mList[mList.length - 1] || mList[0];
+    const startDate = parseDateSafe(monthObj.f1Start) || new Date(2026, 0, 1);
+    const endDate = parseDateSafe(monthObj.f2End) || new Date(2026, 11, 31, 23, 59, 59);
+    endDate.setHours(23, 59, 59, 999);
+
+    const staffMap = buildStaffMap(employeeMaster);
+    const bsCodeMap = {};
+    Object.values(staffMap).forEach(st => {
+      if (st.bsCode) bsCodeMap[cleanNorm(st.bsCode)] = st;
+    });
+
+    const empAggregation = {};
+    const bsEntriesInMonth = {};
+    const bsMetaById = {};
+
+    (bsDataEntry || []).forEach(r => {
+      const d = parseDateSafe(r[1]);
+      if (!d || d < startDate || d > endDate) return;
+      const bsid = r[0];
+      const upk = cleanStr(r[2]) || 'भादा';
+      let emp = cleanStr(r[3]);
+      let des = cleanStr(r[4]) || '';
+      const bsCode = cleanStr(r[5]) || '';
+      const total = toInt(r[9], 0);
+
+      let staff = staffMap[cleanNorm(emp)];
+      if (!staff && bsCode) staff = bsCodeMap[cleanNorm(bsCode)];
+      if (staff) {
+        emp = staff.employeeName;
+        des = staff.designation || des;
+      }
+      if (!emp) return;
+
+      const staffCategory = resolveStaffCategory(staff, upk, emp, des);
+      bsMetaById[bsid] = { upk, emp, des, bsCode, staffCategory };
+
+      if (filterUpkendra && filterUpkendra !== 'All' && cleanNorm(upk) !== cleanNorm(filterUpkendra)) return;
+      if (filterEmployee && filterEmployee !== 'All' && cleanNorm(emp) !== cleanNorm(filterEmployee)) return;
+      if (filterStaffType && filterStaffType !== 'All' && staffCategory !== filterStaffType) return;
+
+      const empKey = cleanNorm(emp);
+      if (!empAggregation[empKey]) {
+        empAggregation[empKey] = {
+          employeeName: emp,
+          upkendra: upk,
+          designation: des || (staffCategory === 'ASHA' ? 'आशा स्वयंसेविका (ASHA)' : (staffCategory === 'ANM' ? 'आरोग्य सेविका (ANM)' : (staffCategory === 'MO' ? 'वैद्यकीय अधिकारी (OPD)' : 'आरोग्य सेवक (MPW)'))),
+          staffCategory,
+          bsCode: bsCode || (staff ? staff.bsCode : ''),
+          assignedVillages: staff ? staff.villages : [],
+          totalMale: 0,
+          totalFemale: 0,
+          totalSmears: 0,
+          entriesCount: 0,
+          villages: {}
+        };
+      }
+      empAggregation[empKey].entriesCount += 1;
+      bsEntriesInMonth[bsid] = { empKey, total, countedInVDetails: 0 };
+    });
+
+    (villageDetails || []).forEach(v => {
+      const d = parseDateSafe(v[2]);
+      if (!d || d < startDate || d > endDate) return;
+      const bsid = v[0];
+      const meta = bsMetaById[bsid] || {};
+      let emp = meta.emp || cleanStr(v[1]);
+      let upk = meta.upk || cleanStr(v[7]) || 'भादा';
+      const des = meta.des || '';
+      const staffCategory = meta.staffCategory || resolveStaffCategory(staffMap[cleanNorm(emp)], upk, emp, des);
+      const staff = staffMap[cleanNorm(emp)];
+      if (staff) emp = staff.employeeName;
+
+      if (filterUpkendra && filterUpkendra !== 'All' && cleanNorm(upk) !== cleanNorm(filterUpkendra)) return;
+      if (filterEmployee && filterEmployee !== 'All' && cleanNorm(emp) !== cleanNorm(filterEmployee)) return;
+      if (filterStaffType && filterStaffType !== 'All' && staffCategory !== filterStaffType) return;
+
+      const vName = cleanStr(v[3]) || 'अज्ञात गाव';
+      const cnt = toInt(v[4], 0);
+      const m = toInt(v[5], 0);
+      const f = toInt(v[6], 0);
+      const empKey = cleanNorm(emp);
+
+      if (!empAggregation[empKey]) {
+        empAggregation[empKey] = {
+          employeeName: emp,
+          upkendra: upk,
+          designation: staff ? staff.designation : (des || 'आरोग्य कर्मचारी'),
+          staffCategory,
+          bsCode: staff ? staff.bsCode : '',
+          assignedVillages: staff ? staff.villages : [],
+          totalMale: 0,
+          totalFemale: 0,
+          totalSmears: 0,
+          entriesCount: 1,
+          villages: {}
+        };
+      }
+      const empObj = empAggregation[empKey];
+      if (!empObj.villages[vName]) {
+        empObj.villages[vName] = { villageName: vName, male: 0, female: 0, total: 0, records: 0 };
+      }
+      empObj.villages[vName].male += m;
+      empObj.villages[vName].female += f;
+      empObj.villages[vName].total += cnt;
+      empObj.villages[vName].records += 1;
+      empObj.totalMale += m;
+      empObj.totalFemale += f;
+      empObj.totalSmears += cnt;
+
+      if (bsEntriesInMonth[bsid]) {
+        bsEntriesInMonth[bsid].countedInVDetails += cnt;
+      }
+    });
+
+    Object.entries(bsEntriesInMonth).forEach(([, info]) => {
+      const diff = info.total - info.countedInVDetails;
+      if (diff > 0 && empAggregation[info.empKey]) {
+        const empObj = empAggregation[info.empKey];
+        const fallbackVil = (empObj.assignedVillages && empObj.assignedVillages.length > 0) ? empObj.assignedVillages[0] : 'Phc भादा';
+        if (!empObj.villages[fallbackVil]) {
+          empObj.villages[fallbackVil] = { villageName: fallbackVil, male: 0, female: 0, total: 0, records: 0 };
+        }
+        const mFallback = Math.floor(diff * 0.5);
+        const fFallback = diff - mFallback;
+        empObj.villages[fallbackVil].male += mFallback;
+        empObj.villages[fallbackVil].female += fFallback;
+        empObj.villages[fallbackVil].total += diff;
+        empObj.villages[fallbackVil].records += 1;
+        empObj.totalMale += mFallback;
+        empObj.totalFemale += fFallback;
+        empObj.totalSmears += diff;
+      }
+    });
+
+    Object.values(staffMap).forEach(st => {
+      if (filterUpkendra && filterUpkendra !== 'All' && cleanNorm(st.upkendra) !== cleanNorm(filterUpkendra)) return;
+      if (filterEmployee && filterEmployee !== 'All' && cleanNorm(st.employeeName) !== cleanNorm(filterEmployee)) return;
+      if (filterStaffType && filterStaffType !== 'All' && st.category !== filterStaffType) return;
+      const empKey = cleanNorm(st.employeeName);
+      if (!empAggregation[empKey]) {
+        empAggregation[empKey] = {
+          employeeName: st.employeeName,
+          upkendra: st.upkendra,
+          designation: st.designation,
+          staffCategory: st.category,
+          bsCode: st.bsCode,
+          assignedVillages: st.villages,
+          totalMale: 0,
+          totalFemale: 0,
+          totalSmears: 0,
+          entriesCount: 0,
+          villages: {}
+        };
+      }
+    });
+
+    const villageMap = {};
+    (villagesMaster || []).forEach(v => { villageMap[cleanNorm(v.villageName || v.name)] = v; });
+
+    const employeeList = Object.values(empAggregation).map(emp => {
+      const cat = emp.staffCategory;
+      let monthlyTarget = 20;
+      if (cat === 'MPW') monthlyTarget = 45;
+      else if (cat === 'ANM') monthlyTarget = 25;
+      else if (cat === 'ASHA') monthlyTarget = 12;
+      else if (cat === 'MO') monthlyTarget = 150;
+
+      const vArr = Object.values(emp.villages).sort((a, b) => b.total - a.total);
+      const vPop = vArr.reduce((sum, v) => {
+        const meta = villageMap[cleanNorm(v.villageName)];
+        return sum + (meta ? (meta.population || 0) : 0);
+      }, 0);
+
+      const pct = monthlyTarget > 0 ? Math.round((emp.totalSmears / monthlyTarget) * 100) : 100;
+      let statusLabel = 'असमाधानकारक';
+      let statusColor = '#dc2626';
+      if (emp.totalSmears === 0) {
+        statusLabel = 'शून्य (Defaulter)';
+        statusColor = '#991b1b';
+      } else if (pct >= 80) {
+        statusLabel = 'उत्कृष्ट';
+        statusColor = '#16a34a';
+      } else if (pct >= 50) {
+        statusLabel = 'समाधानकारक';
+        statusColor = '#d97706';
+      }
+
+      return {
+        ...emp,
+        villages: vArr,
+        villageCount: vArr.length || (emp.assignedVillages ? emp.assignedVillages.length : 0),
+        monthlyTarget,
+        pct,
+        villagePopCovered: vPop,
+        statusLabel,
+        statusColor
+      };
+    });
+
+    employeeList.sort((a, b) => {
+      if (a.upkendra !== b.upkendra) return a.upkendra.localeCompare(b.upkendra);
+      return b.totalSmears - a.totalSmears;
+    });
+
+    const subcenterSummaryMap = {};
+    (subcenterMaster || []).forEach(sc => {
+      subcenterSummaryMap[sc.name] = {
+        subcenter: sc.name,
+        employeeCount: 0,
+        totalVillages: (sc.villages || []).length,
+        totalMale: 0,
+        totalFemale: 0,
+        totalSmears: 0,
+        totalTarget: 0
+      };
+    });
+
+    employeeList.forEach(emp => {
+      const sc = emp.upkendra || 'इतर';
+      if (!subcenterSummaryMap[sc]) {
+        subcenterSummaryMap[sc] = { subcenter: sc, employeeCount: 0, totalVillages: 0, totalMale: 0, totalFemale: 0, totalSmears: 0, totalTarget: 0 };
+      }
+      subcenterSummaryMap[sc].employeeCount += 1;
+      subcenterSummaryMap[sc].totalMale += emp.totalMale;
+      subcenterSummaryMap[sc].totalFemale += emp.totalFemale;
+      subcenterSummaryMap[sc].totalSmears += emp.totalSmears;
+      subcenterSummaryMap[sc].totalTarget += emp.monthlyTarget;
+    });
+
+    const subcenterSummaries = Object.values(subcenterSummaryMap).filter(s => s.employeeCount > 0 || filterUpkendra === 'All');
+    const overallTotalSmears = employeeList.reduce((s, e) => s + e.totalSmears, 0);
+    const overallTotalMale = employeeList.reduce((s, e) => s + e.totalMale, 0);
+    const overallTotalFemale = employeeList.reduce((s, e) => s + e.totalFemale, 0);
+    const overallTotalTarget = employeeList.reduce((s, e) => s + e.monthlyTarget, 0);
+    const overallPct = overallTotalTarget > 0 ? Math.round((overallTotalSmears / overallTotalTarget) * 100) : 0;
+    const uniqueVillagesSet = new Set();
+    employeeList.forEach(e => e.villages.forEach(v => uniqueVillagesSet.add(v.villageName)));
+
+    return {
+      success: true,
+      month: monthObj.name,
+      filterUpkendra,
+      filterEmployee,
+      filterStaffType,
+      summary: {
+        totalEmployees: employeeList.length,
+        totalVillages: uniqueVillagesSet.size,
+        totalMale: overallTotalMale,
+        totalFemale: overallTotalFemale,
+        totalSmears: overallTotalSmears,
+        totalTarget: overallTotalTarget,
+        overallPct,
+        excellentCount: employeeList.filter(e => e.pct >= 80).length,
+        satisfactoryCount: employeeList.filter(e => e.pct >= 50 && e.pct < 80).length,
+        lowCount: employeeList.filter(e => e.totalSmears > 0 && e.pct < 50).length,
+        zeroCount: employeeList.filter(e => e.totalSmears === 0).length
+      },
+      subcenterSummaries,
+      employees: employeeList
+    };
+  }
+
+  function getEmployeeVillageDistributionSummary({ subcenterMaster, villagesMaster, employeeMaster }) {
+    const subcenterBreakdown = {};
+    const designationCounts = {};
+    const villageSummaryList = [];
+    const empSummaryList = [];
+
+    (subcenterMaster || []).forEach(sc => {
+      subcenterBreakdown[sc.name] = {
+        subcenter: sc.name,
+        headquarter: sc.headquarter || '',
+        population: sc.population || 0,
+        houses: sc.houses || 0,
+        villages: [],
+        villageCount: 0,
+        employees: [],
+        employeeCount: 0,
+        designations: {}
+      };
+    });
+
+    (villagesMaster || []).forEach(v => {
+      const assignedEmps = (employeeMaster || []).filter(e =>
+        (e.villageList || []).some(vn => cleanStr(vn) === cleanStr(v.villageName || v.name))
+      );
+      const vObj = {
+        id: v.id,
+        villageName: v.villageName || v.name,
+        subcenter: v.subcenter || v.upkendra,
+        population: v.population || 0,
+        houses: v.houses || v.households || 0,
+        annualSmearTarget: v.annualSmearTarget || v.target || 0,
+        ashaName: v.ashaName || v.ashaWorker || '',
+        employeeCount: assignedEmps.length,
+        employees: assignedEmps.map(e => ({
+          id: e.id,
+          name: e.employeeName,
+          designation: e.designation,
+          category: e.category || deriveEmpCategory(e.designation),
+          bsCode: e.bsCode
+        }))
+      };
+      villageSummaryList.push(vObj);
+
+      const scKey = v.subcenter || v.upkendra;
+      if (subcenterBreakdown[scKey]) {
+        subcenterBreakdown[scKey].villages.push(vObj);
+        subcenterBreakdown[scKey].villageCount++;
+      }
+    });
+
+    (employeeMaster || []).forEach(e => {
+      const cat = e.category || deriveEmpCategory(e.designation);
+      designationCounts[e.designation] = (designationCounts[e.designation] || 0) + 1;
+      const vPop = (e.villageList || []).reduce((sum, vn) => {
+        const vMatch = (villagesMaster || []).find(v => cleanStr(v.villageName || v.name) === cleanStr(vn));
+        return sum + (vMatch ? (vMatch.population || 0) : 0);
+      }, 0);
+
+      const eObj = {
+        id: e.id,
+        name: e.employeeName,
+        upkendra: e.upkendra,
+        designation: e.designation,
+        category: cat,
+        bsCode: e.bsCode,
+        mobile: e.mobile || '',
+        appliedVillages: e.villageList || [],
+        villageCount: (e.villageList || []).length,
+        populationCovered: vPop
+      };
+      empSummaryList.push(eObj);
+
+      if (subcenterBreakdown[e.upkendra]) {
+        subcenterBreakdown[e.upkendra].employees.push(eObj);
+        subcenterBreakdown[e.upkendra].employeeCount++;
+        subcenterBreakdown[e.upkendra].designations[e.designation] =
+          (subcenterBreakdown[e.upkendra].designations[e.designation] || 0) + 1;
+      }
+    });
+
+    const totalPop = (villagesMaster || []).reduce((s, v) => s + (v.population || 0), 0);
+    const totalHouses = (villagesMaster || []).reduce((s, v) => s + (v.houses || v.households || 0), 0);
+    const totalTarget = (villagesMaster || []).reduce((s, v) => s + (v.annualSmearTarget || v.target || 0), 0);
+
+    return {
+      overallStats: {
+        totalSubcenters: (subcenterMaster || []).length,
+        totalVillages: (villagesMaster || []).length,
+        totalEmployees: (employeeMaster || []).length,
+        totalPopulation: totalPop,
+        totalHouses,
+        totalAnnualSmearTarget: totalTarget
+      },
+      villages: villageSummaryList,
+      employees: empSummaryList,
+      subcenters: Object.values(subcenterBreakdown),
+      designationDistribution: designationCounts
+    };
+  }
+
+  function generateGmcForwardingLetter({ dengueEntries }, dateStr, outwardNo) {
+    const cleanTargetDate = cleanStr(dateStr);
+    const items = (dengueEntries || []).filter(e => !cleanTargetDate || e.dateCollection === cleanTargetDate);
+    if (items.length === 0) {
+      return { success: false, message: `दिनांक ${cleanTargetDate || 'निवडलेल्या'} साठी एकही डेंगी/चिकनगुनिया रुग्ण नोंद आढळली नाही.` };
+    }
+
+    const parts = (cleanTargetDate || new Date().toISOString().slice(0, 10)).split('-');
+    const dispDate = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : cleanTargetDate;
+    const outNo = outwardNo || `PHC/BHADA/NVBDCP/${new Date().getFullYear()}/____`;
+
+    const rowsHtml = items.map((p, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td><b>${p.patientName || ''}</b><br><span style="font-size:10px;color:#555;">Mob: ${p.mobile || '-'}</span></td>
+        <td style="text-align:center;">${p.age || '-'}/${p.sex === 'MALE' ? 'M' : (p.sex === 'FEMALE' ? 'F' : p.sex || '-')}</td>
+        <td>${p.village || '-'}, Ta. ${p.taluka || 'AUSA'}</td>
+        <td style="text-align:center;">${p.patientRegNo || '-'}</td>
+        <td style="text-align:center;">${p.dateOnset ? formatDateDisplay(p.dateOnset) : dispDate}</td>
+        <td style="text-align:center;">${dispDate}</td>
+        <td style="text-align:center;">${p.sampleNature || 'Serum'}</td>
+        <td>NS1 Ag / IgM ELISA (Dengue & Chikungunya)</td>
+      </tr>
+    `).join('');
+
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>GMC Latur Forwarding Letter - ${dispDate}</title>
+<style>
+  @page { size: A4 portrait; margin: 15mm; }
+  body { font-family: 'Times New Roman', Arial, sans-serif; color: #111; line-height: 1.45; margin: 0; padding: 15px; }
+  .top-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
+  .outward-row { display: flex; justify-content: space-between; font-weight: bold; font-size: 13px; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12px; }
+  th, td { border: 1px solid #333; padding: 6px; vertical-align: middle; }
+  th { background: #f0f0f0; font-weight: bold; text-align: center; }
+  .sig-row { display: flex; justify-content: space-between; margin-top: 40px; font-weight: bold; font-size: 13px; }
+  .no-print { margin-bottom: 15px; text-align: right; }
+  @media print { .no-print { display: none; } }
+</style></head><body>
+  <div class="no-print"><button onclick="window.print()" style="padding:8px 16px; background:#0d9488; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">🖨️ Print Letter</button></div>
+  <div class="top-header">
+    <div style="font-size:12px;">MAHARASHTRA STATE PUBLIC HEALTH DEPARTMENT</div>
+    <h2 style="margin:4px 0;">OFFICE OF THE MEDICAL OFFICER, PRIMARY HEALTH CENTRE, BHADA</h2>
+    <div style="font-size:13px;">Taluka Ausa, District Latur (Maharashtra) | Email: phcbhada@gmail.com</div>
+  </div>
+  <div class="outward-row">
+    <div>Outward No.: ${outNo}</div>
+    <div>Date: ${dispDate}</div>
+  </div>
+  <div style="margin-bottom:14px; font-size:13px;">
+    <b>To,</b><br>
+    The Head of Department (Microbiology / Sentinel Surveillance Lab),<br>
+    Vilasrao Deshmukh Government Medical College & Hospital (GMC),<br>
+    Latur, Maharashtra.
+  </div>
+  <div style="margin-bottom:12px; font-size:13px;">
+    <b>Subject:</b> Forwarding of Serum Samples (${items.length}) for Dengue & Chikungunya ELISA Testing.<br>
+    <b>Reference:</b> NVBDCP Sentinel Surveillance Guidelines.
+  </div>
+  <p style="font-size:13px;">Respected Sir/Madam,<br>With reference to the subject cited above, we are herewith forwarding <b>${items.length} serum sample(s)</b> collected from suspected Dengue/Chikungunya fever patients at Primary Health Centre, Bhada on <b>${dispDate}</b> in cold chain for laboratory diagnosis (NS1 Antigen / IgM ELISA):</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Sr.</th><th>Patient Name & Mobile</th><th>Age/Sex</th><th>Address (Village)</th><th>OPD Reg.</th><th>Onset Date</th><th>Collection Date</th><th>Sample</th><th>Test Requested</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <p style="font-size:13px;">You are kindly requested to test the above samples and communicate the laboratory reports at the earliest for timely preventive action.</p>
+  <div class="sig-row">
+    <div>Lab Technician / MPHS<br>PHC Bhada, Tq. Ausa</div>
+    <div style="text-align:center;">Medical Officer<br>Primary Health Centre, Bhada<br>Tq. Ausa, Dist. Latur</div>
+  </div>
+</body></html>`;
+
+    return {
+      success: true,
+      count: items.length,
+      html,
+      message: `दिनांक ${dispDate} साठी GMC लातूरचे अग्रेषण पत्र (${items.length} नमुने) यशस्वीरित्या तयार झाले!`
+    };
+  }
+
+  function generateNivCaseHistorySheets({ dengueEntries }, patientIdsOrDate) {
+    let targetItems = [];
+    if (Array.isArray(patientIdsOrDate)) {
+      const idSet = new Set(patientIdsOrDate.map(String));
+      targetItems = (dengueEntries || []).filter(e => idSet.has(String(e.id)));
+    } else if (typeof patientIdsOrDate === 'string' && patientIdsOrDate.trim()) {
+      const val = patientIdsOrDate.trim();
+      const byId = (dengueEntries || []).find(e => e.id === val);
+      if (byId) targetItems = [byId];
+      else targetItems = (dengueEntries || []).filter(e => e.dateCollection === val);
+    }
+    if (targetItems.length === 0) {
+      return { success: false, message: 'NIV केस हिस्ट्री फॉर्म तयार करण्यासाठी कोणताही रुग्ण आढळला नाही.' };
+    }
+
+    const pagesHtml = targetItems.map(p => {
+      const onset = p.dateOnset ? formatDateDisplay(p.dateOnset) : formatDateDisplay(p.dateCollection);
+      const coll = p.dateCollection ? formatDateDisplay(p.dateCollection) : '-';
+      return `
+        <div class="niv-page">
+          <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:10px;">
+            <div style="font-size:11px; font-weight:bold;">ICMR - NATIONAL INSTITUTE OF VIROLOGY (NIV), PUNE</div>
+            <h3 style="margin:3px 0;">CASE HISTORY & SPECIMEN REFERRAL FORM — DENGUE / CHIKUNGUNYA</h3>
+            <div style="font-size:12px;">Sentinel Lab: GMC Latur | Reporting Unit: PHC Bhada, Tal. Ausa, Dist. Latur</div>
+          </div>
+          <table class="niv-table">
+            <tr><td><b>Patient Name:</b> ${p.patientName || ''}</td><td><b>Age / Sex:</b> ${p.age || '-'} Yrs / ${p.sex || '-'}</td></tr>
+            <tr><td><b>Mobile No:</b> ${p.mobile || '-'}</td><td><b>House No / Village:</b> ${p.houseNo || '-'}, ${p.village || '-'}</td></tr>
+            <tr><td><b>Taluka / District:</b> ${p.taluka || 'AUSA'} / ${p.district || 'LATUR'}</td><td><b>OPD / IPD Reg No:</b> ${p.patientRegNo || '-'}</td></tr>
+            <tr><td><b>Hospital / PHC:</b> ${p.hospitalAddress || 'PHC Bhada'}</td><td><b>Ward / Bed No:</b> ${p.wardNo || '--'} / ${p.bedNo || '--'}</td></tr>
+            <tr><td><b>Date of Onset of Symptoms:</b> ${onset}</td><td><b>Date of Sample Collection:</b> ${coll}</td></tr>
+            <tr><td><b>Nature of Specimen:</b> ${p.sampleNature || 'Serum'}</td><td><b>Test Requested:</b> ${p.dengueTestType || 'NS1 Ag & IgM ELISA'}</td></tr>
+          </table>
+          <div style="font-weight:bold; font-size:12px; margin:8px 0 4px;">CLINICAL PRESENTATION (DURATION IN DAYS)</div>
+          <table class="niv-table">
+            <tr>
+              <td>Fever: <b>${p.clinicalFever ?? 1}</b> days</td>
+              <td>Headache: <b>${p.clinicalHeadache ?? 0}</b> days</td>
+              <td>Bodyache/Myalgia: <b>${p.clinicalBodyache ?? 0}</b> days</td>
+            </tr>
+            <tr>
+              <td>Joint Pain: <b>${p.clinicalJointPain ?? 0}</b> days</td>
+              <td>Retro-orbital Pain: <b>${p.clinicalRetroOrbitalPain ?? 0}</b> days</td>
+              <td>Skin Rash: <b>${p.clinicalRash ?? 0}</b> days</td>
+            </tr>
+            <tr><td colspan="3">Haemorrhagic Manifestations (Petechiae / Epistaxis / Malena): <b>${p.haemorrhagic || 'No'}</b></td></tr>
+          </table>
+          <table class="niv-table" style="margin-top:8px;">
+            <tr><td><b>Referring Doctor:</b> ${p.doctorName || 'Dr. Patil S.S.'}</td><td><b>Doctor Mobile:</b> ${p.doctorMobile || '9689686901'}</td></tr>
+            <tr><td><b>Dengue Lab Result:</b> ${p.dengueResult || 'Pending'} (${p.dengueReportRef || '-'})</td><td><b>Chikungunya Lab Result:</b> ${p.chikungunyaResult || 'Pending'} (${p.chikungunyaReportRef || '-'})</td></tr>
+          </table>
+          <div style="display:flex; justify-content:space-between; margin-top:34px; font-size:12px; font-weight:bold;">
+            <div>Signature of Technician</div>
+            <div>Signature & Seal of Medical Officer<br>PHC Bhada, Tq. Ausa</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>NIV Case History Forms</title>
+<style>
+  @page { size: A4 portrait; margin: 12mm; }
+  body { font-family: Arial, sans-serif; color: #111; margin: 0; padding: 10px; }
+  .niv-page { border: 1.5px solid #222; padding: 14px; margin-bottom: 18px; page-break-after: always; }
+  .niv-page:last-child { page-break-after: auto; }
+  .niv-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 6px; }
+  .niv-table td { border: 1px solid #444; padding: 6px 8px; }
+  .no-print { margin-bottom: 12px; text-align: right; }
+  @media print { .no-print { display: none; } }
+</style></head><body>
+  <div class="no-print"><button onclick="window.print()" style="padding:8px 16px; background:#0d9488; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">🖨️ Print NIV Case Sheets</button></div>
+  ${pagesHtml}
+</body></html>`;
+
+    return {
+      success: true,
+      count: targetItems.length,
+      html,
+      message: `${targetItems.length} रुग्णांचे NIV Case History प्रपत्र यशस्वीरित्या तयार झाले!`
+    };
+  }
+
+  function saveSubcenter(subcenters, scData) {
+    const list = Array.isArray(subcenters) ? subcenters : [];
+    if (!scData || !cleanStr(scData.name)) {
+      return { success: false, message: 'उपकेंद्राचे नाव आवश्यक आहे.' };
+    }
+    const scName = cleanStr(scData.name);
+    const villagesArr = Array.isArray(scData.villages)
+      ? scData.villages
+      : String(scData.villages || '').split(',').map(v => v.trim()).filter(Boolean);
+    let existing = list.find(s => (scData.id && String(s.id) === String(scData.id)) || cleanStr(s.name) === scName);
+    if (existing) {
+      existing.name = scName;
+      existing.headquarter = scData.headquarter || scName;
+      existing.population = toInt(scData.population, existing.population || 0);
+      existing.houses = toInt(scData.houses, existing.houses || 0);
+      existing.villages = villagesArr.length > 0 ? villagesArr : (existing.villages || []);
+      existing.contactPerson = scData.contactPerson || existing.contactPerson || '';
+      existing.contactPhone = scData.contactPhone || existing.contactPhone || '';
+    } else {
+      existing = {
+        id: scData.id || `SC_${Date.now()}`,
+        name: scName,
+        headquarter: scData.headquarter || scName,
+        population: toInt(scData.population, 0),
+        houses: toInt(scData.houses, 0),
+        villages: villagesArr,
+        contactPerson: scData.contactPerson || '',
+        contactPhone: scData.contactPhone || ''
+      };
+      list.push(existing);
+    }
+    return {
+      success: true,
+      subcenter: existing,
+      message: `उपकेंद्र '${scName}' यशस्वीरित्या जतन झाले!`
+    };
+  }
+
+  function deleteSubcenter(subcenters, scId) {
+    if (!Array.isArray(subcenters)) return { success: false, message: 'यादी उपलब्ध नाही.' };
+    const idx = subcenters.findIndex(s => s.id === scId || s.name === scId);
+    if (idx === -1) return { success: false, message: 'उपकेंद्र सापडले नाही.' };
+    const removed = subcenters.splice(idx, 1)[0];
+    return {
+      success: true,
+      deletedId: removed.id,
+      message: `उपकेंद्र '${removed.name}' यशस्वीरित्या हटवले.`
+    };
+  }
+
+  function saveEmployee({ employees, villages }, empData) {
+    const empList = Array.isArray(employees) ? employees : [];
+    const vilList = Array.isArray(villages) ? villages : [];
+    if (!empData || !cleanStr(empData.employeeName || empData.name)) {
+      return { success: false, message: 'कर्मचाऱ्याचे नाव आवश्यक आहे.' };
+    }
+    const name = cleanStr(empData.employeeName || empData.name);
+    const upkendra = cleanStr(empData.upkendra) || 'भादा';
+    const desig = cleanStr(empData.designation) || 'आरोग्य सेवक (MPW)';
+    const cat = deriveEmpCategory(desig, empData.category);
+    const villageArr = Array.isArray(empData.villageList || empData.appliedVillages)
+      ? (empData.villageList || empData.appliedVillages).map(v => cleanStr(v)).filter(Boolean)
+      : String(empData.villages || '').split(',').map(v => v.trim()).filter(Boolean);
+
+    let emp = empList.find(e => (empData.id && String(e.id) === String(empData.id)));
+    if (!emp && !empData.id) {
+      emp = empList.find(e => cleanStr(e.employeeName) === name && cleanStr(e.upkendra) === upkendra);
+    }
+
+    if (emp) {
+      emp.employeeName = name;
+      emp.upkendra = upkendra;
+      emp.designation = desig;
+      emp.category = cat;
+      emp.bsCode = cleanStr(empData.bsCode) || emp.bsCode;
+      emp.mobile = cleanStr(empData.mobile) || emp.mobile || '';
+      if (villageArr.length > 0 || empData.villageList || empData.appliedVillages) {
+        emp.villageList = villageArr;
+      }
+    } else {
+      emp = {
+        id: empData.id || `EMP_${Date.now()}`,
+        upkendra,
+        employeeName: name,
+        designation: desig,
+        category: cat,
+        bsCode: cleanStr(empData.bsCode) || String(100 + empList.length + 1),
+        mobile: cleanStr(empData.mobile) || '',
+        villageList: villageArr
+      };
+      empList.push(emp);
+    }
+
+    villageArr.forEach(vName => {
+      const vRec = vilList.find(v => cleanStr(v.villageName || v.name) === vName);
+      if (vRec) {
+        if (!Array.isArray(vRec.assignedEmployees)) vRec.assignedEmployees = [];
+        const label = `${emp.employeeName} (${emp.category})`;
+        if (!vRec.assignedEmployees.includes(label) && !vRec.assignedEmployees.includes(emp.employeeName)) {
+          vRec.assignedEmployees.push(label);
+        }
+        if (emp.category === 'ASHA' && !vRec.ashaName) vRec.ashaName = emp.employeeName;
+      }
+    });
+
+    const masterData = syncMasterDataFromEmployees(empList);
+    return {
+      success: true,
+      employee: emp,
+      masterData,
+      message: `कर्मचारी '${emp.employeeName}' यांची माहिती यशस्वीरित्या जतन झाली!`
+    };
+  }
+
+  function deleteEmployee({ employees }, empId) {
+    const empList = Array.isArray(employees) ? employees : [];
+    const idx = empList.findIndex(e => e.id === empId || e.employeeName === empId);
+    if (idx === -1) return { success: false, message: 'कर्मचारी सापडला नाही.' };
+    const removed = empList.splice(idx, 1)[0];
+    return {
+      success: true,
+      deletedId: removed.id,
+      masterData: syncMasterDataFromEmployees(empList),
+      message: `कर्मचारी '${removed.employeeName}' यशस्वीरित्या हटवला.`
+    };
+  }
+
+  function updateEmployeeVillages({ employees, villages }, empId, villageList) {
+    const empList = Array.isArray(employees) ? employees : [];
+    const vilList = Array.isArray(villages) ? villages : [];
+    const emp = empList.find(e => e.id === empId || e.employeeName === empId);
+    if (!emp) return { success: false, message: 'कर्मचारी सापडला नाही.' };
+
+    const newVillages = Array.isArray(villageList)
+      ? villageList.map(v => cleanStr(v)).filter(Boolean)
+      : String(villageList || '').split(',').map(v => v.trim()).filter(Boolean);
+
+    const oldVillages = Array.isArray(emp.villageList) ? [...emp.villageList] : [];
+    emp.villageList = newVillages;
+
+    oldVillages.forEach(vn => {
+      const vr = vilList.find(v => cleanStr(v.villageName || v.name) === cleanStr(vn));
+      if (vr && Array.isArray(vr.assignedEmployees)) {
+        vr.assignedEmployees = vr.assignedEmployees.filter(ae => !String(ae).includes(emp.employeeName));
+      }
+    });
+    newVillages.forEach(vn => {
+      const vr = vilList.find(v => cleanStr(v.villageName || v.name) === cleanStr(vn));
+      if (vr) {
+        if (!Array.isArray(vr.assignedEmployees)) vr.assignedEmployees = [];
+        const label = `${emp.employeeName} (${emp.category || deriveEmpCategory(emp.designation)})`;
+        if (!vr.assignedEmployees.includes(label)) vr.assignedEmployees.push(label);
+      }
+    });
+
+    return {
+      success: true,
+      employee: emp,
+      masterData: syncMasterDataFromEmployees(empList),
+      message: `कर्मचारी '${emp.employeeName}' ची गावे अद्ययावत झाली!`
+    };
+  }
+
+  function transferEmployee({ employees, villages, subcenters, transfers }, empIdOrPayload, targetUpkendra, newVillages, newBsCode, reason, orderNo) {
+    let empId = empIdOrPayload;
+    if (empIdOrPayload && typeof empIdOrPayload === 'object' && !Array.isArray(empIdOrPayload)) {
+      empId = empIdOrPayload.employeeId || empIdOrPayload.id;
+      targetUpkendra = empIdOrPayload.toSubcenter || empIdOrPayload.targetUpkendra || empIdOrPayload.newUpkendra;
+      newVillages = empIdOrPayload.appliedVillages || empIdOrPayload.newVillages || [];
+      newBsCode = empIdOrPayload.newBsCode || empIdOrPayload.bsCode || '';
+      reason = empIdOrPayload.reason || '';
+      orderNo = empIdOrPayload.orderNumber || empIdOrPayload.orderNo || '';
+    }
+
+    const empList = Array.isArray(employees) ? employees : [];
+    const vilList = Array.isArray(villages) ? villages : [];
+    const trList = Array.isArray(transfers) ? transfers : [];
+
+    const emp = empList.find(e => e.id === empId || e.employeeName === empId);
+    if (!emp) return { success: false, message: 'कर्मचारी सापडला नाही.' };
+
+    const fromUpkendra = emp.upkendra;
+    const oldBsCode = emp.bsCode || '';
+    const previousVillages = [...(emp.villageList || [])];
+    const cleanTargetUpk = cleanStr(targetUpkendra) || fromUpkendra;
+    const cleanNewVillages = Array.isArray(newVillages)
+      ? newVillages.map(v => cleanStr(v)).filter(Boolean)
+      : String(newVillages || '').split(',').map(v => v.trim()).filter(Boolean);
+
+    previousVillages.forEach(vn => {
+      const vr = vilList.find(v => cleanStr(v.villageName || v.name) === cleanStr(vn));
+      if (vr && Array.isArray(vr.assignedEmployees)) {
+        vr.assignedEmployees = vr.assignedEmployees.filter(ae => !String(ae).includes(emp.employeeName));
+        if (vr.ashaName === emp.employeeName) vr.ashaName = '';
+      }
+    });
+
+    emp.upkendra = cleanTargetUpk;
+    emp.villageList = cleanNewVillages;
+    if (cleanStr(newBsCode)) emp.bsCode = cleanStr(newBsCode);
+
+    cleanNewVillages.forEach(vn => {
+      const vr = vilList.find(v => cleanStr(v.villageName || v.name) === cleanStr(vn));
+      if (vr) {
+        if (!Array.isArray(vr.assignedEmployees)) vr.assignedEmployees = [];
+        const label = `${emp.employeeName} (${emp.category || deriveEmpCategory(emp.designation)})`;
+        if (!vr.assignedEmployees.includes(label)) vr.assignedEmployees.push(label);
+        if (emp.category === 'ASHA' && !vr.ashaName) vr.ashaName = emp.employeeName;
+      }
+    });
+
+    const now = new Date();
+    const transferRecord = {
+      id: `TR_${Date.now()}`,
+      date: now.toISOString(),
+      dateFormatted: formatDateDisplay(now),
+      employeeId: emp.id,
+      employeeName: emp.employeeName,
+      designation: emp.designation,
+      fromUpkendra,
+      toUpkendra: cleanTargetUpk,
+      previousVillages,
+      newVillages: cleanNewVillages,
+      oldBsCode,
+      bsCode: emp.bsCode || '',
+      reason: reason || 'प्रशासकीय बदली (Administrative Transfer)',
+      orderNo: orderNo || `ORD_${now.getFullYear()}_${trList.length + 1}`
+    };
+    trList.unshift(transferRecord);
+
+    return {
+      success: true,
+      employee: emp,
+      transferLog: transferRecord,
+      transferRecord,
+      masterData: syncMasterDataFromEmployees(empList),
+      message: `${emp.employeeName} यांची ${fromUpkendra} मधून ${cleanTargetUpk} येथे यशस्वी बदली झाली!`
+    };
+  }
+
+  function importMasterDataCsv({ employees, villages }, csvText) {
+    const rows = parseSpreadsheetRows(csvText);
+    if (rows.length < 2) {
+      return { success: false, message: 'मास्टर डेटा CSV मध्ये किमान एक डेटा ओळ आवश्यक आहे.' };
+    }
+    const headerCols = rows[0].map(c => String(c || '').toLowerCase());
+    let upkendraIdx = headerCols.findIndex(c => c.includes('उपकेंद्र') || c.includes('subcenter'));
+    let nameIdx = headerCols.findIndex(c => c.includes('कर्मचारी') || c.includes('name'));
+    let desigIdx = headerCols.findIndex(c => c.includes('पदनाम') || c.includes('designation'));
+    let codeIdx = headerCols.findIndex(c => c.includes('code') || c.includes('कोड'));
+    let vilIdx = headerCols.findIndex(c => c.includes('गाव') || c.includes('village'));
+    if (upkendraIdx === -1) upkendraIdx = 0;
+    if (nameIdx === -1) nameIdx = 1;
+    if (desigIdx === -1) desigIdx = 2;
+    if (codeIdx === -1) codeIdx = 3;
+    if (vilIdx === -1) vilIdx = 4;
+
+    const empList = Array.isArray(employees) ? employees : [];
+    const vilList = Array.isArray(villages) ? villages : [];
+    let added = 0, updated = 0;
+
+    for (let i = 1; i < rows.length; i++) {
+      const cols = rows[i];
+      if (!cols || cols.length < 2 || !cleanStr(cols[nameIdx])) continue;
+      const upkendra = cleanStr(cols[upkendraIdx]) || 'भादा';
+      const employeeName = cleanStr(cols[nameIdx]);
+      const rawDesig = cleanStr(cols[desigIdx]);
+      const bsCode = cleanStr(cols[codeIdx]);
+      const villageList = String(cols[vilIdx] || '').split(/[,;]/).map(v => v.trim()).filter(Boolean);
+
+      const category = deriveEmpCategory(rawDesig);
+      let designation = rawDesig || 'आरोग्य सेवक (MPW)';
+      if (category === 'ASHA') designation = 'आशा स्वयंसेविका (ASHA)';
+      else if (category === 'ANM') designation = 'आरोग्य सेविका (ANM)';
+      else if (category === 'MO') designation = 'वैद्यकीय अधिकारी (OPD)';
+      else if (!rawDesig) designation = 'आरोग्य सेवक (MPW)';
+
+      let emp = empList.find(e => cleanStr(e.employeeName) === employeeName && cleanStr(e.upkendra) === upkendra);
+      if (!emp) emp = empList.find(e => cleanStr(e.employeeName) === employeeName);
+
+      if (emp) {
+        emp.upkendra = upkendra;
+        emp.employeeName = employeeName;
+        emp.designation = designation;
+        emp.category = category;
+        if (bsCode) emp.bsCode = bsCode;
+        if (villageList.length > 0) emp.villageList = villageList;
+        updated++;
+      } else {
+        emp = {
+          id: `EMP_${String(empList.length + 1).padStart(3, '0')}_${Date.now().toString().slice(-4)}`,
+          upkendra,
+          employeeName,
+          designation,
+          category,
+          bsCode: bsCode || String(100 + empList.length + 1),
+          mobile: '',
+          villageList
+        };
+        empList.push(emp);
+        added++;
+      }
+
+      villageList.forEach(vName => {
+        const vRec = vilList.find(v => cleanStr(v.villageName || v.name) === vName);
+        if (!vRec) {
+          vilList.push({
+            id: `VIL_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            villageName: vName,
+            name: vName,
+            subcenter: upkendra,
+            upkendra,
+            population: 0,
+            houses: 0,
+            households: 0,
+            annualSmearTarget: 0,
+            target: 0,
+            ashaName: category === 'ASHA' ? employeeName : '',
+            ashaWorker: category === 'ASHA' ? employeeName : '',
+            assignedEmployees: [`${employeeName} (${category})`]
+          });
+        } else {
+          if (!Array.isArray(vRec.assignedEmployees)) vRec.assignedEmployees = [];
+          const label = `${employeeName} (${category})`;
+          if (!vRec.assignedEmployees.includes(label) && !vRec.assignedEmployees.includes(employeeName)) {
+            vRec.assignedEmployees.push(label);
+          }
+          if (category === 'ASHA' && !vRec.ashaName) vRec.ashaName = employeeName;
+        }
+      });
+    }
+
+    return {
+      success: true,
+      added,
+      updated,
+      totalEmployees: empList.length,
+      masterData: syncMasterDataFromEmployees(empList),
+      message: `मास्टर डेटा यशस्वीरित्या इम्पोर्ट झाला! (${added} नवीन जोडले, ${updated} अद्ययावत केले, एकूण कर्मचारी: ${empList.length})`
+    };
+  }
+
+  function importBsDataEntryCsv({ bsDataEntry, monthMaster }, csvText, replace = false) {
+    const rows = parseSpreadsheetRows(csvText);
+    if (rows.length < 2) {
+      return { success: false, message: 'किमान एक डेटा ओळ आवश्यक आहे.' };
+    }
+    const list = Array.isArray(bsDataEntry) ? bsDataEntry : [];
+    if (replace) list.length = 0;
+
+    const header = rows[0].map(c => String(c || '').toLowerCase());
+    let idIdx = header.findIndex(c => c.includes('id') || c.includes('क्रमांक') || c.includes('अ.क्र.'));
+    let dateIdx = header.findIndex(c => c.includes('date') || c.includes('तारीख') || c.includes('दिनांक'));
+    let upkendraIdx = header.findIndex(c => c.includes('upkendra') || c.includes('उपकेंद्र'));
+    let nameIdx = header.findIndex(c => c.includes('name') || c.includes('कर्मचारी') || c.includes('नाव'));
+    let desigIdx = header.findIndex(c => c.includes('designation') || c.includes('पद') || c.includes('पदनाम'));
+    let codeIdx = header.findIndex(c => c.includes('code') || c.includes('कोड') || c.includes('bs code'));
+    let bundleIdx = header.findIndex(c => c.includes('bundle') || c.includes('बंडल'));
+    let pasunIdx = header.findIndex(c => c.includes('pasun') || c.includes('पासून') || c.includes('from'));
+    let parayntIdx = header.findIndex(c => c.includes('paraynt') || c.includes('पर्यंत') || c.includes('to'));
+    let totalIdx = header.findIndex(c => c.includes('total') || c.includes('एकूण') || c.includes('नमुने'));
+
+    if (dateIdx === -1) dateIdx = 1;
+    if (upkendraIdx === -1) upkendraIdx = 2;
+    if (nameIdx === -1) nameIdx = 3;
+    if (desigIdx === -1) desigIdx = 4;
+    if (codeIdx === -1) codeIdx = 5;
+    if (bundleIdx === -1) bundleIdx = 6;
+    if (pasunIdx === -1) pasunIdx = 7;
+    if (parayntIdx === -1) parayntIdx = 8;
+    if (totalIdx === -1) totalIdx = 9;
+
+    const importedRows = [];
+    let validDateCount = 0, autoNormalizedCount = 0;
+
+    for (let i = 1; i < rows.length; i++) {
+      const cols = rows[i];
+      if (!cols || cols.length < 4 || !cleanStr(cols[nameIdx])) continue;
+      const empName = cleanStr(cols[nameIdx]);
+      const upkendra = cleanStr(cols[upkendraIdx]) || 'भादा';
+      const rawDate = cols[dateIdx] || '';
+      const uniqueId = (idIdx !== -1 && cols[idIdx] && String(cols[idIdx]).startsWith('BS_')) ? cleanStr(cols[idIdx]) : '';
+      const dateCheck = validateDateDdMmYyyy(rawDate, uniqueId);
+      if (dateCheck.isStrictDdMmYyyy) validDateCount++;
+      else if (dateCheck.isAutoNormalized) autoNormalizedCount++;
+
+      const dateObj = dateCheck.isValid ? dateCheck.parsedDate : parseIndianDate(rawDate, uniqueId);
+      const designation = cleanStr(cols[desigIdx]) || 'आरोग्य सेवक (MPW)';
+      const bsCode = cleanStr(cols[codeIdx]) || '54';
+      const bundleNumber = cleanStr(cols[bundleIdx]) || `B_2026_${list.length + 1}`;
+      const pasun = toInt(cols[pasunIdx], 1);
+      const paraynt = toInt(cols[parayntIdx], pasun);
+      const total = cols[totalIdx] ? toInt(cols[totalIdx], (paraynt >= pasun ? (paraynt - pasun + 1) : 0)) : Math.max(1, paraynt - pasun + 1);
+      const finalId = uniqueId || `BS_${dateObj.getFullYear()}${String(dateObj.getMonth() + 1).padStart(2, '0')}${String(dateObj.getDate()).padStart(2, '0')}_${bsCode}_${list.length + 1}`;
+
+      const row = [finalId, dateObj, upkendra, empName, designation, bsCode, bundleNumber, pasun, paraynt, total];
+      const existingIdx = list.findIndex(r => r[0] === finalId);
+      if (existingIdx !== -1) list[existingIdx] = row;
+      else list.push(row);
+      importedRows.push(row);
+    }
+
+    if (importedRows.length === 0) {
+      return { success: false, message: 'वैध रक्त नमुना नोंदी आढळल्या नाहीत.' };
+    }
+    if (Array.isArray(monthMaster) && monthMaster.length > 0) {
+      recalculateAllMonthProgressives(monthMaster);
+    }
+
+    return {
+      success: true,
+      count: importedRows.length,
+      importedRows,
+      validDateCount,
+      autoNormalizedCount,
+      message: `एकूण ${importedRows.length} रक्त नमुना नोंदी यशस्वीरित्या इम्पोर्ट झाल्या!`
+    };
+  }
+
+  function importVillageDetailsCsv({ villageDetails, bsDataEntry, monthMaster }, csvText, replace = false) {
+    const rows = parseSpreadsheetRows(csvText);
+    if (rows.length < 2) {
+      return { success: false, message: 'किमान एक डेटा ओळ आवश्यक आहे.' };
+    }
+    const list = Array.isArray(villageDetails) ? villageDetails : [];
+    if (replace) list.length = 0;
+
+    const header = rows[0].map(c => String(c || '').toLowerCase());
+    let bsIdIdx = header.findIndex(c => c.includes('id') || c.includes('bs'));
+    let empIdx = header.findIndex(c => c.includes('कर्मचारी') || c.includes('employee') || c.includes('नाव'));
+    let dateIdx = header.findIndex(c => c.includes('दिनांक') || c.includes('तारीख') || c.includes('date'));
+    let vilIdx = header.findIndex(c => c.includes('गाव') || c.includes('village'));
+    let totIdx = header.findIndex(c => c.includes('एकूण') || c.includes('total') || c.includes('नमुने'));
+    let maleIdx = header.findIndex(c => c.includes('पुरुष') || c.includes('male'));
+    let femIdx = header.findIndex(c => c.includes('स्त्री') || c.includes('female'));
+    let upkIdx = header.findIndex(c => c.includes('उपकेंद्र') || c.includes('upkendra'));
+
+    if (bsIdIdx === -1) bsIdIdx = 0;
+    if (empIdx === -1) empIdx = 1;
+    if (dateIdx === -1) dateIdx = 2;
+    if (vilIdx === -1) vilIdx = 3;
+    if (totIdx === -1) totIdx = 4;
+    if (maleIdx === -1) maleIdx = 5;
+    if (femIdx === -1) femIdx = 6;
+    if (upkIdx === -1) upkIdx = 7;
+
+    const importedRows = [];
+    for (let i = 1; i < rows.length; i++) {
+      const cols = rows[i];
+      if (!cols || cols.length < 4 || !cleanStr(cols[vilIdx])) continue;
+      const bsId = cleanStr(cols[bsIdIdx]) || `BS_${Date.now()}_${i}`;
+      const empName = cleanStr(cols[empIdx]) || '';
+      const dateCheck = validateDateDdMmYyyy(cols[dateIdx] || '', bsId);
+      const dateObj = dateCheck.isValid ? dateCheck.parsedDate : parseIndianDate(cols[dateIdx] || '', bsId);
+      const vName = cleanStr(cols[vilIdx]);
+      const male = toInt(cols[maleIdx], 0);
+      const female = toInt(cols[femIdx], 0);
+      const total = cols[totIdx] ? toInt(cols[totIdx], male + female) : (male + female);
+      const upk = cleanStr(cols[upkIdx]) || 'भादा';
+
+      const row = [bsId, empName, dateObj, vName, total, male, female, upk];
+      const existingIdx = list.findIndex(v => v[0] === bsId && cleanStr(v[3]) === vName);
+      if (existingIdx !== -1) list[existingIdx] = row;
+      else list.push(row);
+      importedRows.push(row);
+    }
+
+    if (importedRows.length === 0) {
+      return { success: false, message: 'वैध गावनिहाय नोंदी आढळल्या नाहीत.' };
+    }
+    if (Array.isArray(bsDataEntry) && bsDataEntry.length > 0) {
+      reconcileVillageDetailsWithBsData(bsDataEntry, list);
+    }
+    if (Array.isArray(monthMaster) && monthMaster.length > 0) {
+      recalculateAllMonthProgressives(monthMaster);
+    }
+
+    return {
+      success: true,
+      count: importedRows.length,
+      importedRows,
+      message: `एकूण ${importedRows.length} गावनिहाय नमुना नोंदी यशस्वीरित्या इम्पोर्ट झाल्या!`
+    };
+  }
+
+  function importMonthMasterCsv({ monthMaster }, csvText) {
+    const rows = parseSpreadsheetRows(csvText);
+    if (rows.length < 2) {
+      return { success: false, message: 'मासिक निर्देशांक CSV मध्ये किमान एक डेटा ओळ आवश्यक आहे.' };
+    }
+    const list = ensureMonthRanges(monthMaster);
+    const header = rows[0].map(c => String(c || '').toLowerCase());
+    const findIdx = (terms, def) => {
+      const idx = header.findIndex(h => terms.some(t => h.includes(t)));
+      return idx !== -1 ? idx : def;
+    };
+
+    const mNameIdx = findIdx(['महिना', 'month'], 0);
+    const opdIdx = header.findIndex(h => (h.includes('बाह्यरुग्ण') || h.includes('opd')) && !h.includes('प्र.') && !h.includes('प्रगत'));
+    const feverIdx = header.findIndex(h => (h.includes('तापाचे') || h.includes('fever')) && !h.includes('प्र.') && !h.includes('प्रगत'));
+    const smearIdx = header.findIndex(h => (h.includes('रक्त') || h.includes('smear')) && !h.includes('प्र.') && !h.includes('प्रगत'));
+    const treatedIdx = header.findIndex(h => (h.includes('उपचारीत') || h.includes('treated')) && !h.includes('प्र.') && !h.includes('प्रगत'));
+    const cqIdx = header.findIndex(h => (h.includes('क्लोरोक्वीन') || h.includes('chloroquine')) && !h.includes('प्र.') && !h.includes('प्रगत'));
+    const mpwFn1Idx = header.findIndex(h => h.includes('mpw') && (h.includes('1') || h.includes('१') || h.includes('पहिला')));
+    const mpwFn2Idx = header.findIndex(h => h.includes('mpw') && (h.includes('2') || h.includes('२') || h.includes('दुसरा')));
+    const mpwIdx = header.findIndex(h => h.includes('mpw') && !h.includes('प्र.') && !h.includes('प्रगत') && !h.includes('1') && !h.includes('2') && !h.includes('१') && !h.includes('२'));
+    const anmFn1Idx = header.findIndex(h => h.includes('anm') && (h.includes('1') || h.includes('१') || h.includes('पहिला')));
+    const anmFn2Idx = header.findIndex(h => h.includes('anm') && (h.includes('2') || h.includes('२') || h.includes('दुसरा')));
+    const anmIdx = header.findIndex(h => h.includes('anm') && !h.includes('प्र.') && !h.includes('प्रगत') && !h.includes('1') && !h.includes('2') && !h.includes('१') && !h.includes('२'));
+    const ashaIdx = header.findIndex(h => (h.includes('आशा') || h.includes('asha')) && !h.includes('प्र.') && !h.includes('प्रगत'));
+
+    let updated = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const cols = rows[i];
+      if (!cols || !cleanStr(cols[mNameIdx])) continue;
+      const mName = cleanStr(cols[mNameIdx]);
+      let target = list.find(m => cleanStr(m.name) === mName || cleanStr(m.name).includes(mName.split(' ')[0]));
+      if (!target) continue;
+
+      if (opdIdx !== -1 && cols[opdIdx] !== '') target.newOpd = toInt(cols[opdIdx], target.newOpd);
+      if (smearIdx !== -1 && cols[smearIdx] !== '') {
+        target.bloodSmears = toInt(cols[smearIdx], target.bloodSmears);
+        target.bloodSmearsManual = true;
+      } else if (feverIdx !== -1 && cols[feverIdx] !== '') {
+        target.bloodSmears = toInt(cols[feverIdx], target.bloodSmears);
+      }
+      target.feverCases = feverIdx !== -1 && cols[feverIdx] !== '' ? toInt(cols[feverIdx], target.bloodSmears) : target.bloodSmears;
+      target.treatedCases = treatedIdx !== -1 && cols[treatedIdx] !== '' ? toInt(cols[treatedIdx], target.bloodSmears) : target.bloodSmears;
+      if (cqIdx !== -1 && cols[cqIdx] !== '') target.chloroquineSpent = toInt(cols[cqIdx], target.chloroquineSpent);
+
+      if (mpwFn1Idx !== -1 && cols[mpwFn1Idx] !== '') target.mpwFn1 = toInt(cols[mpwFn1Idx], 0);
+      if (mpwFn2Idx !== -1 && cols[mpwFn2Idx] !== '') target.mpwFn2 = toInt(cols[mpwFn2Idx], 0);
+      if (mpwIdx !== -1 && cols[mpwIdx] !== '') target.mpwHomeVisits = toInt(cols[mpwIdx], (target.mpwFn1 || 0) + (target.mpwFn2 || 0));
+      else if (mpwFn1Idx !== -1 || mpwFn2Idx !== -1) target.mpwHomeVisits = (target.mpwFn1 || 0) + (target.mpwFn2 || 0);
+
+      if (anmFn1Idx !== -1 && cols[anmFn1Idx] !== '') target.anmFn1 = toInt(cols[anmFn1Idx], 0);
+      if (anmFn2Idx !== -1 && cols[anmFn2Idx] !== '') target.anmFn2 = toInt(cols[anmFn2Idx], 0);
+      if (anmIdx !== -1 && cols[anmIdx] !== '') target.anmHomeVisits = toInt(cols[anmIdx], (target.anmFn1 || 0) + (target.anmFn2 || 0));
+      else if (anmFn1Idx !== -1 || anmFn2Idx !== -1) target.anmHomeVisits = (target.anmFn1 || 0) + (target.anmFn2 || 0);
+
+      if (ashaIdx !== -1 && cols[ashaIdx] !== '') target.ashaHomeVisits = toInt(cols[ashaIdx], 0);
+      updated++;
+    }
+
+    recalculateAllMonthProgressives(list);
+    return {
+      success: updated > 0,
+      count: updated,
+      updatedMonths: list,
+      message: updated > 0
+        ? `एकूण ${updated} महिन्यांची निर्देशक माहिती यशस्वीरित्या इम्पोर्ट व अद्ययावत झाली!`
+        : 'जुळणारी महिने नावे आढळली नाहीत.'
+    };
+  }
+
+  function importDengueOldDataCsv({ dengueEntries }, csvText, replace = false) {
+    const rows = parseSpreadsheetRows(csvText);
+    if (rows.length === 0) {
+      return { success: false, message: 'CSV मजकूर रिकामा आहे.' };
+    }
+    const list = Array.isArray(dengueEntries) ? dengueEntries : [];
+    if (replace) list.length = 0;
+
+    let bestHeaderRowIdx = 0;
+    let maxMatches = 0;
+    const keyWords = ['नाव', 'name', 'patient', 'वय', 'age', 'लिंग', 'sex', 'गाव', 'village', 'नोंदणी', 'reg', 'दिनांक', 'date', 'डेंगी', 'dengue', 'चिकनगुनिया', 'chikungunya', 'निकाल', 'result'];
+    for (let r = 0; r < Math.min(rows.length, 8); r++) {
+      const rowText = rows[r].map(c => String(c || '').toLowerCase()).join(' ');
+      let matches = 0;
+      keyWords.forEach(kw => { if (rowText.includes(kw)) matches++; });
+      if (matches > maxMatches) { maxMatches = matches; bestHeaderRowIdx = r; }
+    }
+
+    const header = rows[bestHeaderRowIdx].map(c => String(c || '').toLowerCase());
+    let nameIdx = header.findIndex(c => c.includes('नाव') || c.includes('patient') || c.includes('name') || c.includes('रुग्ण'));
+    const regIdx = header.findIndex(c => c.includes('नोंदणी') || c.includes('reg') || c.includes('opd') || c.includes('ipd'));
+    const mobileIdx = header.findIndex(c => c.includes('मोबाईल') || c.includes('mobile') || c.includes('phone'));
+    const houseIdx = header.findIndex(c => c.includes('घर') || c.includes('house'));
+    const villageIdx = header.findIndex(c => c.includes('गाव') || c.includes('village') || c.includes('पत्ता'));
+    const upkIdx = header.findIndex(c => c.includes('उपकेंद्र') || c.includes('upkendra') || c.includes('subcenter'));
+    const ageIdx = header.findIndex(c => c.includes('वय') || c.includes('age'));
+    const sexIdx = header.findIndex(c => c.includes('लिंग') || c.includes('sex') || c.includes('gender'));
+    const dateIdx = header.findIndex(c => c.includes('नमुना दिनांक') || c.includes('collection') || c.includes('date') || c.includes('तारीख') || c.includes('दिनांक'));
+    const onsetIdx = header.findIndex(c => c.includes('लक्षणे') || c.includes('onset'));
+    const dResIdx = header.findIndex(c => c.includes('डेंगी') || c.includes('dengue'));
+    const cResIdx = header.findIndex(c => c.includes('चिकनगुनिया') || c.includes('chik'));
+
+    if (nameIdx === -1 && header.length >= 1) {
+      nameIdx = (header[0].includes('reg') || header[0].includes('id') || header[0].includes('क्र')) ? 1 : 0;
+    }
+
+    const nowIso = new Date().toISOString();
+    const importedEntries = [];
+    for (let i = bestHeaderRowIdx + 1; i < rows.length; i++) {
+      const cols = rows[i];
+      if (!cols || cols.length === 0) continue;
+      const pName = cleanStr(nameIdx !== -1 ? cols[nameIdx] : cols[0]).toUpperCase();
+      if (!pName || pName === '-' || pName === 'NAME' || pName.includes('नाव')) continue;
+
+      const dColl = (dateIdx !== -1 && cols[dateIdx]) ? (formatDateIso(cols[dateIdx], nowIso.slice(0, 10))) : nowIso.slice(0, 10);
+      const dOnset = (onsetIdx !== -1 && cols[onsetIdx]) ? (formatDateIso(cols[onsetIdx], dColl)) : dColl;
+      const pReg = (regIdx !== -1 && cols[regIdx]) ? cleanStr(cols[regIdx]) : '-';
+      const pVillage = (villageIdx !== -1 && cols[villageIdx]) ? cleanStr(cols[villageIdx]) : 'भादा';
+
+      let pAge = 0, pSex = 'FEMALE';
+      if (ageIdx !== -1 && cols[ageIdx]) {
+        const rawA = cleanStr(cols[ageIdx]);
+        const mA = rawA.match(/\d+/);
+        if (mA) pAge = parseInt(mA[0], 10) || 0;
+        if (rawA.toUpperCase().includes('/M') || rawA.toUpperCase().includes('MALE') || rawA.includes('पुरुष')) pSex = 'MALE';
+      }
+      if (sexIdx !== -1 && cols[sexIdx]) {
+        const rawS = cleanStr(cols[sexIdx]).toUpperCase();
+        if (rawS === 'M' || rawS.startsWith('MALE') || rawS.includes('पुरुष')) pSex = 'MALE';
+        else if (rawS === 'F' || rawS.startsWith('FEM') || rawS.includes('स्त्री')) pSex = 'FEMALE';
+      }
+
+      const dRes = (dResIdx !== -1 && cols[dResIdx]) ? cleanStr(cols[dResIdx]) : 'Pending';
+      const cRes = (cResIdx !== -1 && cols[cResIdx]) ? cleanStr(cols[cResIdx]) : 'Pending';
+      const rec = {
+        id: `DENGUE_${dColl.replace(/-/g, '')}_${pReg !== '-' ? pReg.replace(/[^a-zA-Z0-9]/g, '_') : Math.floor(1000 + Math.random() * 9000)}`,
+        patientName: pName,
+        mobile: (mobileIdx !== -1 && cols[mobileIdx]) ? cleanStr(cols[mobileIdx]) : '-',
+        houseNo: (houseIdx !== -1 && cols[houseIdx]) ? cleanStr(cols[houseIdx]) : '-',
+        village: pVillage,
+        upkendra: (upkIdx !== -1 && cols[upkIdx]) ? cleanStr(cols[upkIdx]) : 'भादा',
+        taluka: 'AUSA',
+        district: 'LATUR',
+        hospitalAddress: 'प्राथमिक आरोग्य केंद्र भादा',
+        patientRegNo: pReg,
+        age: pAge,
+        sex: pSex,
+        dateOnset: dOnset,
+        sampleNature: 'Serum',
+        dateCollection: dColl,
+        dengueResult: dRes || 'Pending',
+        chikungunyaResult: cRes || 'Pending',
+        testResult: (dRes === 'Positive' || cRes === 'Positive')
+          ? `Positive (${dRes === 'Positive' ? 'Dengue' : ''}${cRes === 'Positive' ? ' Chik' : ''})`.trim()
+          : (dRes || 'Pending'),
+        createdAt: nowIso
+      };
+
+      const exIdx = list.findIndex(e => e.id === rec.id || (e.patientName === pName && e.dateCollection === dColl));
+      if (exIdx !== -1) {
+        list[exIdx] = { ...list[exIdx], ...rec, id: list[exIdx].id };
+        importedEntries.push(list[exIdx]);
+      } else {
+        list.push(rec);
+        importedEntries.push(rec);
+      }
+    }
+
+    if (importedEntries.length === 0) {
+      return { success: false, message: 'फाईलमध्ये वैध रुग्णांचे नाव किंवा डेटा आढळला नाही.' };
+    }
+    return {
+      success: true,
+      count: importedEntries.length,
+      entries: importedEntries,
+      message: `एकूण ${importedEntries.length} डेंगी व चिकनगुनिया नोंदी यशस्वीरित्या आयात झाल्या!`
+    };
+  }
+
+  // ==================== UPLOAD TEMPLATES & STATIC EXPORT PAYLOADS ====================
+  const UPLOAD_TEMPLATES = {
+    bsdata: {
+      filename: 'NVBDCP_BsDataEntry_Upload_Template',
+      sheetName: 'BsDataEntry',
+      headers: ['BS ID', 'दिनांक', 'उपकेंद्र', 'कर्मचारी नाव', 'पद', 'BS Code', 'बंडल क्र.', 'पासून', 'पर्यंत', 'एकूण'],
+      rows: [
+        ['BS_20260105_54S4_1', '05-01-2026', 'मंगरूळ', 'श्री शिंदे एस एम', 'आरोग्य सेवक (MPW)', '54S4', 'B_2026_1', 1, 14, 14],
+        ['BS_20260111_54F6V3_2', '11-01-2026', 'आलमला', 'श्रीमती पुनम रावसाहेब काळे', 'आशा स्वयंसेविका (ASHA)', '54F6V3', 'B_2026_2', 1, 10, 10],
+        ['BS_20260218_54S1_3', '18-02-2026', 'भादा', 'श्री सुर्यवंशी एस. आर.', 'आरोग्य सेवक (MPW)', '54S1', 'B_2026_3', 1, 15, 15]
+      ]
+    },
+    village: {
+      filename: 'NVBDCP_VillageDetails_Upload_Template',
+      sheetName: 'VillageDetails',
+      headers: ['BS ID', 'कर्मचारी नाव', 'दिनांक', 'गाव', 'एकूण नमुने', 'पुरुष', 'स्त्री', 'उपकेंद्र'],
+      rows: [
+        ['BS_20260105_54S4_1', 'श्री शिंदे एस एम', '05-01-2026', 'मंगरूळ', 14, 7, 7, 'मंगरूळ'],
+        ['BS_20260111_54F6V3_2', 'श्रीमती पुनम रावसाहेब काळे', '11-01-2026', 'आलमला', 10, 5, 5, 'आलमला'],
+        ['BS_20260218_54S1_3', 'श्री सुर्यवंशी एस. आर.', '18-02-2026', 'भादा', 15, 8, 7, 'भादा']
+      ]
+    },
+    month: {
+      filename: 'NVBDCP_MonthMaster_Upload_Template',
+      sheetName: 'MonthMaster',
+      headers: [
+        'महिना', 'नवीन OPD', 'प्र. नवीन OPD',
+        'MPW गृहभेटी', 'प्र. MPW गृहभेटी',
+        'ANM गृहभेटी', 'प्र. ANM गृहभेटी',
+        'आशा गृहभेटी', 'प्र. आशा गृहभेटी',
+        'तापाचे रुग्ण', 'प्र. तापाचे रुग्ण',
+        'रक्त नमुणे', 'प्र. रक्त नमुणे',
+        'उपचारीत रुग्ण', 'प्र. उपचारीत रुग्ण',
+        'क्लोरोक्वीन खर्च', 'प्र. क्लोरोक्वीन खर्च',
+        'FN1', 'FN2'
+      ],
+      rows: [
+        ['जानेवारी २०२६', 2450, 2450, 1200, 1200, 980, 980, 1450, 1450, 142, 142, 138, 138, 0, 0, 0, 0, '01-01-2026 ते 15-01-2026', '16-01-2026 ते 31-01-2026'],
+        ['फेब्रुवारी २०२६', 2380, 4830, 1150, 2350, 920, 1900, 1390, 2840, 135, 277, 130, 268, 1, 1, 4, 4, '01-02-2026 ते 15-02-2026', '16-02-2026 ते 28-02-2026']
+      ]
+    },
+    master: {
+      filename: 'NVBDCP_MasterData_Employees_Upload_Template',
+      sheetName: 'MasterData',
+      headers: ['उपकेंद्र', 'कर्मचारी नाव', 'पदनाम', 'BS Code', 'गावांची यादी'],
+      rows: [
+        ['आलमला', 'श्रीमती पुनम रावसाहेब काळे', 'आशा स्वयंसेविका (ASHA)', '54F6V3', 'आलमला'],
+        ['भेटा', 'श्री परमेश्वर काळे', 'आरोग्य सेवक (MPW)', '54S3', 'भेटा, आंदोरा, वडजी, नाव्होली'],
+        ['लखनगाव', 'श्रीमती जगताप ए टी', 'आरोग्य सेविका (ANM)', '54F7', 'लखनगांव, सत्तधरवाडी, उटी बु., सोनपट्टी तांडा'],
+        ['मंगरूळ', 'श्री शिंदे एस एम', 'आरोग्य सेवक (MPW)', '54S4', 'मंगरूळ, कासार जवळगा, बोरगाव, हाळदुर्ग, शिंदेवाडी']
+      ]
+    },
+    dengue: {
+      filename: 'NVBDCP_Dengue_Chikungunya_Upload_Template',
+      sheetName: 'Dengue_Chikungunya',
+      headers: [
+        'आयडी (ID)', 'रुग्णाचे नाव (Patient Name)', 'मोबाईल (Mobile)', 'घर क्र. (House No)',
+        'गाव (Village)', 'उपकेंद्र (Upkendra)', 'वय (Age)', 'लिंग (Sex)',
+        'लक्षणे सुरू दिनांक (Onset Date)', 'नमुना प्रकार (Sample Nature)', 'नमुना दिनांक (Collection Date)',
+        'डेंगी निष्कर्ष (Dengue Result)', 'चिकनगुनिया निष्कर्ष (Chikungunya Result)'
+      ],
+      rows: [
+        ['DC_2026_001', 'राहुल देशमुख', '9876543210', '12', 'भादा', 'भादा', 32, 'Male', '10-01-2026', 'Serum', '12-01-2026', 'Pending', 'Pending'],
+        ['DC_2026_002', 'सुनीता पाटील', '9876543211', '45', 'आलमला', 'आलमला', 28, 'Female', '14-01-2026', 'Serum', '15-01-2026', 'Negative', 'Negative']
+      ]
+    }
+  };
+
+  function resolveUploadTemplateKey(rawKey) {
+    const k = String(rawKey || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (k === 'bsdata' || k === 'bsdataentry' || k === 'bs') return 'bsdata';
+    if (k === 'village' || k === 'villagedetails') return 'village';
+    if (k === 'month' || k === 'monthmaster') return 'month';
+    if (k === 'master' || k === 'masterdata' || k === 'employees') return 'master';
+    if (k === 'dengue' || k === 'denguechikungunya') return 'dengue';
+    return null;
+  }
+
+  function toUtf8CsvString(headers, rows) {
+    const escapeCell = v => {
+      const s = v == null ? '' : String(v);
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [headers.map(escapeCell).join(',')];
+    (rows || []).forEach(r => {
+      lines.push((r || []).map(escapeCell).join(','));
+    });
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  function buildStaticExportPayload(rawUrl, state = {}) {
+    let pathname = '';
+    let query = {};
+    try {
+      const u = new URL(String(rawUrl || ''), 'http://localhost');
+      pathname = u.pathname;
+      u.searchParams.forEach((v, k) => { query[k] = v; });
+    } catch {
+      pathname = String(rawUrl || '').split('?')[0];
+    }
+
+    const isXlsx = pathname.endsWith('.xlsx') || pathname.endsWith('.xls');
+    const format = pathname.endsWith('.xlsx') ? 'xlsx' : (pathname.endsWith('.xls') ? 'xlsx' : 'csv');
+
+    const tplMatch = pathname.match(/^\/api\/export\/upload-template\/([^/.]+)\.(xlsx|csv)$/i);
+    if (tplMatch) {
+      const key = resolveUploadTemplateKey(tplMatch[1]);
+      if (!key || !UPLOAD_TEMPLATES[key]) return null;
+      const tpl = UPLOAD_TEMPLATES[key];
+      return { filename: tpl.filename, sheetName: tpl.sheetName, headers: tpl.headers, rows: tpl.rows, format: tplMatch[2].toLowerCase() };
+    }
+
+    if (pathname === '/api/download-dengue-template' || pathname === '/api/download-dengue-excel-template' || pathname === '/api/download-dengue-english-template') {
+      const tpl = UPLOAD_TEMPLATES.dengue;
+      const headers = pathname.includes('english')
+        ? ['ID', 'Patient Name', 'Mobile', 'House No', 'Village', 'Subcenter', 'Age', 'Sex', 'Onset Date', 'Sample Nature', 'Collection Date', 'Dengue Result', 'Chikungunya Result']
+        : tpl.headers;
+      return {
+        filename: 'dengue_chikungunya_sample_template',
+        sheetName: 'Dengue_Chikungunya',
+        headers,
+        rows: tpl.rows,
+        format: pathname.includes('excel') ? 'xlsx' : 'csv'
+      };
+    }
+
+    if (pathname === '/api/export/employees.csv' || pathname === '/api/export/employees.xlsx' || pathname === '/api/export/master-data.csv' || pathname === '/api/export/master-data.xlsx') {
+      const emps = state.employees || state.masterData || [];
+      return {
+        filename: pathname.includes('master-data') ? 'MasterData_PHC_Bhada' : 'EmployeesMaster_PHC_Bhada',
+        sheetName: 'EmployeesMaster',
+        headers: ['कर्मचारी आयडी', 'उपकेंद्र', 'कर्मचारी नाव', 'पदनाम', 'प्रवर्ग', 'BS Code', 'मोबाईल', 'लागू असणारी गावे'],
+        rows: emps.map(e => [e.id || '', e.upkendra || '', e.employeeName || '', e.designation || '', e.category || deriveEmpCategory(e.designation), e.bsCode || '', e.mobile || '', Array.isArray(e.villageList) ? e.villageList.join('; ') : '']),
+        format: isXlsx ? 'xlsx' : 'csv'
+      };
+    }
+
+    if (pathname === '/api/export/villages.csv' || pathname === '/api/export/villages.xlsx') {
+      const vils = state.villages || [];
+      return {
+        filename: 'VillagesMaster_PHC_Bhada',
+        sheetName: 'VillagesMaster',
+        headers: ['गाव आयडी', 'गावाचे नाव', 'उपकेंद्र', 'लोकसंख्या', 'घरांची संख्या', 'वार्षिक उद्दिष्ट', 'आशा नाव', 'नियुक्त कर्मचारी'],
+        rows: vils.map(v => [v.id || '', v.villageName || v.name || '', v.subcenter || v.upkendra || '', v.population || 0, v.houses || v.households || 0, v.annualSmearTarget || v.target || 0, v.ashaName || v.ashaWorker || '', Array.isArray(v.assignedEmployees) ? v.assignedEmployees.join('; ') : '']),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/subcenters.csv' || pathname === '/api/export/subcenters.xlsx') {
+      const scs = state.subcenters || [];
+      return {
+        filename: 'SubcenterMaster_PHC_Bhada',
+        sheetName: 'SubcenterMaster',
+        headers: ['उपकेंद्र आयडी', 'उपकेंद्र नाव', 'मुख्यालय', 'लोकसंख्या', 'घरांची संख्या', 'समाविष्ट गावे', 'संपर्क व्यक्ती', 'मोबाईल'],
+        rows: scs.map(s => [s.id || '', s.name || '', s.headquarter || '', s.population || 0, s.houses || 0, Array.isArray(s.villages) ? s.villages.join('; ') : '', s.contactPerson || '', s.contactPhone || '']),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/transfers.csv' || pathname === '/api/export/transfers.xlsx') {
+      const trs = state.transfers || [];
+      return {
+        filename: 'TransferHistory_PHC_Bhada',
+        sheetName: 'TransferHistory',
+        headers: ['बदली आयडी', 'दिनांक', 'कर्मचारी नाव', 'पदनाम', 'पूर्वीचे उपकेंद्र', 'नवीन उपकेंद्र', 'पूर्वीची गावे', 'नवीन गावे', 'BS Code', 'कारण', 'आदेश क्र'],
+        rows: trs.map(t => [t.id || '', t.dateFormatted || formatDateDisplay(t.date), t.employeeName || '', t.designation || '', t.fromUpkendra || '', t.toUpkendra || '', Array.isArray(t.previousVillages) ? t.previousVillages.join('; ') : '', Array.isArray(t.newVillages) ? t.newVillages.join('; ') : '', t.bsCode || '', t.reason || '', t.orderNo || '']),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/bs-data.csv' || pathname === '/api/export/bs-data.xlsx') {
+      const bs = state.bsDataEntry || [];
+      return {
+        filename: 'BsDataEntry_PHC_Bhada',
+        sheetName: 'BsDataEntry',
+        headers: ['BS_ID', 'तारीख', 'उपकेंद्र', 'कर्मचारी नाव', 'पदनाम', 'BS Code', 'बंडल क्र.', 'पासून', 'पर्यंत', 'एकूण नमुने'],
+        rows: bs.map(r => [r[0] || '', formatDateDisplay(r[1]), r[2] || '', r[3] || '', r[4] || '', r[5] || '', r[6] || '', r[7] || 0, r[8] || 0, r[9] || 0]),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/village-details.csv' || pathname === '/api/export/village-details.xlsx') {
+      const vds = state.villageDetails || [];
+      return {
+        filename: 'VillageDetails_PHC_Bhada',
+        sheetName: 'VillageDetails',
+        headers: ['BS_ID', 'कर्मचारी नाव', 'तारीख', 'गाव', 'एकूण नमुने', 'पुरुष', 'स्त्री', 'उपकेंद्र'],
+        rows: vds.map(v => [v[0] || '', v[1] || '', formatDateDisplay(v[2]), v[3] || '', v[4] || 0, v[5] || 0, v[6] || 0, v[7] || '']),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/month-master.csv' || pathname === '/api/export/month-master.xlsx') {
+      const ms = recalculateAllMonthProgressives([...(state.monthMaster || [])]);
+      return {
+        filename: 'MonthMaster_PHC_Bhada_2026',
+        sheetName: 'MonthMaster',
+        headers: [
+          'महिना (Month)', 'पंधरवडा १ सुरु', 'पंधरवडा १ शेवट', 'पंधरवडा २ सुरु', 'पंधरवडा २ शेवट',
+          'नवीन बाह्यरुग्ण मासिक', 'नवीन बाह्यरुग्ण प्रगत', 'MPW FN1', 'MPW FN2', 'MPW एकूण', 'MPW प्रगत',
+          'ANM FN1', 'ANM FN2', 'ANM एकूण', 'ANM प्रगत', 'आशा मासिक', 'आशा प्रगत',
+          'तापाचे रुग्ण मासिक', 'तापाचे रुग्ण प्रगत', 'रक्त नमुणे मासिक', 'रक्त नमुणे प्रगत',
+          'उपचारीत मासिक', 'उपचारीत प्रगत', 'क्लोरोक्वीन मासिक', 'क्लोरोक्वीन प्रगत'
+        ],
+        rows: ms.map(m => [
+          m.name, formatDateDisplay(m.f1Start), formatDateDisplay(m.f1End), formatDateDisplay(m.f2Start), formatDateDisplay(m.f2End),
+          m.newOpd || 0, m.progNewOpd || 0, m.mpwFn1 || 0, m.mpwFn2 || 0, m.mpwHomeVisits || 0, m.progMpwHomeVisits || 0,
+          m.anmFn1 || 0, m.anmFn2 || 0, m.anmHomeVisits || 0, m.progAnmHomeVisits || 0,
+          m.ashaHomeVisits || 0, m.progAshaHomeVisits || 0,
+          m.feverCases || 0, m.progFeverCases || 0, m.bloodSmears || 0, m.progBloodSmears || 0,
+          m.treatedCases || 0, m.progTreatedCases || 0, m.chloroquineSpent || 0, m.progChloroquineSpent || 0
+        ]),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/monthly-indicators.csv' || pathname === '/api/export/monthly-indicators.xlsx') {
+      const ms = recalculateAllMonthProgressives([...(state.monthMaster || [])]);
+      return {
+        filename: 'NVBDCP_Monthly_Indicators_PHC_Bhada',
+        sheetName: 'Monthly_Indicators',
+        headers: [
+          'महिना (Month)', 'नवीन बाह्यरुग्ण मासिक', 'नवीन बाह्यरुग्ण प्रगत',
+          'तापाचे रुग्ण मासिक', 'तापाचे रुग्ण प्रगत', 'घेतलेले रक्त नमुणे मासिक', 'घेतलेले रक्त नमुणे प्रगत',
+          'उपचारीत रुग्ण मासिक', 'उपचारीत रुग्ण प्रगत', 'क्लोरोक्वीन गोळ्या मासिक', 'क्लोरोक्वीन गोळ्या प्रगत',
+          'MPW गृहभेटी १', 'MPW गृहभेटी २', 'MPW एकूण', 'MPW प्रगत',
+          'ANM गृहभेटी १', 'ANM गृहभेटी २', 'ANM एकूण', 'ANM प्रगत'
+        ],
+        rows: ms.map(m => [
+          m.name, m.newOpd || 0, m.progNewOpd || 0,
+          m.feverCases || 0, m.progFeverCases || 0, m.bloodSmears || 0, m.progBloodSmears || 0,
+          m.treatedCases || 0, m.progTreatedCases || 0, m.chloroquineSpent || 0, m.progChloroquineSpent || 0,
+          m.mpwFn1 || 0, m.mpwFn2 || 0, m.mpwHomeVisits || 0, m.progMpwHomeVisits || 0,
+          m.anmFn1 || 0, m.anmFn2 || 0, m.anmHomeVisits || 0, m.progAnmHomeVisits || 0
+        ]),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/dengue-samples.csv' || pathname === '/api/export/dengue-samples.xlsx') {
+      const entries = state.dengueEntries || [];
+      return {
+        filename: 'phc_bhada_dengue_chikungunya_samples',
+        sheetName: 'Dengue_Chikungunya',
+        headers: [
+          'आयडी (ID)', 'रुग्णाचे नाव (Patient Name)', 'मोबाईल (Mobile)', 'घर क्र. (House No)',
+          'गाव (Village)', 'तालुका (Taluka)', 'जिल्हा (District)', 'रुग्णालय पत्ता',
+          'नोंदणी क्र.', 'वार्ड', 'बेड', 'वय', 'लिंग',
+          'लक्षणे सुरू दिनांक', 'नमुना प्रकार', 'नमुना घेतल्याचा दिनांक',
+          'डेंगी निष्कर्ष', 'चिकनगुनिया निष्कर्ष', 'एकूण स्थिती'
+        ],
+        rows: entries.map(e => [
+          e.id || '', e.patientName || '', e.mobile || '-', e.houseNo || '-',
+          e.village || '', e.taluka || 'AUSA', e.district || 'LATUR', e.hospitalAddress || '',
+          e.patientRegNo || '-', e.wardNo || '--', e.bedNo || '--', e.age || 0, e.sex || '',
+          e.dateOnset || '', e.sampleNature || 'Serum', e.dateCollection || '',
+          e.dengueResult || 'Pending', e.chikungunyaResult || 'Pending', e.testResult || 'Pending'
+        ]),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/nwbdcp-water-sources.xlsx' || pathname === '/api/export/nwbdcp-water-sources.csv') {
+      const sources = filterWaterSources(state.waterSources || [], query);
+      return {
+        filename: `phc_bhada_nwbdcp_water_sources_${new Date().toISOString().slice(0, 10)}`,
+        sheetName: 'Water_Sources',
+        headers: ['आयडी (ID)', 'उपकेंद्र (Subcenter)', 'गाव (Village)', 'जलस्त्रोताचे नाव (Source Name)', 'स्त्रोत प्रकार (Source Type)', 'मालकी (Ownership)', 'स्थिती (Status)', 'पत्ता/ठिकाण (Location)'],
+        rows: sources.map(s => [s.id || '', s.subcenter || '', s.village || '', s.sourceName || '', s.sourceType || '', s.ownership || '', s.status || '', s.location || '']),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/nwbdcp-samples.xlsx' || pathname === '/api/export/nwbdcp-samples.csv') {
+      const samples = filterDispatchedSamples(state.sampleDispatches || [], query);
+      return {
+        filename: `phc_bhada_nwbdcp_samples_${new Date().toISOString().slice(0, 10)}`,
+        sheetName: 'Sample_Dispatch',
+        headers: ['नमुना आयडी (Sample ID)', 'पाणी संकलन दिनांक', 'पाठवणी दिनांक', 'उपकेंद्र', 'गाव', 'जलस्त्रोताचे नाव', 'स्त्रोत प्रकार', 'मालकी', 'प्रयोगशाळा', 'नमुना निकाल', 'अहवाल दिनांक', 'प्रयोगशाळा जा.क्र.', 'शेरा'],
+        rows: samples.map(s => [s.sampleId || '', s.collectionDate || '', s.dispatchDate || '', s.subcenter || '', s.village || '', s.sourceName || '', s.sourceType || '', s.ownership || '', s.labName || '', s.result || '', s.reportReceivedDate || '', s.labRefNo || '', s.remarks || '']),
+        format
+      };
+    }
+
+    if (pathname === '/api/export/nwbdcp-template.xlsx' || pathname === '/api/export/nwbdcp-template.csv') {
+      return {
+        filename: 'NWBDCP_Historical_Sample_Import_Template',
+        sheetName: 'Template',
+        headers: [
+          'उपकेंद्र (Subcenter)', 'गाव (Village)', 'स्त्रोत आयडी (Source ID)', 'जलस्त्रोताचे नाव (Source Name)',
+          'स्त्रोत प्रकार (Source Type)', 'मालकी (Ownership)', 'पाठवणी दिनांक (Dispatch Date)', 'नमुना आयडी (Sample ID)',
+          'तपासणी निकाल (Result)', 'प्रयोगशाळा नाव (Lab Name)', 'अहवाल दिनांक (Report Date)', 'शेरा (Remarks)'
+        ],
+        rows: [
+          ['भादा', 'भादा', 'WS-BHD-TAP-001', 'भादा सार्वजनिक पाणीपुरवठा योजना (नळ योजना)', 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)', 'शासकीय', '2026-01-15', 'NWBDCP-20260115-0001', 'पिण्यास योग्य', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव', '2026-01-20', '२०२५-२६ मधील नमुना तपासणी'],
+          ['भादा', 'भादा', 'WS-BHD-HP-001', 'भादा जि.प. शाळा परिसर हातपंप', 'हातपंप', 'शासकीय', '2026-01-15', 'NWBDCP-20260115-0002', 'पिण्यास अयोग्य', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव', '2026-01-20', 'टीसीएल क्लोरिन वापर सूचना दिली'],
+          ['आलमला', 'आलमला', 'WS-ALM-WLL-001', 'आलमला मुख्य सार्वजनिक विहीर', 'विहीर', 'शासकीय', '2026-01-18', 'NWBDCP-20260118-0001', 'अहवाल अप्राप्त', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव', '', 'अहवाल प्रतीक्षेत']
+        ],
+        format
+      };
+    }
+
+    return null;
+  }
+
+  // ==================== NWBDCP WATER QUALITY MANAGEMENT HELPERS ====================
+  function generateWaterSourceCode(waterSources, subcenter, sourceType) {
+    const scPrefixMap = {
+      'भादा': 'BHD', 'आलमला': 'ALM', 'कोरंगळा': 'KRG',
+      'बोरगाव': 'BRG', 'भेटा': 'BHT', 'लखनगाव': 'LKH', 'शिवली': 'SHV'
+    };
+    const typePrefixMap = {
+      'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)': 'TAP', 'नळ योजना': 'TAP',
+      'विहीर': 'WLL', 'हातपंप': 'HP', 'बोअरवेल': 'BW', 'साठवण टाकी / ESR / GSR': 'ESR', 'इतर': 'OTH'
+    };
+    const scCode = scPrefixMap[subcenter] || 'PHC';
+    const typeCode = typePrefixMap[sourceType] || 'WS';
+    const sameCount = (waterSources || []).filter(w => w.subcenter === subcenter).length + 1;
+    return `WS-${scCode}-${typeCode}-${String(sameCount).padStart(3, '0')}`;
+  }
+
+  function filterWaterSources(waterSources, filters = {}) {
+    let result = [...(waterSources || [])];
+    if (filters.subcenter && filters.subcenter !== 'ALL') result = result.filter(w => w.subcenter === filters.subcenter);
+    if (filters.village && filters.village !== 'ALL') result = result.filter(w => w.village === filters.village);
+    if (filters.sourceType && filters.sourceType !== 'ALL') result = result.filter(w => w.sourceType === filters.sourceType);
+    if (filters.ownership && filters.ownership !== 'ALL') result = result.filter(w => w.ownership === filters.ownership);
+    if (filters.status && filters.status !== 'ALL') result = result.filter(w => w.status === filters.status);
+    if (filters.search) {
+      const q = cleanStr(filters.search).toLowerCase();
+      result = result.filter(w =>
+        (w.sourceName || '').toLowerCase().includes(q) ||
+        (w.village || '').toLowerCase().includes(q) ||
+        (w.subcenter || '').toLowerCase().includes(q) ||
+        (w.id || '').toLowerCase().includes(q) ||
+        (w.location || '').toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }
+
+  function addAuditLogEntry(auditLogs, action, details, user = 'System') {
+    const entry = {
+      id: `LOG_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      timestamp: new Date().toISOString(),
+      action,
+      details,
+      user
+    };
+    if (Array.isArray(auditLogs)) {
+      auditLogs.push(entry);
+      if (auditLogs.length > 500) auditLogs.shift();
+    }
+    return entry;
+  }
+
+  function saveWaterSource({ waterSources, auditLogs }, sourceData, user = 'Web User') {
+    const list = Array.isArray(waterSources) ? waterSources : [];
+    const { id, sourceCode, subcenter, gramPanchayat, village, sourceName, sourceType, ownership, status, location } = sourceData || {};
+    if (!subcenter || !village || !cleanStr(sourceName) || !sourceType) {
+      return { success: false, message: 'उपकेंद्र, गाव, जलस्त्रोताचे नाव आणि प्रकार अनिवार्य आहेत.' };
+    }
+    const cleanName = cleanStr(sourceName);
+    const duplicate = list.find(w => w.village === village && w.sourceName.toLowerCase() === cleanName.toLowerCase() && w.id !== id);
+    if (duplicate) {
+      return { success: false, message: `या गावात "${cleanName}" हा जलस्त्रोत आधीपासूनच नोंदवलेला आहे.` };
+    }
+    const now = new Date().toISOString().slice(0, 10);
+    if (id) {
+      const idx = list.findIndex(w => w.id === id);
+      if (idx === -1) return { success: false, message: 'अपडेट करण्यासाठी जलस्त्रोत सापडला नाही.' };
+      list[idx] = {
+        ...list[idx],
+        sourceCode: cleanStr(sourceCode) || list[idx].sourceCode || list[idx].id,
+        subcenter,
+        gramPanchayat: gramPanchayat || village,
+        village,
+        sourceName: cleanName,
+        sourceType,
+        ownership: ownership || 'शासकीय',
+        status: status || 'Active',
+        location: cleanStr(location),
+        updatedDate: now,
+        updatedBy: user
+      };
+      const log = addAuditLogEntry(auditLogs, 'UPDATE_WATER_SOURCE', `जलस्त्रोत अपडेट: ${list[idx].id} (${village} - ${cleanName})`, user);
+      return { success: true, source: list[idx], log, message: 'जलस्त्रोत माहिती यशस्वीरित्या अद्ययावत झाली.' };
+    }
+
+    const newId = cleanStr(sourceCode) || generateWaterSourceCode(list, subcenter, sourceType);
+    const newSource = {
+      id: newId,
+      sourceCode: newId,
+      sourceId: newId,
+      subcenter,
+      gramPanchayat: gramPanchayat || village,
+      village,
+      sourceName: cleanName,
+      sourceType,
+      ownership: ownership || 'शासकीय',
+      status: status || 'Active',
+      location: cleanStr(location),
+      createdDate: now,
+      createdBy: user
+    };
+    list.push(newSource);
+    const log = addAuditLogEntry(auditLogs, 'ADD_WATER_SOURCE', `नवीन जलस्त्रोत: ${newId} (${village} - ${cleanName})`, user);
+    return { success: true, source: newSource, log, message: 'नवीन जलस्त्रोत यशस्वीरित्या जोडला गेला!' };
+  }
+
+  function toggleWaterSourceStatus({ waterSources, auditLogs }, id, user = 'Web User') {
+    const idx = (waterSources || []).findIndex(w => w.id === id);
+    if (idx === -1) return { success: false, message: 'जलस्त्रोत सापडला नाही.' };
+    const newStatus = waterSources[idx].status === 'Active' ? 'Inactive' : 'Active';
+    waterSources[idx].status = newStatus;
+    waterSources[idx].updatedDate = new Date().toISOString().slice(0, 10);
+    const log = addAuditLogEntry(auditLogs, 'TOGGLE_WATER_SOURCE_STATUS', `स्थिती बदलली: ${id} -> ${newStatus}`, user);
+    return { success: true, source: waterSources[idx], log, message: `जलस्त्रोत स्थिती '${newStatus}' केली गेली.` };
+  }
+
+  function deleteWaterSource({ waterSources, auditLogs }, id, user = 'Web User') {
+    const idx = (waterSources || []).findIndex(w => w.id === id);
+    if (idx === -1) return { success: false, message: 'जलस्त्रोत सापडला नाही.' };
+    const removed = waterSources.splice(idx, 1)[0];
+    const log = addAuditLogEntry(auditLogs, 'DELETE_WATER_SOURCE', `जलस्त्रोत काढला: ${id} (${removed.village} - ${removed.sourceName})`, user);
+    return { success: true, deletedId: id, log, message: 'जलस्त्रोत यशस्वीरित्या काढून टाकला.' };
+  }
+
+  function generateUniqueSampleId(sampleDispatches, dispatchDateStr) {
+    const cleanDate = String(dispatchDateStr || new Date().toISOString().slice(0, 10)).replace(/-/g, '').slice(0, 8);
+    const prefix = `NWBDCP-${cleanDate}-`;
+    let maxSeq = 0;
+    (sampleDispatches || []).forEach(d => {
+      if (d.sampleId && d.sampleId.startsWith(prefix)) {
+        const parts = d.sampleId.split('-');
+        const seq = parseInt(parts[2], 10);
+        if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+      }
+    });
+    return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+  }
+
+  function filterDispatchedSamples(sampleDispatches, filters = {}) {
+    let list = [...(sampleDispatches || [])];
+    if (filters.fromDate) list = list.filter(d => d.dispatchDate >= filters.fromDate);
+    if (filters.toDate) list = list.filter(d => d.dispatchDate <= filters.toDate);
+    if (filters.subcenter && filters.subcenter !== 'ALL') list = list.filter(d => d.subcenter === filters.subcenter);
+    if (filters.village && filters.village !== 'ALL') list = list.filter(d => d.village === filters.village);
+    if (filters.sourceType && filters.sourceType !== 'ALL') list = list.filter(d => d.sourceType === filters.sourceType);
+    if (filters.result && filters.result !== 'ALL') list = list.filter(d => d.result === filters.result);
+    if (filters.resultStatus && filters.resultStatus !== 'ALL') list = list.filter(d => d.result === filters.resultStatus);
+    if (filters.search) {
+      const q = cleanStr(filters.search).toLowerCase();
+      list = list.filter(d =>
+        (d.sampleId || '').toLowerCase().includes(q) ||
+        (d.sourceName || '').toLowerCase().includes(q) ||
+        (d.village || '').toLowerCase().includes(q) ||
+        (d.subcenter || '').toLowerCase().includes(q)
+      );
+    }
+    list.sort((a, b) => {
+      if (b.dispatchDate !== a.dispatchDate) return (b.dispatchDate || '').localeCompare(a.dispatchDate || '');
+      return (b.sampleId || '').localeCompare(a.sampleId || '');
+    });
+    return list;
+  }
+
+  function dispatchWaterSamples({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
+    const list = Array.isArray(sampleDispatches) ? sampleDispatches : [];
+    const { collectionDate, dispatchDate, labName, dispatchedBy, remarks, selectedSources } = payload || {};
+    if (!dispatchDate) return { success: false, message: 'नमुना पाठवणी दिनांक आवश्यक आहे.' };
+    if (!selectedSources || !Array.isArray(selectedSources) || selectedSources.length === 0) {
+      return { success: false, message: 'कृपया किमान एक जलस्त्रोत निवडा.' };
+    }
+    const createdRecords = [];
+    selectedSources.forEach(src => {
+      const duplicate = list.find(d => d.sourceId === src.id && d.dispatchDate === dispatchDate);
+      if (duplicate) return;
+      const sampleId = generateUniqueSampleId(list, dispatchDate);
+      const record = {
+        sampleId,
+        sourceId: src.id,
+        sourceCode: src.sourceCode || src.id,
+        subcenter: src.subcenter,
+        gramPanchayat: src.gramPanchayat || src.village,
+        village: src.village,
+        sourceName: src.sourceName,
+        sourceType: src.sourceType,
+        ownership: src.ownership || 'शासकीय',
+        location: src.location || '',
+        collectionDate: collectionDate || dispatchDate,
+        dispatchDate,
+        labName: labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव',
+        dispatchedBy: dispatchedBy || user,
+        remarks: remarks || '',
+        status: 'पाठविलेले',
+        result: 'अहवाल अप्राप्त',
+        reportReceivedDate: '',
+        labRefNo: '',
+        labRemarks: '',
+        reportFileName: '',
+        reportFileUrl: '',
+        reportFileType: '',
+        reportFileSize: '',
+        reportUploadedAt: '',
+        createdDate: new Date().toISOString(),
+        createdBy: user,
+        history: [{ action: 'DISPATCHED', date: dispatchDate, user, note: `प्रयोगशाळा: ${labName || 'जिल्हा आरोग्य प्रयोगशाळा'}` }]
+      };
+      list.push(record);
+      createdRecords.push(record);
+    });
+    if (createdRecords.length === 0) {
+      return { success: false, message: 'निवडलेल्या जलस्त्रोतांचे नमुने या तारखेला आधीच पाठवले गेले आहेत.' };
+    }
+    const log = addAuditLogEntry(auditLogs, 'DISPATCH_SAMPLES', `${dispatchDate} रोजी ${createdRecords.length} पाणी नमुने पाठवले.`, user);
+    return { success: true, count: createdRecords.length, records: createdRecords, log, message: `यशस्वी! ${createdRecords.length} पाणी नमुने प्रयोगशाळेकडे पाठवले गेले.` };
+  }
+
+  function updateLabResults({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
+    const list = Array.isArray(sampleDispatches) ? sampleDispatches : [];
+    const { sampleIds, reportReceivedDate, labResult, labRefNo, labRemarks, reportCopy } = payload || {};
+    if (!sampleIds || !Array.isArray(sampleIds) || sampleIds.length === 0) {
+      return { success: false, message: 'कृपया निकाल अपडेट करण्यासाठी नमुने निवडा.' };
+    }
+    if (!labResult || (labResult !== 'पिण्यास योग्य' && labResult !== 'पिण्यास अयोग्य')) {
+      return { success: false, message: "कृपया वैध निकाल निवडा ('पिण्यास योग्य' किंवा 'पिण्यास अयोग्य')." };
+    }
+    const missingReportSample = list.find(d => sampleIds.includes(d.sampleId) && !d.reportFileUrl && (!reportCopy || !reportCopy.reportFileUrl));
+    if (missingReportSample) {
+      return { success: false, message: 'प्रयोगशाळा अहवालाची प्रत (PDF किंवा फोटो) अपलोड करणे अनिवार्य आहे.' };
+    }
+
+    const updated = [];
+    let updatedCount = 0;
+    const now = new Date().toISOString();
+    list.forEach(d => {
+      if (sampleIds.includes(d.sampleId)) {
+        d.result = labResult;
+        d.status = 'अहवाल प्राप्त';
+        d.reportReceivedDate = reportReceivedDate || now.slice(0, 10);
+        d.labRefNo = labRefNo || '';
+        d.labRemarks = labRemarks || '';
+        if (reportCopy && reportCopy.reportFileUrl) {
+          d.reportFileName = reportCopy.reportFileName || d.reportFileName;
+          d.reportFileUrl = reportCopy.reportFileUrl;
+          d.reportFileType = reportCopy.reportFileType || d.reportFileType;
+          d.reportFileSize = reportCopy.reportFileSize || d.reportFileSize;
+          d.reportUploadedAt = reportCopy.reportUploadedAt || now;
+        }
+        d.history = d.history || [];
+        d.history.push({ action: 'LAB_RESULT', date: d.reportReceivedDate, result: labResult, user, note: `${labRefNo ? 'Ref: ' + labRefNo + ' ' : ''}${labRemarks || ''}` });
+        updated.push(d);
+        updatedCount++;
+      }
+    });
+    const log = addAuditLogEntry(auditLogs, 'UPDATE_LAB_RESULT', `${updatedCount} नमुन्यांचा निकाल '${labResult}' नोंदवला.`, user);
+    return { success: true, count: updatedCount, updatedSamples: updated, log, message: `${updatedCount} नमुन्यांचा प्रयोगशाळा निकाल व अहवाल प्रत यशस्वीरित्या सेव्ह झाली!` };
+  }
+
+  function replaceNwbdcpReportCopy({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
+    const { sampleId, reportCopy } = payload || {};
+    if (!sampleId || !reportCopy || !reportCopy.reportFileUrl) {
+      return { success: false, message: 'नमुना आयडी व नवीन अहवाल प्रत आवश्यक आहे.' };
+    }
+    const sample = (sampleDispatches || []).find(d => d.sampleId === sampleId);
+    if (!sample) return { success: false, message: 'नमुना नोंद सापडली नाही.' };
+    sample.reportFileName = reportCopy.reportFileName || sample.reportFileName;
+    sample.reportFileUrl = reportCopy.reportFileUrl;
+    sample.reportFileType = reportCopy.reportFileType || sample.reportFileType;
+    sample.reportFileSize = reportCopy.reportFileSize || sample.reportFileSize;
+    sample.reportUploadedAt = reportCopy.reportUploadedAt || new Date().toISOString();
+    sample.history = sample.history || [];
+    sample.history.push({ action: 'REPORT_COPY_REPLACED', date: new Date().toISOString().slice(0, 10), user, note: `नवीन अहवाल प्रत: ${sample.reportFileName}` });
+    const log = addAuditLogEntry(auditLogs, 'REPLACE_REPORT_COPY', `नमुना ${sampleId} ची अहवाल प्रत बदलली (${sample.reportFileName})`, user);
+    return { success: true, sample, log, message: 'अहवाल प्रत यशस्वीरित्या बदलण्यात आली!' };
+  }
+
+  function createRetestForSample({ sampleDispatches, retests, auditLogs }, payload, user = 'Web User') {
+    const { originalSampleId, retestCollectionDate, retestDispatchDate, actionTaken, labName, remarks } = payload || {};
+    if (!originalSampleId || !cleanStr(actionTaken)) {
+      return { success: false, message: 'मूळ नमुना आयडी आणि केलेली उपाययोजना (TCL क्लोरिनेशन इ.) आवश्यक आहे.' };
+    }
+    const orig = (sampleDispatches || []).find(d => d.sampleId === originalSampleId);
+    if (!orig) return { success: false, message: 'मूळ नमुना सापडला नाही.' };
+
+    const list = Array.isArray(retests) ? retests : [];
+    const newRetestId = `RET-${orig.sampleId.replace('NWBDCP-', '')}-${list.length + 1}`;
+    const rtDate = retestDispatchDate || new Date().toISOString().slice(0, 10);
+    const retestSampleId = generateUniqueSampleId(sampleDispatches, rtDate);
+
+    const retestRecord = {
+      retestId: newRetestId,
+      originalSampleId: orig.sampleId,
+      sourceId: orig.sourceId,
+      subcenter: orig.subcenter,
+      village: orig.village,
+      sourceName: orig.sourceName,
+      sourceType: orig.sourceType,
+      ownership: orig.ownership,
+      originalResult: orig.result,
+      actionTaken: cleanStr(actionTaken),
+      retestCollectionDate: retestCollectionDate || rtDate,
+      retestDispatchDate: rtDate,
+      retestSampleId,
+      labName: labName || orig.labName,
+      remarks: remarks || `पुनर्तपासणी (मूळ नमुना: ${orig.sampleId})`,
+      retestStatus: 'पुनर्तपासणी पाठविली',
+      retestResult: 'अहवाल अप्राप्त',
+      retestReportReceivedDate: '',
+      retestLabRefNo: '',
+      createdDate: new Date().toISOString(),
+      createdBy: user
+    };
+    list.push(retestRecord);
+    orig.status = 'पुनर्तपासणी प्रलंबित';
+    orig.history = orig.history || [];
+    orig.history.push({ action: 'RETEST_CREATED', date: rtDate, user, note: `उपाययोजना: ${actionTaken}. पुनर्तपासणी आयडी: ${newRetestId}` });
+    const log = addAuditLogEntry(auditLogs, 'CREATE_RETEST', `दूषित नमुना ${orig.sampleId} साठी पुनर्तपासणी (${newRetestId}) तयार केली.`, user);
+    return { success: true, retestRecord, origSample: orig, log, message: 'पुनर्तपासणी नमुना नोंद यशस्वीरित्या तयार झाली!' };
+  }
+
+  function updateRetestResult({ sampleDispatches, retests, auditLogs }, payload, user = 'Web User') {
+    const { retestId, retestResult, retestReportReceivedDate, retestLabRefNo, labRemarks } = payload || {};
+    const rt = (retests || []).find(r => r.retestId === retestId);
+    if (!rt) return { success: false, message: 'पुनर्तपासणी नोंद सापडली नाही.' };
+    rt.retestResult = retestResult;
+    rt.retestStatus = 'पूर्ण';
+    rt.retestReportReceivedDate = retestReportReceivedDate || new Date().toISOString().slice(0, 10);
+    rt.retestLabRefNo = retestLabRefNo || '';
+    rt.labRemarks = labRemarks || '';
+    const orig = (sampleDispatches || []).find(d => d.sampleId === rt.originalSampleId);
+    if (orig) {
+      orig.history = orig.history || [];
+      orig.history.push({ action: 'RETEST_RESULT', date: rt.retestReportReceivedDate, result: retestResult, user, note: `पुनर्तपासणी ${rt.retestId} निकाल: ${retestResult}` });
+      if (retestResult === 'पिण्यास योग्य') orig.status = 'पुनर्तपासणी योग्य';
+    }
+    const log = addAuditLogEntry(auditLogs, 'UPDATE_RETEST_RESULT', `पुनर्तपासणी ${retestId} निकाल: ${retestResult}`, user);
+    return { success: true, retest: rt, origSample: orig || null, log, message: 'पुनर्तपासणी निकाल यशस्वीरित्या जतन झाला!' };
+  }
+
+  function generateNwbdcpReports({ sampleDispatches, waterSources, retests }, type, filters = {}) {
+    const filtered = filterDispatchedSamples(sampleDispatches, filters);
+    const totalSent = filtered.length;
+    const suitable = filtered.filter(d => d.result === 'पिण्यास योग्य').length;
+    const unsuitable = filtered.filter(d => d.result === 'पिण्यास अयोग्य').length;
+    const totalReceived = suitable + unsuitable;
+    const awaited = totalSent - totalReceived;
+    const retestPending = (retests || []).filter(r => r.retestStatus !== 'पूर्ण').length;
+    const fitnessPercentage = totalReceived > 0 ? Math.round((suitable / totalReceived) * 100) : 0;
+
+    const byDate = {};
+    filtered.forEach(d => {
+      const dKey = d.dispatchDate || 'अज्ञात दिनांक';
+      if (!byDate[dKey]) byDate[dKey] = [];
+      byDate[dKey].push(d);
+    });
+    const dateGroups = Object.keys(byDate).sort().reverse().map(date => ({
+      dispatchDate: date,
+      date,
+      count: byDate[date].length,
+      total: byDate[date].length,
+      potable: byDate[date].filter(s => s.result === 'पिण्यास योग्य').length,
+      contaminated: byDate[date].filter(s => s.result === 'पिण्यास अयोग्य').length,
+      pending: byDate[date].filter(s => s.result === 'अहवाल अप्राप्त' || !s.result).length,
+      samples: byDate[date]
+    }));
+
+    const bySubcenter = {};
+    filtered.forEach(d => {
+      if (!bySubcenter[d.subcenter]) {
+        bySubcenter[d.subcenter] = { subcenter: d.subcenter, total: 0, potable: 0, contaminated: 0, pending: 0 };
+      }
+      bySubcenter[d.subcenter].total++;
+      if (d.result === 'पिण्यास योग्य') bySubcenter[d.subcenter].potable++;
+      else if (d.result === 'पिण्यास अयोग्य') bySubcenter[d.subcenter].contaminated++;
+      else bySubcenter[d.subcenter].pending++;
+    });
+
+    const bySourceType = {};
+    filtered.forEach(d => {
+      if (!bySourceType[d.sourceType]) bySourceType[d.sourceType] = { sourceType: d.sourceType, total: 0, potable: 0, contaminated: 0, pending: 0 };
+      bySourceType[d.sourceType].total++;
+      if (d.result === 'पिण्यास योग्य') bySourceType[d.sourceType].potable++;
+      else if (d.result === 'पिण्यास अयोग्य') bySourceType[d.sourceType].contaminated++;
+      else bySourceType[d.sourceType].pending++;
+    });
+
+    return {
+      success: true,
+      reportType: type || 'REGISTER',
+      generatedAt: new Date().toISOString(),
+      filters,
+      summary: {
+        totalActiveSources: (waterSources || []).filter(w => w.status === 'Active').length,
+        totalSent,
+        totalReceived,
+        suitable,
+        unsuitable,
+        awaited,
+        fitnessPercentage,
+        potable: suitable,
+        contaminated: unsuitable,
+        pending: awaited,
+        potablePct: fitnessPercentage,
+        contaminatedPct: totalReceived > 0 ? Math.round((unsuitable / totalReceived) * 100) : 0,
+        retestPending
+      },
+      dateGroups,
+      subcenterBreakdown: Object.values(bySubcenter),
+      sourceTypeBreakdown: Object.values(bySourceType),
+      contaminatedList: filtered.filter(d => d.result === 'पिण्यास अयोग्य'),
+      samples: filtered
+    };
+  }
+
+  function importHistoricalWaterSamples({ waterSources, sampleDispatches, auditLogs }, samples, user = 'Web User') {
+    if (!Array.isArray(samples) || samples.length === 0) {
+      return { success: false, message: 'इम्पोर्ट करण्यासाठी डेटा रिकामा आहे.' };
+    }
+    const sourcesList = Array.isArray(waterSources) ? waterSources : [];
+    const dispatchList = Array.isArray(sampleDispatches) ? sampleDispatches : [];
+    const validRecords = [];
+    const newSourcesCreated = [];
+
+    samples.forEach(item => {
+      if (!item.subcenter || !item.village || !item.dispatchDate) return;
+      let matchedSource = sourcesList.find(w =>
+        (item.sourceCode && w.id === item.sourceCode) ||
+        (w.village === item.village && w.sourceName.toLowerCase() === String(item.sourceName || '').toLowerCase())
+      );
+      if (!matchedSource && item.sourceName) {
+        const genId = item.sourceCode || generateWaterSourceCode(sourcesList, item.subcenter, item.sourceType || 'विहीर');
+        matchedSource = {
+          id: genId,
+          sourceCode: genId,
+          sourceId: genId,
+          subcenter: item.subcenter,
+          gramPanchayat: item.village,
+          village: item.village,
+          sourceName: item.sourceName,
+          sourceType: item.sourceType || 'विहीर',
+          ownership: item.ownership || 'शासकीय',
+          status: 'Active',
+          location: item.location || '',
+          createdDate: item.dispatchDate,
+          createdBy: user
+        };
+        sourcesList.push(matchedSource);
+        newSourcesCreated.push(matchedSource);
+      }
+      if (matchedSource) {
+        const sId = item.sampleId || generateUniqueSampleId(dispatchList, item.dispatchDate);
+        const dup = dispatchList.find(d => d.sampleId === sId);
+        if (!dup) {
+          const rec = {
+            sampleId: sId,
+            sourceId: matchedSource.id,
+            sourceCode: matchedSource.sourceCode || matchedSource.id,
+            subcenter: matchedSource.subcenter,
+            gramPanchayat: matchedSource.gramPanchayat,
+            village: matchedSource.village,
+            sourceName: matchedSource.sourceName,
+            sourceType: matchedSource.sourceType,
+            ownership: matchedSource.ownership,
+            location: matchedSource.location,
+            collectionDate: item.collectionDate || item.dispatchDate,
+            dispatchDate: item.dispatchDate,
+            labName: item.labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव',
+            dispatchedBy: item.dispatchedBy || user,
+            remarks: item.remarks || 'Historical Import',
+            status: (item.result && item.result !== 'अहवाल अप्राप्त') ? 'अहवाल प्राप्त' : 'पाठविलेले',
+            result: item.result || 'अहवाल अप्राप्त',
+            reportReceivedDate: item.reportReceivedDate || '',
+            labRefNo: item.labRefNo || '',
+            labRemarks: item.labRemarks || '',
+            createdDate: new Date().toISOString(),
+            createdBy: user,
+            history: [{ action: 'HISTORICAL_IMPORT', date: item.dispatchDate, user }]
+          };
+          dispatchList.push(rec);
+          validRecords.push(rec);
+        }
+      }
+    });
+
+    if (validRecords.length === 0) {
+      return { success: false, message: 'कोणतेही वैध नवीन ऐतिहासिक नमुने आढळले नाहीत.' };
+    }
+    const log = addAuditLogEntry(auditLogs, 'IMPORT_HISTORICAL', `${validRecords.length} जुने पाणी नमुने इम्पोर्ट केले.`, user);
+    return {
+      success: true,
+      importedCount: validRecords.length,
+      validRecords,
+      newSourcesCreated,
+      log,
+      message: `${validRecords.length} ऐतिहासिक पाणी नमुने व ${newSourcesCreated.length} नवीन जलस्त्रोत यशस्वीरित्या इम्पोर्ट झाले!`
+    };
+  }
+
+  // ==================== SUPABASE DB ROW MAPPERS ====================
+  function makeVillageDetailKey(v) {
+    if (!Array.isArray(v)) return '';
+    return `${String(v[0] || '').trim()}__${String(v[3] || '').trim()}`;
+  }
+
+  function mapBsRowToDb(row) {
+    return {
+      id: String(row[0] || '').trim(),
+      date: (parseDateSafe(row[1]) || new Date()).toISOString(),
+      upkendra: String(row[2] || ''),
+      employee_name: String(row[3] || ''),
+      designation: String(row[4] || ''),
+      bs_code: String(row[5] || ''),
+      bundle_number: String(row[6] || ''),
+      pasun: toInt(row[7], 0),
+      paraynt: toInt(row[8], 0),
+      total: toInt(row[9], 0),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapVillageDetailToDb(v) {
+    return {
+      id: makeVillageDetailKey(v),
+      bs_id: String(v[0] || '').trim(),
+      employee_name: String(v[1] || ''),
+      date: (parseDateSafe(v[2]) || new Date()).toISOString(),
+      village_name: String(v[3] || ''),
+      sample_count: toInt(v[4], 0),
+      male_count: toInt(v[5], 0),
+      female_count: toInt(v[6], 0),
+      upkendra: String(v[7] || ''),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapSubcenterToDb(sc) {
+    return {
+      id: String(sc.id || `SC_${sc.name || Date.now()}`),
+      name: String(sc.name || ''),
+      headquarter: String(sc.headquarter || ''),
+      contact_person: String(sc.contactPerson || ''),
+      contact_phone: String(sc.contactPhone || ''),
+      population: toInt(sc.population, 0),
+      houses: toInt(sc.houses, 0),
+      villages: Array.isArray(sc.villages) ? sc.villages : [],
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapVillageMasterToDb(v) {
+    const pop = toInt(v.population, 0);
+    const houses = toInt(v.houses != null ? v.houses : v.households, pop > 0 ? Math.round(pop / 5) : 0);
+    const target = toInt(v.annualSmearTarget != null ? v.annualSmearTarget : v.target, Math.round(pop * 0.1));
+    return {
+      id: String(v.id || `VIL_${v.villageName || v.name || Date.now()}`),
+      subcenter: String(v.subcenter || v.upkendra || ''),
+      village_name: String(v.villageName || v.name || ''),
+      population: pop,
+      houses,
+      households: houses,
+      annual_smear_target: target,
+      asha_name: String(v.ashaName || v.ashaWorker || ''),
+      assigned_employees: Array.isArray(v.assignedEmployees) ? v.assignedEmployees : [],
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapEmployeeToDb(emp) {
+    return {
+      id: String(emp.id || `EMP_${emp.bsCode || emp.employeeName || Date.now()}`),
+      upkendra: String(emp.upkendra || ''),
+      employee_name: String(emp.employeeName || ''),
+      designation: String(emp.designation || ''),
+      bs_code: String(emp.bsCode || ''),
+      mobile: String(emp.mobile || ''),
+      village_list: Array.isArray(emp.villageList) ? emp.villageList : [],
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapMonthToDb(m) {
+    const toIsoOrNull = (val) => {
+      const d = parseDateSafe(val);
+      return d ? d.toISOString() : null;
+    };
+    return {
+      name: String(m.name || ''),
+      f1_start: toIsoOrNull(m.f1Start),
+      f1_end: toIsoOrNull(m.f1End),
+      f2_start: toIsoOrNull(m.f2Start),
+      f2_end: toIsoOrNull(m.f2End),
+      new_opd: toInt(m.newOpd, 0),
+      prog_new_opd: toInt(m.progNewOpd, 0),
+      mpw_fn1: toInt(m.mpwFn1, 0),
+      mpw_fn2: toInt(m.mpwFn2, 0),
+      mpw_home_visits: toInt(m.mpwHomeVisits, 0),
+      prog_mpw_fn1: toInt(m.progMpwFn1, 0),
+      prog_mpw_fn2: toInt(m.progMpwFn2, 0),
+      prog_mpw_home_visits: toInt(m.progMpwHomeVisits, 0),
+      anm_fn1: toInt(m.anmFn1, 0),
+      anm_fn2: toInt(m.anmFn2, 0),
+      anm_home_visits: toInt(m.anmHomeVisits, 0),
+      prog_anm_fn1: toInt(m.progAnmFn1, 0),
+      prog_anm_fn2: toInt(m.progAnmFn2, 0),
+      prog_anm_home_visits: toInt(m.progAnmHomeVisits, 0),
+      asha_home_visits: toInt(m.ashaHomeVisits, 0),
+      prog_asha_home_visits: toInt(m.progAshaHomeVisits, 0),
+      fever_cases: toInt(m.feverCases, 0),
+      prog_fever_cases: toInt(m.progFeverCases, 0),
+      blood_smears: toInt(m.bloodSmears, 0),
+      prog_blood_smears: toInt(m.progBloodSmears, 0),
+      blood_smears_manual: Boolean(m.bloodSmearsManual),
+      treated_cases: toInt(m.treatedCases, 0),
+      prog_treated_cases: toInt(m.progTreatedCases, 0),
+      chloroquine_spent: toInt(m.chloroquineSpent, 0),
+      prog_chloroquine_spent: toInt(m.progChloroquineSpent, 0),
+      prior_opd_sum: toInt(m.priorOpdSum, 0),
+      prior_fever_sum: toInt(m.priorFeverSum, 0),
+      prior_smears_sum: toInt(m.priorSmearsSum, 0),
+      prior_treated_sum: toInt(m.priorTreatedSum, 0),
+      prior_cq_sum: toInt(m.priorCqSum, 0),
+      prior_mpw_fn1_sum: toInt(m.priorMpwFn1Sum, 0),
+      prior_mpw_fn2_sum: toInt(m.priorMpwFn2Sum, 0),
+      prior_mpw_sum: toInt(m.priorMpwSum, 0),
+      prior_anm_fn1_sum: toInt(m.priorAnmFn1Sum, 0),
+      prior_anm_fn2_sum: toInt(m.priorAnmFn2Sum, 0),
+      prior_anm_sum: toInt(m.priorAnmSum, 0),
+      prior_asha_sum: toInt(m.priorAshaSum, 0),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapDengueToDb(entry) {
+    const payload = {};
+    for (const [k, v] of Object.entries(entry || {})) {
+      if (v !== undefined && k !== '_docId') payload[k] = v;
+    }
+    const dRes = String(entry.dengueResult || 'Pending');
+    const cRes = String(entry.chikungunyaResult || 'Pending');
+    return {
+      id: String(entry.id || `DENGUE_${Date.now()}`),
+      patient_name: String(entry.patientName || ''),
+      age: toInt(entry.age, 0),
+      gender: String(entry.sex || entry.gender || ''),
+      village: String(entry.village || ''),
+      upkendra: String(entry.upkendra || ''),
+      date_collection: String(entry.dateCollection || entry.collectionDate || ''),
+      date_reporting: String(entry.dengueReportDate || entry.chikungunyaReportDate || ''),
+      disease_type: `Dengue: ${dRes} | Chikungunya: ${cRes}`,
+      lab_result: JSON.stringify(payload),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapTransferToDb(t) {
+    return {
+      id: String(t.id || `TR_${Date.now()}`),
+      employee_id: String(t.employeeId || ''),
+      employee_name: String(t.employeeName || ''),
+      old_upkendra: String(t.fromUpkendra || t.oldUpkendra || ''),
+      new_upkendra: String(t.toUpkendra || t.newUpkendra || ''),
+      old_villages: Array.isArray(t.previousVillages) ? t.previousVillages : [],
+      new_villages: Array.isArray(t.newVillages) ? t.newVillages : [],
+      old_bscode: String(t.oldBsCode || t.bsCode || ''),
+      new_bscode: String(t.bsCode || t.newBsCode || ''),
+      order_no: String(t.orderNo || ''),
+      reason: String(t.reason || ''),
+      transfer_date: (parseDateSafe(t.date || t.transferDate) || new Date()).toISOString()
+    };
+  }
+
+  function mapWaterSourceToDb(s) {
+    return {
+      id: String(s.id || `SRC_${Date.now()}`),
+      source_code: String(s.sourceCode || s.sourceId || ''),
+      source_id: String(s.sourceId || s.sourceCode || ''),
+      subcenter: String(s.subcenter || ''),
+      gram_panchayat: String(s.gramPanchayat || ''),
+      village: String(s.village || ''),
+      source_name: String(s.sourceName || ''),
+      source_type: String(s.sourceType || ''),
+      ownership: String(s.ownership || 'शासकीय'),
+      status: String(s.status || 'Active'),
+      location: String(s.location || ''),
+      created_date: String(s.createdDate || ''),
+      updated_date: String(s.updatedDate || ''),
+      created_by: String(s.createdBy || ''),
+      updated_by: String(s.updatedBy || ''),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapSampleDispatchToDb(s) {
+    const sampleId = String(s.sampleId || s.id || '');
+    return {
+      id: sampleId,
+      sample_id: sampleId,
+      source_id: String(s.sourceId || ''),
+      source_code: String(s.sourceCode || ''),
+      subcenter: String(s.subcenter || ''),
+      gram_panchayat: String(s.gramPanchayat || ''),
+      village: String(s.village || ''),
+      source_name: String(s.sourceName || ''),
+      source_type: String(s.sourceType || ''),
+      ownership: String(s.ownership || 'शासकीय'),
+      location: String(s.location || ''),
+      collection_date: String(s.collectionDate || ''),
+      dispatch_date: String(s.dispatchDate || ''),
+      lab_name: String(s.labName || ''),
+      dispatched_by: String(s.dispatchedBy || ''),
+      remarks: String(s.remarks || ''),
+      status: String(s.status || 'पाठविलेले'),
+      result: String(s.result || 'अहवाल अप्राप्त'),
+      report_received_date: String(s.reportReceivedDate || ''),
+      lab_ref_no: String(s.labRefNo || ''),
+      lab_remarks: String(s.labRemarks || ''),
+      report_file_name: String(s.reportFileName || ''),
+      report_file_url: String(s.reportFileUrl || ''),
+      report_file_type: String(s.reportFileType || ''),
+      report_file_size: String(s.reportFileSize || ''),
+      report_uploaded_at: String(s.reportUploadedAt || ''),
+      created_date: (parseDateSafe(s.createdDate) || new Date()).toISOString(),
+      created_by: String(s.createdBy || ''),
+      history: Array.isArray(s.history) ? s.history : [],
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapRetestToDb(rt) {
+    const id = String(rt.retestId || rt.id || `RET_${Date.now()}`);
+    return {
+      id,
+      retest_id: id,
+      original_sample_id: String(rt.originalSampleId || ''),
+      source_id: String(rt.sourceId || ''),
+      retest_sample_id: String(rt.retestSampleId || id),
+      retest_date: String(rt.retestDispatchDate || rt.retestDate || ''),
+      retest_result: String(rt.retestResult || 'अहवाल अप्राप्त'),
+      retest_status: String(rt.retestStatus || 'पुनर्तपासणी पाठविली'),
+      corrective_action: JSON.stringify({
+        actionTaken: rt.actionTaken || '',
+        subcenter: rt.subcenter || '',
+        village: rt.village || '',
+        sourceName: rt.sourceName || '',
+        sourceType: rt.sourceType || '',
+        ownership: rt.ownership || 'शासकीय',
+        originalResult: rt.originalResult || '',
+        retestCollectionDate: rt.retestCollectionDate || '',
+        labName: rt.labName || '',
+        remarks: rt.remarks || '',
+        retestReportReceivedDate: rt.retestReportReceivedDate || '',
+        retestLabRefNo: rt.retestLabRefNo || '',
+        labRemarks: rt.labRemarks || ''
+      }),
+      created_by: String(rt.createdBy || ''),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function mapAuditLogToDb(log) {
+    return {
+      id: String(log.id || `LOG_${Date.now()}`),
+      action: String(log.action || ''),
+      details: String(log.details || ''),
+      user_name: String(log.user || log.userName || log.actor || 'System'),
+      timestamp: (parseDateSafe(log.timestamp) || new Date()).toISOString()
+    };
+  }
+
+  global.StaticClientHelpers = {
+    MONTH_SPECS_2026,
+    createDefaultMonthMaster2026,
+    toAsciiDigits,
+    parseDateSafe,
+    parseIndianDate,
+    validateDateDdMmYyyy,
+    formatDateDisplay,
+    formatDateDash,
+    formatDateIso,
+    parseSpreadsheetRows,
+    deriveEmpCategory,
+    syncMasterDataFromEmployees,
+    isOpdEntry,
+    reconcileVillageDetailsWithBsData,
+    recalculateAllMonthProgressives,
+    getOpdBsVillagewiseSummary,
+    computeMonthIndicatorsData,
+    computeMonthlyDashboardData,
+    validateMonthlyReportData,
+    autoAlignMonthlyReportData,
+    getLatestBundleNumber,
+    getLastParayntValue,
+    getEmployeeVillageMonthlyData,
+    getEmployeeVillageDistributionSummary,
+    generateGmcForwardingLetter,
+    generateNivCaseHistorySheets,
+    saveSubcenter,
+    deleteSubcenter,
+    saveEmployee,
+    deleteEmployee,
+    updateEmployeeVillages,
+    transferEmployee,
+    importMasterDataCsv,
+    importBsDataEntryCsv,
+    importVillageDetailsCsv,
+    importMonthMasterCsv,
+    importDengueOldDataCsv,
+    UPLOAD_TEMPLATES,
+    resolveUploadTemplateKey,
+    toUtf8CsvString,
+    buildStaticExportPayload,
+    generateWaterSourceCode,
+    filterWaterSources,
+    filterDispatchedSamples,
+    saveWaterSource,
+    toggleWaterSourceStatus,
+    deleteWaterSource,
+    generateUniqueSampleId,
+    dispatchWaterSamples,
+    updateLabResults,
+    replaceNwbdcpReportCopy,
+    createRetestForSample,
+    updateRetestResult,
+    generateNwbdcpReports,
+    importHistoricalWaterSamples,
+    makeVillageDetailKey,
+    mapBsRowToDb,
+    mapVillageDetailToDb,
+    mapSubcenterToDb,
+    mapVillageMasterToDb,
+    mapEmployeeToDb,
+    mapMonthToDb,
+    mapDengueToDb,
+    mapTransferToDb,
+    mapWaterSourceToDb,
+    mapSampleDispatchToDb,
+    mapRetestToDb,
+    mapAuditLogToDb
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

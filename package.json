@@ -6,8 +6,9 @@
   "main": "server.js",
   "scripts": {
     "dev": "node server.js",
-    "build": "mkdir -p dist/js && cp node_modules/xlsx/dist/xlsx.full.min.js dist/js/xlsx.full.min.js && cp index.html dist/index.html && cp Form.html dist/Form.html",
-    "lint": "node -c server.js && node -c data/store.js && node -c services/supabaseStore.js && node -c services/googleDriveService.js && node -c services/nwbdcpStore.js && node -c services/reports.js",
+    "build": "mkdir -p dist/js && cp node_modules/xlsx/dist/xlsx.full.min.js dist/js/xlsx.full.min.js && cp index.html dist/index.html && cp Form.html dist/Form.html && cp static-helpers.js dist/static-helpers.js && (cp supabase-client-config.json dist/supabase-client-config.json 2>/dev/null || true) && (cp firebase-applet-config.json dist/firebase-applet-config.json 2>/dev/null || true)",
+    "lint": "node -c server.js && node -c static-helpers.js && node -c data/store.js && node -c services/supabaseStore.js && node -c services/googleDriveService.js && node -c services/nwbdcpStore.js && node -c services/reports.js",
+    "test": "node --test tests/*.test.js",
     "start": "node server.js",
     "migrate:supabase": "node scripts/migrateToSupabase.js",
     "generate:supabase-seed": "node scripts/generateSupabaseSeed.js"

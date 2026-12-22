@@ -53,6 +53,7 @@
   
   <!-- Standalone Database Snapshot for GitHub Pages / Static Hosting -->
   <script src="defaultData.js"></script>
+  <script src="static-helpers.js"></script>
   <!-- Google Apps Script Client Bridge with Intelligent Backend / GitHub Pages Hybrid Execution -->
   <script>
 
@@ -202,21 +203,46 @@
 
       async function sbRestUpsert(table, rows, onConflict = 'id') {
         const cfg = await loadStaticSupabaseConfig();
-        if (!cfg || !Array.isArray(rows) || rows.length === 0) return { success: false, error: 'Supabase config missing' };
+        if (!cfg) return { success: false, error: 'Supabase config missing' };
+        if (!Array.isArray(rows) || rows.length === 0) return { success: true };
         const q = onConflict ? `?on_conflict=${encodeURIComponent(onConflict)}` : '';
-        const res = await fetch(`${cfg.url}/rest/v1/${encodeURIComponent(table)}${q}`, {
-          method: 'POST',
+        const CHUNK_SIZE = 300;
+        for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+          const batch = rows.slice(i, i + CHUNK_SIZE);
+          const res = await fetch(`${cfg.url}/rest/v1/${encodeURIComponent(table)}${q}`, {
+            method: 'POST',
+            headers: {
+              apikey: cfg.key,
+              Authorization: `Bearer ${cfg.key}`,
+              'Content-Type': 'application/json',
+              Prefer: 'resolution=merge-duplicates,return=minimal'
+            },
+            body: JSON.stringify(batch)
+          });
+          if (!res.ok) {
+            const txt = await res.text().catch(() => '');
+            return { success: false, error: `Supabase upsert failed (${res.status}): ${txt.slice(0, 180)}` };
+          }
+        }
+        return { success: true };
+      }
+
+      async function sbRestPatch(table, queryString, payload) {
+        const cfg = await loadStaticSupabaseConfig();
+        if (!cfg) return { success: false, error: 'Supabase config missing' };
+        const res = await fetch(`${cfg.url}/rest/v1/${encodeURIComponent(table)}?${queryString}`, {
+          method: 'PATCH',
           headers: {
             apikey: cfg.key,
             Authorization: `Bearer ${cfg.key}`,
             'Content-Type': 'application/json',
-            Prefer: 'resolution=merge-duplicates,return=minimal'
+            Prefer: 'return=minimal'
           },
-          body: JSON.stringify(rows)
+          body: JSON.stringify(payload)
         });
         if (!res.ok) {
           const txt = await res.text().catch(() => '');
-          return { success: false, error: `Supabase upsert failed (${res.status}): ${txt.slice(0, 180)}` };
+          return { success: false, error: `Supabase patch failed (${res.status}): ${txt.slice(0, 180)}` };
         }
         return { success: true };
       }
@@ -236,6 +262,14 @@
           return { success: false, error: `Supabase delete failed (${res.status}): ${txt.slice(0, 180)}` };
         }
         return { success: true };
+      }
+
+      if (typeof window !== 'undefined') {
+        window.loadStaticSupabaseConfig = loadStaticSupabaseConfig;
+        window.sbRestSelectAll = sbRestSelectAll;
+        window.sbRestUpsert = sbRestUpsert;
+        window.sbRestPatch = sbRestPatch;
+        window.sbRestDelete = sbRestDelete;
       }
 
       function rebuildClientMasterFromEmployees(emps) {
@@ -699,8 +733,17 @@
       if (typeof window !== 'undefined') {
         Object.defineProperties(window, {
           clientVillages: { get: function() { return clientVillages; }, set: function(v) { clientVillages = v; }, configurable: true },
-          clientEmployees: { get: function() { return clientEmployees; }, set: function(v) { clientEmployees = v; }, configurable: true }
+          clientEmployees: { get: function() { return clientEmployees; }, set: function(v) { clientEmployees = v; }, configurable: true },
+          clientTransfers: { get: function() { return clientTransfers; }, set: function(v) { clientTransfers = v; }, configurable: true },
+          clientBsData: { get: function() { return clientBsData; }, set: function(v) { clientBsData = v; }, configurable: true },
+          clientVillageDetails: { get: function() { return clientVillageDetails; }, set: function(v) { clientVillageDetails = v; }, configurable: true },
+          clientMonthMaster: { get: function() { return clientMonthMaster; }, set: function(v) { clientMonthMaster = v; }, configurable: true },
+          clientSubcenters: { get: function() { return clientSubcenters; }, set: function(v) { clientSubcenters = v; }, configurable: true },
+          clientMasterData: { get: function() { return clientMasterData; }, set: function(v) { clientMasterData = v; }, configurable: true },
+          clientDengueEntries: { get: function() { return clientDengueEntries; }, set: function(v) { clientDengueEntries = v; }, configurable: true }
         });
+        window.rebuildClientMasterFromEmployees = rebuildClientMasterFromEmployees;
+        window.ensureStaticSupabaseHydrated = ensureStaticSupabaseHydrated;
         if (isStaticHosting) {
           ensureStaticSupabaseHydrated().catch(() => {});
         }
@@ -2700,273 +2743,71 @@
           case 'getMonthlyReportDashboardData': {
             const [selectedMonth] = args;
             const targetMonthName = cleanMonthString(selectedMonth) || getDefaultMonthName();
-            let mIdx = clientMonthMaster.findIndex(m => cleanMonthString(m.name) === targetMonthName);
-            if (mIdx === -1) mIdx = new Date().getMonth();
-            const mObj = clientMonthMaster[mIdx] || {};
-
-            let priorOpd = 0;
-            let priorSmears = 0;
-            let priorCq = 0;
-            let priorMpwFn1 = 0;
-            let priorMpwFn2 = 0;
-            let priorMpwTot = 0;
-            let priorAnmFn1 = 0;
-            let priorAnmFn2 = 0;
-            let priorAnmTot = 0;
-
-            for (let i = 0; i < mIdx; i++) {
-              const p = clientMonthMaster[i] || {};
-              priorOpd += (parseInt(p.newOpd != null ? p.newOpd : (p.opd || 0)) || 0);
-              priorSmears += (parseInt(p.bloodSmears) || 0);
-              priorCq += (parseInt(p.chloroquineSpent) || 0);
-              priorMpwFn1 += (parseInt(p.mpwFn1) || 0);
-              priorMpwFn2 += (parseInt(p.mpwFn2) || 0);
-              priorMpwTot += (parseInt(p.mpwHomeVisits) || ((parseInt(p.mpwFn1) || 0) + (parseInt(p.mpwFn2) || 0)));
-              priorAnmFn1 += (parseInt(p.anmFn1) || 0);
-              priorAnmFn2 += (parseInt(p.anmFn2) || 0);
-              priorAnmTot += (parseInt(p.anmHomeVisits) || ((parseInt(p.anmFn1) || 0) + (parseInt(p.anmFn2) || 0)));
-            }
-
-            if (priorOpd === 0 && mIdx === 8) priorOpd = 11245;
-            if (priorSmears === 0 && mIdx === 8) priorSmears = 1702;
-
-            const newOpd = mObj.newOpd != null ? parseInt(mObj.newOpd) : (staticSupabaseHydrated ? 0 : 1735);
-            const progNewOpd = mObj.progNewOpd != null ? parseInt(mObj.progNewOpd) : (priorOpd + newOpd);
-            const bloodSmears = mObj.bloodSmears != null ? parseInt(mObj.bloodSmears) : (staticSupabaseHydrated ? 0 : 271);
-            const progBloodSmears = mObj.progBloodSmears != null ? parseInt(mObj.progBloodSmears) : (priorSmears + bloodSmears);
-            const feverCases = bloodSmears;
-            const progFeverCases = progBloodSmears;
-            const treatedCases = bloodSmears;
-            const progTreatedCases = progBloodSmears;
-            const chloroquineSpent = parseInt(mObj.chloroquineSpent) || 0;
-            const progChloroquineSpent = parseInt(mObj.progChloroquineSpent) || (priorCq + chloroquineSpent);
-
-            const mpwFn1 = mObj.mpwFn1 != null ? parseInt(mObj.mpwFn1) : (staticSupabaseHydrated ? 0 : 5460);
-            const mpwFn2 = mObj.mpwFn2 != null ? parseInt(mObj.mpwFn2) : (staticSupabaseHydrated ? 0 : 5421);
-            const mpwHomeVisits = mObj.mpwHomeVisits != null ? parseInt(mObj.mpwHomeVisits) : (mpwFn1 + mpwFn2);
-            const progMpwFn1 = priorMpwFn1 + mpwFn1;
-            const progMpwFn2 = priorMpwFn2 + mpwFn2;
-            const progMpwHomeVisits = priorMpwTot + mpwHomeVisits;
-
-            const anmFn1 = mObj.anmFn1 != null ? parseInt(mObj.anmFn1) : (staticSupabaseHydrated ? 0 : 2461);
-            const anmFn2 = mObj.anmFn2 != null ? parseInt(mObj.anmFn2) : (staticSupabaseHydrated ? 0 : 2630);
-            const anmHomeVisits = mObj.anmHomeVisits != null ? parseInt(mObj.anmHomeVisits) : (anmFn1 + anmFn2);
-            const progAnmFn1 = priorAnmFn1 + anmFn1;
-            const progAnmFn2 = priorAnmFn2 + anmFn2;
-            const progAnmHomeVisits = priorAnmTot + anmHomeVisits;
-
-            const defaultOpdVillages = [
-              { name: "भादा", villageName: "भादा", count: 65, total: 65, smears: 65, monthlyTotal: 65, male: 33, monthlyMale: 33, female: 32, monthlyFemale: 32, priorTotal: 410, ytdTotal: 475, upkendra: "भादा" },
-              { name: "आलमला", villageName: "आलमला", count: 52, total: 52, smears: 52, monthlyTotal: 52, male: 27, monthlyMale: 27, female: 25, monthlyFemale: 25, priorTotal: 330, ytdTotal: 382, upkendra: "आलमला" },
-              { name: "खडकउमरा", villageName: "खडकउमरा", count: 44, total: 44, smears: 44, monthlyTotal: 44, male: 23, monthlyMale: 23, female: 21, monthlyFemale: 21, priorTotal: 280, ytdTotal: 324, upkendra: "खडकउमरा" },
-              { name: "माकणी", villageName: "माकणी", count: 40, total: 40, smears: 40, monthlyTotal: 40, male: 20, monthlyMale: 20, female: 20, monthlyFemale: 20, priorTotal: 250, ytdTotal: 290, upkendra: "माकणी" },
-              { name: "तावशीगड", villageName: "तावशीगड", count: 38, total: 38, smears: 38, monthlyTotal: 38, male: 19, monthlyMale: 19, female: 19, monthlyFemale: 19, priorTotal: 235, ytdTotal: 273, upkendra: "तावशीगड" },
-              { name: "वडजी", villageName: "वडजी", count: 32, total: 32, smears: 32, monthlyTotal: 32, male: 17, monthlyMale: 17, female: 15, monthlyFemale: 15, priorTotal: 197, ytdTotal: 229, upkendra: "वडजी" }
-            ];
-
-            return {
-              result: {
-                success: true,
-                data: {
-                  month: targetMonthName,
-                  monthName: targetMonthName,
-                  isTargetAchieved: true,
-                  monthly: {
-                    opd: newOpd,
-                    feverCases: feverCases,
-                    bloodSmears: bloodSmears,
-                    treatedCases: treatedCases,
-                    chloroquineSpent: chloroquineSpent,
-                    mpwHomeVisits: mpwHomeVisits,
-                    anmHomeVisits: anmHomeVisits,
-                    totalHomeVisits: mpwHomeVisits + anmHomeVisits
-                  },
-                  progressive: {
-                    opd: progNewOpd,
-                    feverCases: progFeverCases,
-                    bloodSmears: progBloodSmears,
-                    treatedCases: progTreatedCases,
-                    chloroquineSpent: progChloroquineSpent,
-                    mpwHomeVisits: progMpwHomeVisits,
-                    anmHomeVisits: progAnmHomeVisits,
-                    totalHomeVisits: progMpwHomeVisits + progAnmHomeVisits
-                  },
-                  prior: {
-                    opd: priorOpd,
-                    feverCases: priorSmears,
-                    bloodSmears: priorSmears,
-                    treatedCases: priorSmears,
-                    chloroquineSpent: priorCq,
-                    mpwFn1: priorMpwFn1,
-                    mpwFn2: priorMpwFn2,
-                    mpwTot: priorMpwTot,
-                    anmFn1: priorAnmFn1,
-                    anmFn2: priorAnmFn2,
-                    anmTot: priorAnmTot
-                  },
-                  mpw: {
-                    fn1: mpwFn1, fn2: mpwFn2, monthly: mpwHomeVisits,
-                    progFn1: progMpwFn1, progFn2: progMpwFn2, progressive: progMpwHomeVisits,
-                    priorFn1: priorMpwFn1, priorFn2: priorMpwFn2, prior: priorMpwTot
-                  },
-                  anm: {
-                    fn1: anmFn1, fn2: anmFn2, monthly: anmHomeVisits,
-                    progFn1: progAnmFn1, progFn2: progAnmFn2, progressive: progAnmHomeVisits,
-                    priorFn1: priorAnmFn1, priorFn2: priorAnmFn2, prior: priorAnmTot
-                  },
-                  fieldSmears: (() => {
-                    const sD = mObj.f1Start ? new Date(mObj.f1Start) : new Date(2026, mIdx, 1);
-                    const eD = mObj.f2End ? new Date(mObj.f2End) : new Date(2026, mIdx + 1, 0, 23, 59, 59);
-                    return clientBsData.filter(r => { const d = new Date(r[1]); const s = `${r[2]||''} ${r[3]||''} ${r[4]||''} ${r[5]||''}`.toLowerCase(); return d >= sD && d <= eD && !(s.includes('opd') || s.includes('बाह्य') || s.includes('दवाखाना') || s.includes('वैद्यकीय') || s.includes('54p')); }).reduce((sum, r) => sum + (parseInt(r[9]) || 0), 0);
-                  })(),
-                  opdSmears: bloodSmears,
-                  totalSmears: bloodSmears + (() => {
-                    const sD = mObj.f1Start ? new Date(mObj.f1Start) : new Date(2026, mIdx, 1);
-                    const eD = mObj.f2End ? new Date(mObj.f2End) : new Date(2026, mIdx + 1, 0, 23, 59, 59);
-                    return clientBsData.filter(r => { const d = new Date(r[1]); const s = `${r[2]||''} ${r[3]||''} ${r[4]||''} ${r[5]||''}`.toLowerCase(); return d >= sD && d <= eD && !(s.includes('opd') || s.includes('बाह्य') || s.includes('दवाखाना') || s.includes('वैद्यकीय') || s.includes('54p')); }).reduce((sum, r) => sum + (parseInt(r[9]) || 0), 0);
-                  })(),
-                  smearFeverCoverage: 100,
-                  treatmentCoverage: 100,
-                  opdVillagewise: {
-                    monthlyTotal: 271,
-                    ytdTotal: 1973,
-                    monthlyMale: 139,
-                    monthlyFemale: 132,
-                    priorTotal: 1702,
-                    villages: defaultOpdVillages
-                  },
-                  subcenterBreakdown: [
-                    { sc: "भादा", target: 50, smears: 180, fever: 180, treated: 180, opd: 350, mpwVisits: 1820, anmVisits: 850, cqSpent: 0, status: "उत्कृष्ट" },
-                    { sc: "आलमला", target: 50, smears: 155, fever: 155, treated: 155, opd: 310, mpwVisits: 1790, anmVisits: 840, cqSpent: 0, status: "उत्कृष्ट" },
-                    { sc: "खडकउमरा", target: 50, smears: 140, fever: 140, treated: 140, opd: 280, mpwVisits: 1810, anmVisits: 860, cqSpent: 0, status: "उत्कृष्ट" },
-                    { sc: "माकणी", target: 50, smears: 148, fever: 148, treated: 148, opd: 295, mpwVisits: 1830, anmVisits: 850, cqSpent: 0, status: "उत्कृष्ट" },
-                    { sc: "तावशीगड", target: 50, smears: 138, fever: 138, treated: 138, opd: 260, mpwVisits: 1815, anmVisits: 845, cqSpent: 0, status: "उत्कृष्ट" },
-                    { sc: "वडजी", target: 50, smears: 136, fever: 136, treated: 136, opd: 240, mpwVisits: 1816, anmVisits: 846, cqSpent: 0, status: "उत्कृष्ट" }
-                  ],
-                  tableData: {
-                    phcName: 'भादा',
-                    month: targetMonthName,
-                    newOpd: newOpd, newOpdP: progNewOpd,
-                    feverM: feverCases, feverP: progFeverCases,
-                    smearsM: bloodSmears, smearsP: progBloodSmears,
-                    treatedM: treatedCases, treatedP: progTreatedCases,
-                    cqM: chloroquineSpent, cqP: progChloroquineSpent,
-                    mpwFn1M: mpwFn1, mpwFn1P: progMpwFn1,
-                    mpwFn2M: mpwFn2, mpwFn2P: progMpwFn2,
-                    mpwTotM: mpwHomeVisits, mpwTotP: progMpwHomeVisits,
-                    anmFn1M: anmFn1, anmFn1P: progAnmFn1,
-                    anmFn2M: anmFn2, anmFn2P: progAnmFn2,
-                    anmTotM: anmHomeVisits, anmTotP: progAnmHomeVisits,
-                    villagesOpdBreakdown: defaultOpdVillages
-                  }
-                }
-              }
-            };
+            const dashRes = window.StaticClientHelpers.computeMonthlyDashboardData({
+              monthMaster: clientMonthMaster,
+              bsDataEntry: clientBsData,
+              villageDetails: clientVillageDetails,
+              subcenterMaster: clientSubcenters,
+              dengueEntries: clientDengueEntries,
+              selectedMonth: targetMonthName
+            });
+            return { result: dashRes };
           }
 
           case 'getSelectedMonthIndicators':
           case 'getMonthIndicators': {
             const [mName] = args;
             const targetMonthName = cleanMonthString(mName) || getDefaultMonthName();
-            const mObj = clientMonthMaster.find(m => cleanMonthString(m.name) === targetMonthName) || clientMonthMaster[8] || {};
-            const defaultOpdVillages = [
-              { name: "भादा", villageName: "भादा", count: 65, total: 65, smears: 65, monthlyTotal: 65, male: 33, monthlyMale: 33, female: 32, monthlyFemale: 32, priorTotal: 410, ytdTotal: 475, upkendra: "भादा" },
-              { name: "आलमला", villageName: "आलमला", count: 52, total: 52, smears: 52, monthlyTotal: 52, male: 27, monthlyMale: 27, female: 25, monthlyFemale: 25, priorTotal: 330, ytdTotal: 382, upkendra: "आलमला" },
-              { name: "खडकउमरा", villageName: "खडकउमरा", count: 44, total: 44, smears: 44, monthlyTotal: 44, male: 23, monthlyMale: 23, female: 21, monthlyFemale: 21, priorTotal: 280, ytdTotal: 324, upkendra: "खडकउमरा" },
-              { name: "माकणी", villageName: "माकणी", count: 40, total: 40, smears: 40, monthlyTotal: 40, male: 20, monthlyMale: 20, female: 20, monthlyFemale: 20, priorTotal: 250, ytdTotal: 290, upkendra: "माकणी" },
-              { name: "तावशीगड", villageName: "तावशीगड", count: 38, total: 38, smears: 38, monthlyTotal: 38, male: 19, monthlyMale: 19, female: 19, monthlyFemale: 19, priorTotal: 235, ytdTotal: 273, upkendra: "तावशीगड" },
-              { name: "वडजी", villageName: "वडजी", count: 32, total: 32, smears: 32, monthlyTotal: 32, male: 17, monthlyMale: 17, female: 15, monthlyFemale: 15, priorTotal: 197, ytdTotal: 229, upkendra: "वडजी" }
-            ];
-
-            return {
-              result: {
-                success: true,
-                data: {
-                  name: targetMonthName,
-                  newOpd: mObj.newOpd || 1735,
-                  progNewOpd: mObj.progNewOpd || 12980,
-                  feverCases: mObj.feverCases || 271,
-                  progFeverCases: mObj.progFeverCases || 1973,
-                  bloodSmears: mObj.bloodSmears || 271,
-                  progBloodSmears: mObj.progBloodSmears || 1973,
-                  treatedCases: mObj.treatedCases || 271,
-                  progTreatedCases: mObj.progTreatedCases || 1973,
-                  chloroquineSpent: mObj.chloroquineSpent || 0,
-                  progChloroquineSpent: mObj.progChloroquineSpent || 0,
-                  mpwFn1: mObj.mpwFn1 || 5460,
-                  mpwFn2: mObj.mpwFn2 || 5421,
-                  mpwHomeVisits: mObj.mpwHomeVisits || 10881,
-                  progMpwFn1: mObj.progMpwFn1 || 5460,
-                  progMpwFn2: mObj.progMpwFn2 || 5421,
-                  progMpwHomeVisits: mObj.progMpwHomeVisits || 10881,
-                  anmFn1: mObj.anmFn1 || 2461,
-                  anmFn2: mObj.anmFn2 || 2630,
-                  anmHomeVisits: mObj.anmHomeVisits || 5091,
-                  progAnmFn1: mObj.progAnmFn1 || 2461,
-                  progAnmFn2: mObj.progAnmFn2 || 2630,
-                  progAnmHomeVisits: mObj.progAnmHomeVisits || 5091,
-                  priorOpdSum: mObj.priorOpdSum || 11245,
-                  priorFeverSum: mObj.priorFeverSum || 1702,
-                  priorSmearsSum: mObj.priorSmearsSum || 1702,
-                  priorTreatedSum: mObj.priorTreatedSum || 1702,
-                  priorCqSum: 0,
-                  priorMpwFn1Sum: 0, priorMpwFn2Sum: 0, priorMpwSum: 0,
-                  priorAnmFn1Sum: 0, priorAnmFn2Sum: 0, priorAnmSum: 0,
-                  opdVillagewise: {
-                    monthlyTotal: 271, ytdTotal: 1973, monthlyMale: 139, monthlyFemale: 132, priorTotal: 1702,
-                    villages: defaultOpdVillages
-                  }
-                }
-              }
-            };
+            const indRes = window.StaticClientHelpers.computeMonthIndicatorsData({
+              monthMaster: clientMonthMaster,
+              bsDataEntry: clientBsData,
+              villageDetails: clientVillageDetails,
+              monthName: targetMonthName
+            });
+            return { result: indRes };
           }
 
           case 'saveMonthlyIndicators':
           case 'saveMonthIndicators': {
             const [indicatorData] = args;
-            if (indicatorData && indicatorData.monthName) {
-              const cleanM = cleanMonthString(indicatorData.monthName);
-              let existing = clientMonthMaster.find(m => cleanMonthString(m.name) === cleanM);
-              if (existing) {
-                Object.assign(existing, indicatorData);
-              } else {
-                existing = { ...indicatorData, name: indicatorData.monthName };
-                clientMonthMaster.push(existing);
-              }
-              if (staticSupabaseCfg) {
-                await sbRestUpsert('NVBDCP_MonthMaster', [{
-                  name: existing.name,
-                  new_opd: parseInt(existing.newOpd) || 0,
-                  prog_new_opd: parseInt(existing.progNewOpd) || 0,
-                  fever_cases: parseInt(existing.feverCases) || 0,
-                  prog_fever_cases: parseInt(existing.progFeverCases) || 0,
-                  blood_smears: parseInt(existing.bloodSmears) || 0,
-                  prog_blood_smears: parseInt(existing.progBloodSmears) || 0,
-                  blood_smears_manual: Boolean(existing.bloodSmearsManual),
-                  treated_cases: parseInt(existing.treatedCases) || 0,
-                  prog_treated_cases: parseInt(existing.progTreatedCases) || 0,
-                  chloroquine_spent: parseInt(existing.chloroquineSpent) || 0,
-                  prog_chloroquine_spent: parseInt(existing.progChloroquineSpent) || 0,
-                  mpw_fn1: parseInt(existing.mpwFn1) || 0,
-                  mpw_fn2: parseInt(existing.mpwFn2) || 0,
-                  mpw_home_visits: parseInt(existing.mpwHomeVisits) || 0,
-                  prog_mpw_fn1: parseInt(existing.progMpwFn1) || 0,
-                  prog_mpw_fn2: parseInt(existing.progMpwFn2) || 0,
-                  prog_mpw_home_visits: parseInt(existing.progMpwHomeVisits) || 0,
-                  anm_fn1: parseInt(existing.anmFn1) || 0,
-                  anm_fn2: parseInt(existing.anmFn2) || 0,
-                  anm_home_visits: parseInt(existing.anmHomeVisits) || 0,
-                  prog_anm_fn1: parseInt(existing.progAnmFn1) || 0,
-                  prog_anm_fn2: parseInt(existing.progAnmFn2) || 0,
-                  prog_anm_home_visits: parseInt(existing.progAnmHomeVisits) || 0,
-                  asha_home_visits: parseInt(existing.ashaHomeVisits) || 0,
-                  prog_asha_home_visits: parseInt(existing.progAshaHomeVisits) || 0,
-                  updated_at: new Date().toISOString()
-                }], 'name');
-              }
-              return { result: { success: true, message: '✅ ' + indicatorData.monthName + ' ची निर्देशक माहिती Supabase मध्ये यशस्वीरित्या सेव्ह झाली!' } };
+            if (!indicatorData || !indicatorData.monthName) {
+              return { result: { success: false, message: 'महिना माहिती आवश्यक आहे.' } };
             }
-            return { result: { success: false, message: 'महिना माहिती आवश्यक आहे.' } };
+            const cleanM = cleanMonthString(indicatorData.monthName);
+            if (!Array.isArray(clientMonthMaster) || clientMonthMaster.length === 0) {
+              clientMonthMaster = window.StaticClientHelpers.createDefaultMonthMaster2026();
+            }
+            let existing = clientMonthMaster.find(m => cleanMonthString(m.name) === cleanM);
+            if (existing) {
+              Object.assign(existing, indicatorData);
+            } else {
+              existing = { ...indicatorData, name: indicatorData.monthName };
+              clientMonthMaster.push(existing);
+            }
+            const smearsVal = parseInt(existing.bloodSmears, 10) || parseInt(existing.feverCases, 10) || 0;
+            existing.bloodSmears = smearsVal;
+            existing.feverCases = smearsVal;
+            existing.treatedCases = smearsVal;
+            if (indicatorData.bloodSmearsManual !== undefined) {
+              existing.bloodSmearsManual = Boolean(indicatorData.bloodSmearsManual);
+            }
+            window.StaticClientHelpers.recalculateAllMonthProgressives(clientMonthMaster);
+
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg) {
+              const mapped = clientMonthMaster.map(m => window.StaticClientHelpers.mapMonthToDb(m));
+              const upRes = await sbRestUpsert('NVBDCP_MonthMaster', mapped, 'name');
+              if (!upRes.success) {
+                return { result: { success: false, message: 'Supabase जतन त्रुटी: ' + upRes.error } };
+              }
+            }
+            return {
+              result: {
+                success: true,
+                message: '✅ ' + indicatorData.monthName + ' ची निर्देशक माहिती Supabase मध्ये यशस्वीरित्या सेव्ह झाली!',
+                data: existing
+              }
+            };
           }
 
           case 'getAllTablesData':
@@ -2990,10 +2831,12 @@
             };
           }
 
+          case 'saveBsData':
           case 'processForm':
           case 'processDataEntry': {
             const [formDataArray] = args;
-            if (!staticSupabaseCfg || !Array.isArray(formDataArray) || formDataArray.length === 0) {
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (!cfg || !Array.isArray(formDataArray) || formDataArray.length === 0) {
               return {
                 result: {
                   success: false,
@@ -3472,21 +3315,24 @@
 
           case 'getEmployeeVillageMonthlyData': {
             const [month, upkendra, employee, staffType] = args;
-            return {
-              result: {
-                success: true,
-                month: cleanMonthString(month) || getDefaultMonthName(),
-                subcenters: [
-                  { name: "भादा", employees: [{ name: "श्री अनिल भराडे", post: "आरोग्य सेवक", total: 65, villages: [{ name: "भादा", count: 45 }, { name: "तावशीगड", count: 20 }] }] },
-                  { name: "प्रा.आ.केंद्र", employees: [{ name: "बाह्य रुग्ण विभाग", post: "वैद्यकीय अधिकारी", total: 271, villages: [{ name: "Phc भादा", count: 271 }] }] }
-                ],
-                summary: { totalEmployees: 65, totalSmears: 897, totalTarget: 2900 }
-              }
-            };
+            const res = window.StaticClientHelpers.getEmployeeVillageMonthlyData({
+              monthMaster: clientMonthMaster,
+              bsDataEntry: clientBsData,
+              villageDetails: clientVillageDetails,
+              employeeMaster: clientEmployees,
+              villagesMaster: clientVillages,
+              subcenterMaster: clientSubcenters
+            }, month || getDefaultMonthName(), upkendra || 'All', employee || 'All', staffType || 'All');
+            return { result: res };
           }
 
           case 'getEmployeeVillageDistributionSummary': {
-            return { result: { subcenters: clientSubcenters, summary: "६५ कर्मचारी ३० गावांमध्ये कार्यरत आहेत." } };
+            const res = window.StaticClientHelpers.getEmployeeVillageDistributionSummary({
+              subcenterMaster: clientSubcenters,
+              villagesMaster: clientVillages,
+              employeeMaster: clientEmployees
+            });
+            return { result: res };
           }
 
           case 'getImportantLinks': {
@@ -3523,13 +3369,13 @@
             if (url && typeof url === 'string') {
               clientGoogleSheetConfig.githubRepoUrl = url.trim();
               setLocalStore('googleSheetConfig', clientGoogleSheetConfig);
-              return { success: true, message: 'GitHub URL सेव्ह झाली!', repoUrl: clientGoogleSheetConfig.githubRepoUrl };
+              return { result: { success: true, message: 'GitHub URL सेव्ह झाली!', repoUrl: clientGoogleSheetConfig.githubRepoUrl } };
             }
-            return { success: false, message: 'अवैध URL' };
+            return { result: { success: false, message: 'अवैध URL' } };
           }
 
           case 'saveGoogleSheetConfig': {
-            return { result: { success: true, message: 'प्रणाली Cloud Firestore वर कार्यरत आहे.' } };
+            return { result: { success: true, message: 'प्रणाली Supabase PostgreSQL वर कार्यरत आहे.' } };
           }
 
           case 'getDriveDownloads':
@@ -3672,140 +3518,23 @@
 
           case 'importDengueOldDataCsv': {
             const [csvText, replace] = args;
-            if (!csvText || !csvText.trim()) return { result: { success: false, message: 'CSV मजकूर रिकामा आहे.' } };
-            
-            function toAsciiDigits(str) {
-              if (!str) return '';
-              const devanagari = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
-              return String(str).replace(/[०-९]/g, d => devanagari.indexOf(d));
-            }
-
-            const lines = csvText.trim().split(/\r?\n/).filter(l => l.trim().length > 0);
-            if (lines.length === 0) return { result: { success: false, message: 'डेटा ओळी आढळल्या नाहीत.' } };
-
-            let delimiter = ',';
-            const tabCount = (lines[0].match(/\t/g) || []).length;
-            const semiCount = (lines[0].match(/;/g) || []).length;
-            const commaCount = (lines[0].match(/,/g) || []).length;
-            if (tabCount > commaCount && tabCount >= semiCount) delimiter = '\t';
-            else if (semiCount > commaCount) delimiter = ';';
-
-            const rows = lines.map(line => {
-              let inQuotes = false;
-              let token = "";
-              const cols = [];
-              for (let j = 0; j < line.length; j++) {
-                const c = line[j];
-                if (c === '"') inQuotes = !inQuotes;
-                else if (c === delimiter && !inQuotes) {
-                  cols.push(toAsciiDigits(token.replace(/^"|"$/g, '').trim()));
-                  token = "";
-                } else {
-                  token += c;
-                }
+            const res = window.StaticClientHelpers.importDengueOldDataCsv(
+              { dengueEntries: clientDengueEntries },
+              csvText,
+              Boolean(replace)
+            );
+            if (!res.success) return { result: res };
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg) {
+              if (replace) {
+                const delRes = await sbRestDelete('NVBDCP_DengueChikungunya', 'id=neq.__none__');
+                if (!delRes.success) return { result: { success: false, message: 'जुना डेटा Supabase मधून काढता आला नाही: ' + delRes.error } };
               }
-              cols.push(toAsciiDigits(token.replace(/^"|"$/g, '').trim()));
-              return cols;
-            });
-
-            let bestHeaderRowIdx = 0;
-            let maxMatches = 0;
-            const keyWords = ['नाव', 'name', 'patient', 'वय', 'age', 'लिंग', 'sex', 'गाव', 'village', 'नोंदणी', 'reg', 'दिनांक', 'date', 'डेंगी', 'dengue', 'चिकनगुनिया', 'chikungunya', 'निकाल', 'result', 'अ.क्र', 'id', 'sr'];
-            for (let r = 0; r < Math.min(rows.length, 8); r++) {
-              const rowText = rows[r].map(c => String(c || '').toLowerCase()).join(' ');
-              let matches = 0;
-              keyWords.forEach(kw => { if (rowText.includes(kw)) matches++; });
-              if (matches > maxMatches) { maxMatches = matches; bestHeaderRowIdx = r; }
+              const mapped = (res.entries || clientDengueEntries || []).map(window.StaticClientHelpers.mapDengueToDb);
+              const upRes = await sbRestUpsert('NVBDCP_DengueChikungunya', mapped, 'id');
+              if (!upRes.success) return { result: { success: false, message: 'डेंगी डेटा Supabase मध्ये जतन करता आला नाही: ' + upRes.error } };
             }
-            if (bestHeaderRowIdx === 0 && rows.length > 1 && rows[0].length === 1 && rows[1].length > 1) {
-              bestHeaderRowIdx = 1;
-            }
-
-            const header = rows[bestHeaderRowIdx].map(c => String(c || '').toLowerCase());
-            let nameIdx = header.findIndex(c => c.includes('नाव') || c.includes('patient') || c.includes('name') || c.includes('रुग्ण') || c.includes('fullname') || c.includes('रोगी'));
-            const regIdx = header.findIndex(c => c.includes('नोंदणी') || c.includes('reg') || c.includes('opd') || c.includes('cr') || c.includes('ipd'));
-            const villageIdx = header.findIndex(c => c.includes('गाव') || c.includes('village') || c.includes('पत्ता'));
-            const ageIdx = header.findIndex(c => c.includes('वय') || c.includes('age'));
-            const sexIdx = header.findIndex(c => c.includes('लिंग') || c.includes('sex') || c.includes('gender'));
-            const dateIdx = header.findIndex(c => c.includes('नमुना दिनांक') || c.includes('collection') || c.includes('date') || c.includes('तारीख') || c.includes('दिनांक'));
-            const dResIdx = header.findIndex(c => c.includes('डेंगी') || c.includes('dengue'));
-            const cResIdx = header.findIndex(c => c.includes('चिकनगुनिया') || c.includes('chik'));
-
-            if (nameIdx === -1 && header.length >= 1) {
-              nameIdx = (header[0].includes('reg') || header[0].includes('id') || header[0].includes('क्र')) ? 1 : 0;
-            }
-
-            if (replace) clientDengueEntries.length = 0;
-            let count = 0;
-            const nowIso = new Date().toISOString();
-
-            for (let i = bestHeaderRowIdx + 1; i < rows.length; i++) {
-              const parts = rows[i];
-              if (!parts || parts.length === 0) continue;
-              const pName = (nameIdx !== -1 && parts[nameIdx] ? parts[nameIdx] : (parts[0] || '')).replace(/^"|"$/g, '').trim().toUpperCase();
-              if (!pName || pName === '-' || pName === 'NAME' || pName.includes('नाव')) continue;
-
-              const rawDate = dateIdx !== -1 && parts[dateIdx] ? parts[dateIdx].replace(/^"|"$/g, '').trim() : '';
-              let dColl = nowIso.slice(0, 10);
-              const dmY = rawDate.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
-              if (dmY) {
-                const day = dmY[1].padStart(2, '0');
-                const month = dmY[2].padStart(2, '0');
-                let year = dmY[3];
-                if (year.length === 2) year = '20' + year;
-                dColl = `${year}-${month}-${day}`;
-              }
-
-              const pReg = regIdx !== -1 && parts[regIdx] ? parts[regIdx].replace(/^"|"$/g, '').trim() : '-';
-              const pVillage = villageIdx !== -1 && parts[villageIdx] ? parts[villageIdx].replace(/^"|"$/g, '').trim() : 'भादा';
-              
-              let pAge = 0;
-              let pSex = 'FEMALE';
-              if (ageIdx !== -1 && parts[ageIdx]) {
-                const rawA = parts[ageIdx].replace(/^"|"$/g, '').trim();
-                const mA = rawA.match(/\d+/);
-                if (mA) pAge = parseInt(mA[0]) || 0;
-                if (rawA.toUpperCase().includes('/M') || rawA.toUpperCase().includes('MALE') || rawA.includes('पुरुष')) pSex = 'MALE';
-                else if (rawA.toUpperCase().includes('/F') || rawA.toUpperCase().includes('FEMALE') || rawA.includes('स्त्री')) pSex = 'FEMALE';
-              }
-              if (sexIdx !== -1 && parts[sexIdx]) {
-                const rawS = parts[sexIdx].replace(/^"|"$/g, '').trim().toUpperCase();
-                if (rawS === 'M' || rawS.startsWith('MALE') || rawS.includes('पुरुष')) pSex = 'MALE';
-                else if (rawS === 'F' || rawS.startsWith('FEM') || rawS.includes('स्त्री')) pSex = 'FEMALE';
-              }
-
-              const dRes = dResIdx !== -1 && parts[dResIdx] ? parts[dResIdx].replace(/^"|"$/g, '').trim() : 'Pending';
-              const cRes = cResIdx !== -1 && parts[cResIdx] ? parts[cResIdx].replace(/^"|"$/g, '').trim() : 'Pending';
-
-              const rec = {
-                id: `DENGUE_${dColl.replace(/-/g, '')}_${pReg !== '-' ? pReg.replace(/[^a-zA-Z0-9]/g, '_') : Math.floor(1000 + Math.random() * 9000)}`,
-                patientName: pName,
-                patientRegNo: pReg,
-                village: pVillage,
-                age: pAge,
-                sex: pSex,
-                mobile: '-',
-                dateCollection: dColl,
-                dengueResult: dRes,
-                dengueReportRef: '',
-                dengueReportDate: '',
-                chikungunyaResult: cRes,
-                chikungunyaReportRef: '',
-                chikungunyaReportDate: '',
-                testResult: dRes,
-                createdAt: nowIso
-              };
-
-              const exIdx = clientDengueEntries.findIndex(e => e.id === rec.id || (e.patientName === pName && e.dateCollection === dColl));
-              if (exIdx !== -1) {
-                clientDengueEntries[exIdx] = { ...clientDengueEntries[exIdx], ...rec, id: clientDengueEntries[exIdx].id };
-              } else {
-                clientDengueEntries.push(rec);
-              }
-              count++;
-            }
-            setLocalStore('dengueChikungunyaEntries', clientDengueEntries);
-            return { result: { success: true, count: count, message: `एकूण ${count} नोंदी यशस्वीरित्या आयात झाल्या.` } };
+            return { result: res };
           }
 
           case 'fetchRealtimeFromGoogleSheet':
@@ -3816,15 +3545,19 @@
                 importedBs: 0,
                 importedVil: 0,
                 importedDengue: 0,
-                message: 'प्रणाली आता पूर्णपणे Cloud Firestore वर कार्यरत आहे.'
+                message: 'प्रणाली आता पूर्णपणे Supabase PostgreSQL वर कार्यरत आहे.'
               }
             };
           }
 
           case 'clearDengueEntries': {
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg) {
+              const delRes = await sbRestDelete('NVBDCP_DengueChikungunya', 'id=neq.__none__');
+              if (!delRes.success) return { result: { success: false, message: 'Supabase डिलीट त्रुटी: ' + delRes.error } };
+            }
             clientDengueEntries.length = 0;
-            setLocalStore('dengueChikungunyaEntries', []);
-            return { result: { success: true, message: 'सर्व डमी / चाचणी नोंदी सुरक्षित हटवण्यात आल्या.' } };
+            return { result: { success: true, message: 'सर्व डमी / चाचणी नोंदी Supabase मधून सुरक्षित हटवण्यात आल्या.' } };
           }
 
           case 'deleteDengueEntry': {
@@ -3835,10 +3568,12 @@
               const eid = String(e.id || '').trim().toLowerCase();
               return eid !== cleanId && (!e.patientRegNo || String(e.patientRegNo).trim().toLowerCase() !== cleanId);
             });
-            if (staticSupabaseCfg && id) {
-              await sbRestDelete('NVBDCP_DengueChikungunya', `id=eq.${encodeURIComponent(String(id))}`);
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg && id) {
+              const delRes = await sbRestDelete('NVBDCP_DengueChikungunya', `id=eq.${encodeURIComponent(String(id))}`);
+              if (!delRes.success) return { result: { success: false, message: delRes.error } };
             }
-            return { result: { success: true, message: 'नोंद यशस्वीरित्या हटवली.' } };
+            return { result: { success: true, message: 'नोंद Supabase मधून यशस्वीरित्या हटवली.' } };
           }
 
           case 'deleteBatchDengueEntries': {
@@ -3851,14 +3586,188 @@
               const reg = e.patientRegNo ? String(e.patientRegNo).trim().toLowerCase() : '';
               return !ids.includes(eid) && (!reg || !ids.includes(reg));
             });
-            if (staticSupabaseCfg && rawIds.length > 0) {
-              await sbRestDelete('NVBDCP_DengueChikungunya', `id=in.(${rawIds.map(i => encodeURIComponent(i)).join(',')})`);
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg && rawIds.length > 0) {
+              const delRes = await sbRestDelete('NVBDCP_DengueChikungunya', `id=in.(${rawIds.map(i => encodeURIComponent(i)).join(',')})`);
+              if (!delRes.success) return { result: { success: false, message: delRes.error } };
             }
-            return { result: { success: true, count: ids.length, message: `निवडलेल्या एकूण ${ids.length} नोंदी यशस्वीरित्या हटवल्या.` } };
+            return { result: { success: true, count: ids.length, message: `निवडलेल्या एकूण ${ids.length} नोंदी Supabase मधून यशस्वीरित्या हटवल्या.` } };
+          }
+
+          case 'syncFromSupabase':
+          case 'refreshSupabaseData':
+          case 'syncFromFirestore':
+          case 'refreshFirestoreData': {
+            await ensureStaticSupabaseHydrated(true);
+            return {
+              result: {
+                success: true,
+                bsCount: clientBsData.length,
+                villageCount: clientVillages.length,
+                employeeCount: clientEmployees.length,
+                dengueCount: clientDengueEntries.length,
+                message: '✅ Supabase मधून ताजा डेटा यशस्वीरित्या सिंक झाला!'
+              }
+            };
+          }
+
+          case 'transferAllDataToSupabase':
+          case 'syncDataToSupabase':
+          case 'transferAllDataToFirestore':
+          case 'syncDataToFirestore':
+          case 'transferAllToFirestore': {
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (!cfg) {
+              return { result: { success: false, error: 'Supabase कॉन्फिगरेशन उपलब्ध नाही.' } };
+            }
+            const H = window.StaticClientHelpers;
+            const ops = [
+              ['NVBDCP_Subcenters', (clientSubcenters || []).map(H.mapSubcenterToDb), 'id'],
+              ['NVBDCP_Villages', (clientVillages || []).map(H.mapVillageMasterToDb), 'id'],
+              ['NVBDCP_Employees', (clientEmployees || []).map(H.mapEmployeeToDb), 'id'],
+              ['NVBDCP_MonthMaster', (clientMonthMaster || []).map(H.mapMonthToDb), 'name'],
+              ['NVBDCP_BsDataEntry', (clientBsData || []).map(H.mapBsRowToDb), 'id'],
+              ['NVBDCP_VillageDetails', (clientVillageDetails || []).map(H.mapVillageDetailToDb), 'id'],
+              ['NVBDCP_DengueChikungunya', (clientDengueEntries || []).map(H.mapDengueToDb), 'id'],
+              ['NVBDCP_TransferHistory', (clientTransfers || []).map(H.mapTransferToDb), 'id']
+            ];
+            for (const [tbl, rows, conflictCol] of ops) {
+              if (rows.length > 0) {
+                const upRes = await sbRestUpsert(tbl, rows, conflictCol);
+                if (!upRes.success) {
+                  return { result: { success: false, error: `${tbl}: ${upRes.error}` } };
+                }
+              }
+            }
+            return {
+              result: {
+                success: true,
+                results: {
+                  bsDataCount: clientBsData.length,
+                  subcenterCount: clientSubcenters.length,
+                  employeeCount: clientEmployees.length,
+                  villageMasterCount: clientVillages.length,
+                  villageDetailCount: clientVillageDetails.length,
+                  dengueCount: clientDengueEntries.length
+                },
+                message: '✅ सर्व डेटा Supabase PostgreSQL मध्ये यशस्वीरित्या ट्रान्सफर झाला!'
+              }
+            };
+          }
+
+          case 'getLatestBundleNumber': {
+            const [targetDate] = args;
+            return { result: window.StaticClientHelpers.getLatestBundleNumber(clientBsData, targetDate) };
+          }
+
+          case 'getLastParayntValue': {
+            const [upkendra, employeeName, currentDate, bsCode] = args;
+            return { result: window.StaticClientHelpers.getLastParayntValue(clientBsData, clientEmployees, upkendra, employeeName, currentDate, bsCode) };
+          }
+
+          case 'deleteBsEntry': {
+            const [entryId] = args;
+            const idx = clientBsData.findIndex(r => r[0] === entryId);
+            if (idx === -1) {
+              return { result: { success: false, message: 'नोंद सापडली नाही.' } };
+            }
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg && entryId) {
+              const delVil = await sbRestDelete('NVBDCP_VillageDetails', `bs_id=eq.${encodeURIComponent(String(entryId))}`);
+              if (!delVil.success) return { result: { success: false, message: delVil.error } };
+              const delBs = await sbRestDelete('NVBDCP_BsDataEntry', `id=eq.${encodeURIComponent(String(entryId))}`);
+              if (!delBs.success) return { result: { success: false, message: delBs.error } };
+            }
+            clientBsData.splice(idx, 1);
+            for (let i = clientVillageDetails.length - 1; i >= 0; i--) {
+              if (clientVillageDetails[i][0] === entryId) clientVillageDetails.splice(i, 1);
+            }
+            return { result: { success: true, message: `नोंद ${entryId} Supabase डेटाबेसमधून यशस्वीरित्या हटवली!` } };
+          }
+
+          case 'clearAllDummyData':
+          case 'clearAllData':
+          case 'clearAllTransactionData':
+          case 'seedInitialData':
+          case 'resetToDefaultData': {
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg) {
+              for (const tbl of ['NVBDCP_VillageDetails', 'NVBDCP_BsDataEntry', 'NVBDCP_TransferHistory']) {
+                const delRes = await sbRestDelete(tbl, 'id=neq.__none__');
+                if (!delRes.success) return { result: { success: false, message: `${tbl}: ${delRes.error}` } };
+              }
+            }
+            clientBsData.length = 0;
+            clientVillageDetails.length = 0;
+            clientTransfers.length = 0;
+            if (!Array.isArray(clientMonthMaster) || clientMonthMaster.length === 0) {
+              clientMonthMaster = window.StaticClientHelpers.createDefaultMonthMaster2026();
+            }
+            window.StaticClientHelpers.recalculateAllMonthProgressives(clientMonthMaster);
+            if (cfg) {
+              await sbRestUpsert('NVBDCP_MonthMaster', clientMonthMaster.map(window.StaticClientHelpers.mapMonthToDb), 'name');
+            }
+            return { result: { success: true, message: 'सर्व तात्पुरता/नमुना डेटा Supabase मधून यशस्वीरित्या काढून टाकण्यात आला.' } };
+          }
+
+          case 'validateMonthlyReport': {
+            const [monthName] = args;
+            return {
+              result: window.StaticClientHelpers.validateMonthlyReportData({
+                monthMaster: clientMonthMaster,
+                bsDataEntry: clientBsData,
+                villageDetails: clientVillageDetails,
+                monthName
+              })
+            };
+          }
+
+          case 'autoAlignMonthlyReport': {
+            const [monthName] = args;
+            const res = window.StaticClientHelpers.autoAlignMonthlyReportData({
+              monthMaster: clientMonthMaster,
+              bsDataEntry: clientBsData,
+              villageDetails: clientVillageDetails,
+              monthName
+            });
+            if (res && res.success) {
+              const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+              if (cfg) {
+                const upRes = await sbRestUpsert('NVBDCP_MonthMaster', clientMonthMaster.map(window.StaticClientHelpers.mapMonthToDb), 'name');
+                if (!upRes.success) return { result: { success: false, message: 'Supabase अद्ययावत त्रुटी: ' + upRes.error } };
+              }
+            }
+            return { result: res };
           }
 
           case 'getSubcenterMaster': {
             return { result: clientSubcenters.length > 0 ? clientSubcenters : (defaultSnap.subcenterMaster || []) };
+          }
+
+          case 'saveSubcenter': {
+            const [scData] = args;
+            const res = window.StaticClientHelpers.saveSubcenter(clientSubcenters, scData);
+            if (res.success && res.subcenter) {
+              const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+              if (cfg) {
+                const upRes = await sbRestUpsert('NVBDCP_Subcenters', [window.StaticClientHelpers.mapSubcenterToDb(res.subcenter)], 'id');
+                if (!upRes.success) return { result: { success: false, message: upRes.error } };
+              }
+            }
+            return { result: res };
+          }
+
+          case 'deleteSubcenter': {
+            const [scId] = args;
+            const res = window.StaticClientHelpers.deleteSubcenter(clientSubcenters, scId);
+            if (res.success) {
+              const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+              if (cfg && scId) {
+                const delRes = await sbRestDelete('NVBDCP_Subcenters', `id=eq.${encodeURIComponent(String(scId))}`);
+                if (!delRes.success) return { result: { success: false, message: delRes.error } };
+              }
+            }
+            return { result: res };
           }
 
           case 'getVillagesMaster': {
@@ -3875,7 +3784,6 @@
               v.houses = h;
               v.households = h;
             });
-            setLocalStore('villagesMaster', clientVillages);
             return { result: clientVillages };
           }
 
@@ -3919,19 +3827,10 @@
               };
               clientVillages.push(ex);
             }
-            if (staticSupabaseCfg) {
-              await sbRestUpsert('NVBDCP_Villages', [{
-                id: ex.id,
-                village_name: ex.villageName,
-                subcenter: ex.subcenter || ex.upkendra || '',
-                population: ex.population || 0,
-                houses: ex.houses || 0,
-                households: ex.houses || 0,
-                annual_smear_target: ex.annualSmearTarget || 0,
-                asha_name: ex.ashaName || '',
-                assigned_employees: ex.assignedEmployees || [],
-                updated_at: new Date().toISOString()
-              }], 'id');
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg) {
+              const upRes = await sbRestUpsert('NVBDCP_Villages', [window.StaticClientHelpers.mapVillageMasterToDb(ex)], 'id');
+              if (!upRes.success) return { result: { success: false, message: upRes.error } };
             }
             return { result: { success: true, message: `गाव '${vName}' यशस्वीरित्या जतन झाले!`, village: ex } };
           }
@@ -3939,10 +3838,173 @@
           case 'deleteVillage': {
             const [vilId] = args;
             clientVillages = clientVillages.filter(v => v.id !== vilId && v.name !== vilId && v.villageName !== vilId);
-            if (staticSupabaseCfg && vilId) {
-              await sbRestDelete('NVBDCP_Villages', `id=eq.${encodeURIComponent(String(vilId))}`);
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg && vilId) {
+              const delRes = await sbRestDelete('NVBDCP_Villages', `id=eq.${encodeURIComponent(String(vilId))}`);
+              if (!delRes.success) return { result: { success: false, message: delRes.error } };
             }
             return { result: { success: true, message: 'गाव हटवण्यात आले.' } };
+          }
+
+          case 'getEmployeeMaster': {
+            return { result: clientEmployees };
+          }
+
+          case 'saveEmployee': {
+            const [empData] = args;
+            const res = window.StaticClientHelpers.saveEmployee({ employees: clientEmployees, villages: clientVillages }, empData);
+            if (res.success && res.employee) {
+              rebuildClientMasterFromEmployees(clientEmployees);
+              const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+              if (cfg) {
+                const upRes = await sbRestUpsert('NVBDCP_Employees', [window.StaticClientHelpers.mapEmployeeToDb(res.employee)], 'id');
+                if (!upRes.success) return { result: { success: false, message: upRes.error } };
+              }
+            }
+            return { result: res };
+          }
+
+          case 'deleteEmployee': {
+            const [empId] = args;
+            const res = window.StaticClientHelpers.deleteEmployee({ employees: clientEmployees }, empId);
+            if (res.success) {
+              rebuildClientMasterFromEmployees(clientEmployees);
+              const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+              if (cfg && empId) {
+                const delRes = await sbRestDelete('NVBDCP_Employees', `id=eq.${encodeURIComponent(String(empId))}`);
+                if (!delRes.success) return { result: { success: false, message: delRes.error } };
+              }
+            }
+            return { result: res };
+          }
+
+          case 'updateEmployeeVillages':
+          case 'submitAssignVillages': {
+            const [empId, villageList] = args;
+            const res = window.StaticClientHelpers.updateEmployeeVillages({ employees: clientEmployees, villages: clientVillages }, empId, villageList);
+            if (res.success && res.employee) {
+              rebuildClientMasterFromEmployees(clientEmployees);
+              const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+              if (cfg) {
+                const upRes = await sbRestUpsert('NVBDCP_Employees', [window.StaticClientHelpers.mapEmployeeToDb(res.employee)], 'id');
+                if (!upRes.success) return { result: { success: false, message: upRes.error } };
+              }
+            }
+            return { result: res };
+          }
+
+          case 'transferEmployee': {
+            const res = window.StaticClientHelpers.transferEmployee(
+              { employees: clientEmployees, villages: clientVillages, subcenters: clientSubcenters, transfers: clientTransfers },
+              ...args
+            );
+            if (res.success) {
+              rebuildClientMasterFromEmployees(clientEmployees);
+              const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+              if (cfg) {
+                if (res.employee) {
+                  const upEmp = await sbRestUpsert('NVBDCP_Employees', [window.StaticClientHelpers.mapEmployeeToDb(res.employee)], 'id');
+                  if (!upEmp.success) return { result: { success: false, message: upEmp.error } };
+                }
+                if (res.transferRecord) {
+                  const upTr = await sbRestUpsert('NVBDCP_TransferHistory', [window.StaticClientHelpers.mapTransferToDb(res.transferRecord)], 'id');
+                  if (!upTr.success) return { result: { success: false, message: upTr.error } };
+                }
+              }
+            }
+            return { result: res };
+          }
+
+          case 'getTransferHistory': {
+            return { result: clientTransfers };
+          }
+
+          case 'importMasterDataCsv':
+          case 'importMasterDataFromCsv': {
+            const [csvText] = args;
+            const res = window.StaticClientHelpers.importMasterDataCsv({ employees: clientEmployees, villages: clientVillages }, csvText);
+            if (res.success) {
+              rebuildClientMasterFromEmployees(clientEmployees);
+              const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+              if (cfg) {
+                if (clientVillages.length > 0) {
+                  const upV = await sbRestUpsert('NVBDCP_Villages', clientVillages.map(window.StaticClientHelpers.mapVillageMasterToDb), 'id');
+                  if (!upV.success) return { result: { success: false, message: upV.error } };
+                }
+                if (clientEmployees.length > 0) {
+                  const upE = await sbRestUpsert('NVBDCP_Employees', clientEmployees.map(window.StaticClientHelpers.mapEmployeeToDb), 'id');
+                  if (!upE.success) return { result: { success: false, message: upE.error } };
+                }
+              }
+            }
+            return { result: res };
+          }
+
+          case 'importBsDataEntryCsv':
+          case 'uploadBsDataCsv': {
+            const [csvText, replace] = args;
+            const res = window.StaticClientHelpers.importBsDataEntryCsv({ bsDataEntry: clientBsData, monthMaster: clientMonthMaster }, csvText, Boolean(replace));
+            if (!res.success) return { result: res };
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg) {
+              if (replace) {
+                for (const tbl of ['NVBDCP_VillageDetails', 'NVBDCP_BsDataEntry']) {
+                  const delRes = await sbRestDelete(tbl, 'id=neq.__none__');
+                  if (!delRes.success) return { result: { success: false, message: delRes.error } };
+                }
+              }
+              const rowsToUpsert = (res.importedRows || clientBsData).map(window.StaticClientHelpers.mapBsRowToDb);
+              const upRes = await sbRestUpsert('NVBDCP_BsDataEntry', rowsToUpsert, 'id');
+              if (!upRes.success) return { result: { success: false, message: upRes.error } };
+            }
+            return { result: res };
+          }
+
+          case 'importVillageDetailsCsv':
+          case 'uploadVillageDetailsCsv': {
+            const [csvText, replace] = args;
+            const res = window.StaticClientHelpers.importVillageDetailsCsv({ villageDetails: clientVillageDetails, bsDataEntry: clientBsData, monthMaster: clientMonthMaster }, csvText, Boolean(replace));
+            if (!res.success) return { result: res };
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg) {
+              if (replace) {
+                const delRes = await sbRestDelete('NVBDCP_VillageDetails', 'id=neq.__none__');
+                if (!delRes.success) return { result: { success: false, message: delRes.error } };
+              }
+              const rowsToUpsert = (res.importedRows || clientVillageDetails).map(window.StaticClientHelpers.mapVillageDetailToDb);
+              const upRes = await sbRestUpsert('NVBDCP_VillageDetails', rowsToUpsert, 'id');
+              if (!upRes.success) return { result: { success: false, message: upRes.error } };
+            }
+            return { result: res };
+          }
+
+          case 'importMonthMasterCsv':
+          case 'uploadMonthMasterCsv': {
+            const [csvText] = args;
+            const res = window.StaticClientHelpers.importMonthMasterCsv({ monthMaster: clientMonthMaster }, csvText);
+            if (!res.success) return { result: res };
+            const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
+            if (cfg) {
+              const upRes = await sbRestUpsert('NVBDCP_MonthMaster', clientMonthMaster.map(window.StaticClientHelpers.mapMonthToDb), 'name');
+              if (!upRes.success) return { result: { success: false, message: upRes.error } };
+            }
+            return { result: res };
+          }
+
+          case 'generateGmcForwardingLetter': {
+            const [dateStr, outwardNo] = args;
+            return { result: window.StaticClientHelpers.generateGmcForwardingLetter({ dengueEntries: clientDengueEntries }, dateStr, outwardNo) };
+          }
+
+          case 'generateNivCaseHistorySheets': {
+            const [patientIdsOrDate] = args;
+            return { result: window.StaticClientHelpers.generateNivCaseHistorySheets({ dengueEntries: clientDengueEntries }, patientIdsOrDate) };
+          }
+
+          case 'getVillageDatewiseBloodSampleData':
+          case 'generateVillageDatewiseBloodSampleReportWebApp': {
+            const [month, upkendra] = args;
+            return { result: executeLocalVillageDatewiseBloodSampleReport(month, upkendra) };
           }
 
           case 'getOutcomeIndicatorData': {
@@ -3961,21 +4023,31 @@
           }
 
           default: {
-            return { result: { success: true, message: 'क्रिया यशस्वी' } };
+            return { result: { success: false, message: 'स्थिर मोडमध्ये ही क्रिया उपलब्ध नाही: ' + prop } };
           }
         }
       }
 
       const DATA_MUTATING_METHODS = new Set([
-        'processForm', 'processDataEntry', 'saveBsData', 
-        'saveDengueEntry', 'saveMonthlyIndicators', 'submitAssignVillages',
-        'transferEmployee', 'saveEmployee', 'saveSubcenter', 'saveVillage'
+        'processForm', 'processDataEntry', 'saveBsData', 'deleteBsEntry',
+        'saveDengueEntry', 'updateDengueLabReport', 'saveDengueBatchLabReport',
+        'importDengueOldDataCsv', 'clearDengueEntries', 'deleteDengueEntry', 'deleteBatchDengueEntries',
+        'saveMonthlyIndicators', 'saveMonthIndicators', 'autoAlignMonthlyReport',
+        'submitAssignVillages', 'updateEmployeeVillages',
+        'transferEmployee', 'saveEmployee', 'deleteEmployee',
+        'saveSubcenter', 'deleteSubcenter', 'saveVillage', 'deleteVillage',
+        'importMasterDataCsv', 'importMasterDataFromCsv',
+        'importBsDataEntryCsv', 'uploadBsDataCsv',
+        'importVillageDetailsCsv', 'uploadVillageDetailsCsv',
+        'importMonthMasterCsv', 'uploadMonthMasterCsv',
+        'clearAllDummyData', 'clearAllData', 'clearAllTransactionData', 'seedInitialData', 'resetToDefaultData',
+        'transferAllDataToSupabase', 'syncDataToSupabase', 'transferAllDataToFirestore', 'syncDataToFirestore', 'transferAllToFirestore'
       ]);
 
       async function executeRpcWithRetry(prop, args, maxRetries = 3) {
         const isDataWrite = DATA_MUTATING_METHODS.has(prop);
 
-        if (serverUnavailable && isStaticHosting) {
+        if (serverUnavailable && (isStaticHosting || (typeof window !== 'undefined' && window.isStaticHostingMode))) {
           await ensureStaticSupabaseHydrated();
           return await executeClientSideRpc(prop, args);
         }
@@ -3998,9 +4070,12 @@
             });
             clearTimeout(timeoutId);
 
-            if (!response.ok) {
-              if (response.status === 404 && isStaticHosting) {
+            const ct = String(response.headers.get('content-type') || '').toLowerCase();
+            if (!response.ok || !ct.includes('application/json')) {
+              const isStaticFallbackResp = response.status === 404 || response.status === 405 || !ct.includes('application/json');
+              if (isStaticFallbackResp) {
                 serverUnavailable = true;
+                if (typeof window !== 'undefined') window.isStaticHostingMode = true;
                 await ensureStaticSupabaseHydrated();
                 return await executeClientSideRpc(prop, args);
               }
@@ -4016,7 +4091,7 @@
             if (typeof navigator !== 'undefined' && navigator.onLine === false && typeof updateWifiStatus === 'function') {
               updateWifiStatus(false);
             }
-            if (isStaticHosting) {
+            if (isStaticHosting || (typeof window !== 'undefined' && window.isStaticHostingMode)) {
               serverUnavailable = true;
               await ensureStaticSupabaseHydrated();
               return await executeClientSideRpc(prop, args);
@@ -4037,7 +4112,76 @@
           };
         }
 
+        await ensureStaticSupabaseHydrated();
         return await executeClientSideRpc(prop, args);
+      }
+
+      async function triggerStaticExportDownload(rawUrl) {
+        if (!rawUrl) return false;
+        const cleanHref = String(rawUrl).trim();
+        if (cleanHref.startsWith('/api/download-apk')) {
+          showToast('📱 Android APK डाऊनलोड फक्त मुख्य सर्व्हरवर उपलब्ध आहे. कृपया GitHub Releases किंवा ब्राउझर "Add to Home Screen" वापरा.', 'warning');
+          return true;
+        }
+        await ensureStaticSupabaseHydrated();
+        const nwState = (typeof window !== 'undefined' && window.__STATIC_NWBDCP_DATA__) ? window.__STATIC_NWBDCP_DATA__ : {};
+        const payload = window.StaticClientHelpers && window.StaticClientHelpers.buildStaticExportPayload(cleanHref, {
+          employees: clientEmployees,
+          masterData: clientMasterData,
+          villages: clientVillages,
+          subcenters: clientSubcenters,
+          transfers: clientTransfers,
+          bsDataEntry: clientBsData,
+          villageDetails: clientVillageDetails,
+          monthMaster: clientMonthMaster,
+          dengueEntries: clientDengueEntries,
+          waterSources: nwState.waterSources || [],
+          sampleDispatches: nwState.sampleDispatches || []
+        });
+        if (!payload) {
+          showToast('⚠️ हा डाउनलोड प्रकार स्थिर मोडमध्ये उपलब्ध नाही.', 'warning');
+          return false;
+        }
+        if (payload.format === 'xlsx' && typeof XLSX !== 'undefined') {
+          const wb = XLSX.utils.book_new();
+          const ws = XLSX.utils.aoa_to_sheet([payload.headers, ...(payload.rows || [])]);
+          XLSX.utils.book_append_sheet(wb, ws, (payload.sheetName || 'Data').slice(0, 31));
+          XLSX.writeFile(wb, `${payload.filename}.xlsx`);
+          showToast(`📗 ${payload.filename}.xlsx डाऊनलोड झाली!`, 'success');
+          return true;
+        }
+        const csvText = window.StaticClientHelpers.toUtf8CsvString(payload.headers, payload.rows || []);
+        const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+        const blobUrl = URL.createObjectURL(blob);
+        const dlLink = document.createElement('a');
+        dlLink.href = blobUrl;
+        dlLink.download = `${payload.filename}.csv`;
+        document.body.appendChild(dlLink);
+        dlLink.click();
+        document.body.removeChild(dlLink);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+        showToast(`📥 ${payload.filename}.csv डाऊनलोड झाली!`, 'success');
+        return true;
+      }
+
+      if (typeof window !== 'undefined') {
+        window.triggerStaticExportDownload = triggerStaticExportDownload;
+        if (typeof document !== 'undefined') {
+          document.addEventListener('click', function(evt) {
+            if (!window.isStaticHostingMode && !serverUnavailable) return;
+            const anchor = evt.target && evt.target.closest ? evt.target.closest('a[href]') : null;
+            if (!anchor) return;
+            const href = anchor.getAttribute('href') || '';
+            if (href.startsWith('/api/export/') || href.startsWith('/api/download-dengue') || href.startsWith('/api/download-apk')) {
+              evt.preventDefault();
+              evt.stopPropagation();
+              triggerStaticExportDownload(href).catch(err => {
+                console.error('Static export error:', err);
+                showToast('⚠️ डाऊनलोड करताना त्रुटी: ' + (err.message || err), 'error');
+              });
+            }
+          }, true);
+        }
       }
 
       function updateWifiStatus(isOnline) {
@@ -12118,9 +12262,19 @@
         if (typeof updateWifiStatus === 'function') {
           if (navigator.onLine === false) {
             updateWifiStatus(false);
+          } else if (window.isStaticHostingMode) {
+            updateWifiStatus(true);
           } else {
             fetch('/api/health', { method: 'GET', cache: 'no-store' })
-              .then(r => updateWifiStatus(r.ok))
+              .then(r => {
+                const ct = String(r.headers.get('content-type') || '').toLowerCase();
+                if ((r.status === 404 || r.status === 405 || !ct.includes('application/json'))) {
+                  window.isStaticHostingMode = true;
+                  updateWifiStatus(true);
+                } else {
+                  updateWifiStatus(r.ok);
+                }
+              })
               .catch(() => updateWifiStatus(false));
           }
         }
@@ -12311,7 +12465,7 @@
       if (tabId === 'linksTab' && !linksLoaded) { loadImportantLinks(); linksLoaded = true; }
     }
 
-    // --- TABLES & CLOUD FIRESTORE DATA LOGIC ---
+    // --- TABLES & SUPABASE DATA LOGIC ---
     let tablesData = null;
     let currentTableSubtab = 'bsDataSubtab';
 
@@ -12319,7 +12473,7 @@
       const originalText = btnEl ? btnEl.innerHTML : '';
       if (btnEl) {
         btnEl.disabled = true;
-        btnEl.innerHTML = '⏳ Firestore वर ट्रान्सफर होत आहे...';
+        btnEl.innerHTML = '⏳ Supabase वर ट्रान्सफर होत आहे...';
       }
 
       google.script.run
@@ -12330,7 +12484,7 @@
           }
           if (res && res.success) {
             const r = res.results || {};
-            let msg = `✅ Cloud Firestore मध्ये सर्व डेटा यशस्वीरित्या ट्रान्सफर झाला! 🟢\n\n`;
+            let msg = `✅ Supabase डेटाबेसमध्ये सर्व डेटा यशस्वीरित्या ट्रान्सफर झाला! 🟢\n\n`;
             msg += `• रक्त नमुना नोंदी (BS Data Entry): ${r.bsDataCount || 0}\n`;
             msg += `• उपकेंद्र डेटा (Subcenters): ${r.subcenterCount || 0}\n`;
             msg += `• कर्मचारी डेटा (Employees): ${r.employeeCount || 0}\n`;
@@ -12339,7 +12493,7 @@
             msg += `• डेंगी/चिकनगुनिया नमुने (Dengue Entries): ${r.dengueCount || 0}`;
             alert(msg);
           } else {
-            alert('❌ Firestore ट्रान्सफरमध्ये अडचण आली: ' + (res?.error || 'अज्ञात एरर'));
+            alert('❌ Supabase ट्रान्सफरमध्ये अडचण आली: ' + (res?.error || 'अज्ञात एरर'));
           }
         })
         .withFailureHandler(err => {
@@ -12349,7 +12503,7 @@
           }
           alert('❌ नेटवर्क किंवा सर्व्हर एरर: ' + (err.message || err));
         })
-        .transferAllDataToFirestore();
+        .transferAllDataToSupabase();
     }
 
     function switchTableSubtab(subtabId, btn) {
@@ -12388,7 +12542,7 @@
     function updateGoogleSheetUI(cfg) {
       if (!cfg) return;
       const lblSync = document.getElementById('lblLastSyncTime');
-      if (lblSync) lblSync.textContent = new Date().toLocaleDateString('mr-IN') + ' (Cloud Firestore)';
+      if (lblSync) lblSync.textContent = new Date().toLocaleDateString('mr-IN') + ' (Supabase)';
       if (cfg.githubRepoUrl) {
         updateGithubModalLinks(cfg.githubRepoUrl);
       }
@@ -14725,13 +14879,13 @@
         if (!isSuccess) {
           btn.disabled = false;
           btn.textContent = "✅ डेटा जतन करा";
-          const finalErr = errMsg || msg || 'डेटा Firestore मध्ये जतन होऊ शकला नाही. कृपया इंटरनेट तपासून पुन्हा प्रयत्न करा.';
+          const finalErr = errMsg || msg || 'डेटा Supabase मध्ये जतन होऊ शकला नाही. कृपया इंटरनेट तपासून पुन्हा प्रयत्न करा.';
           showToast('⚠️ ' + finalErr, 'error');
           alert('⚠️ त्रुटी: ' + finalErr);
           return;
         }
 
-        // Success confirmed from Cloud Firestore
+        // Success confirmed from Supabase
         try {
           data.forEach((entry, idx) => {
             const rowId = `BS_${commonDate.replace(/-/g, '')}_${entry.bsCode || '0'}_${clientBsData.length + 1}_${idx}`;
@@ -14766,7 +14920,7 @@
           setLocalStore('villageDetails', clientVillageDetails);
         } catch (e) {}
 
-        const successMsg = msg || '✅ नोंद Firestore क्लाउड डेटाबेसमध्ये थेट यशस्वीरित्या सेव्ह झाली 🟢';
+        const successMsg = msg || '✅ नोंद Supabase क्लाउड डेटाबेसमध्ये थेट यशस्वीरित्या सेव्ह झाली 🟢';
         showToast(successMsg, 'success');
         alert(successMsg);
         location.reload();
@@ -19245,7 +19399,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       google.script.run
         .withSuccessHandler(res => {
           if (res && res.success) {
-            alert(`✅ ${res.message || 'नोंद Firestore मधून सुरक्षित हटवण्यात आली.'}`);
+            alert(`✅ ${res.message || 'नोंद Supabase मधून सुरक्षित हटवण्यात आली.'}`);
             loadDengueData();
           } else {
             alert('⚠️ अयशस्वी: ' + (res ? (res.message || res.error) : 'नोंद हटवणे शक्य झाले नाही.'));
@@ -19310,7 +19464,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       google.script.run
         .withSuccessHandler(res => {
           if (res && res.success) {
-            alert(`✅ ${res.message || 'निवडलेल्या नोंदी Firestore मधून यशस्वीरित्या हटवण्यात आल्या.'}`);
+            alert(`✅ ${res.message || 'निवडलेल्या नोंदी Supabase मधून यशस्वीरित्या हटवण्यात आल्या.'}`);
             const selectAllCb = document.getElementById('dgSelectAllCb');
             if (selectAllCb) selectAllCb.checked = false;
             loadDengueData();
@@ -20937,7 +21091,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function exportDengueCsvClient() {
-      if (typeof window !== 'undefined' && window.location && window.location.hostname && !window.location.hostname.endsWith('github.io')) {
+      if (typeof window !== 'undefined' && !window.isStaticHostingMode) {
         window.location.href = '/api/export/dengue-samples.xlsx';
         return;
       }
@@ -21379,24 +21533,23 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (labRepEl && !labRepEl.value) labRepEl.value = today;
 
       // 1. Fetch Read-Only Master Reference Data
-      if (window.isStaticHostingMode && window.ensureStaticSupabaseHydrated) {
-        window.ensureStaticSupabaseHydrated().then(() => {
-          nwbdcpMasterData.subcenters = window.clientSubcenters || [];
-          nwbdcpMasterData.villages = window.clientVillages || [];
-          populateNwbdcpMasterDropdowns();
-        });
-      } else {
-        fetch('/api/nwbdcp/master-data')
-          .then(r => r.json())
-          .then(res => {
-            if (res && res.success) {
-              nwbdcpMasterData.subcenters = res.subcenters || [];
-              nwbdcpMasterData.villages = res.villages || [];
-              populateNwbdcpMasterDropdowns();
-            }
-          })
-          .catch(err => console.warn('Error loading NWBDCP master reference:', err));
-      }
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/master-data',
+        { method: 'GET' },
+        async () => ({
+          success: true,
+          subcenters: window.clientSubcenters || [],
+          villages: window.clientVillages || []
+        })
+      )
+        .then(res => {
+          if (res && res.success) {
+            nwbdcpMasterData.subcenters = res.subcenters || [];
+            nwbdcpMasterData.villages = res.villages || [];
+            populateNwbdcpMasterDropdowns();
+          }
+        })
+        .catch(err => console.warn('Error loading NWBDCP master reference:', err));
 
       // 2. Fetch Water Sources
       loadNwbdcpWaterSources();
@@ -21524,15 +21677,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
     // Load & Filter Water Sources
     function loadNwbdcpWaterSources() {
-      if (window.isStaticHostingMode && window.ensureStaticSupabaseHydrated) {
-        window.ensureStaticSupabaseHydrated().then(() => {
-          nwbdcpWaterSourcesList = (window.__STATIC_NWBDCP_DATA__?.waterSources) || [];
-          filterNwbdcpSourcesTable();
-        });
-        return;
-      }
-      fetch('/api/nwbdcp/water-sources?status=ALL')
-        .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/water-sources?status=ALL',
+        { method: 'GET' },
+        async () => ({
+          success: true,
+          sources: (nwbdcpStateObj().waterSources) || []
+        })
+      )
         .then(res => {
           if (res && res.success) {
             nwbdcpWaterSourcesList = res.sources || [];
@@ -21649,6 +21801,33 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       document.getElementById('nwbdcpModalAddSource').classList.remove('open');
     }
 
+    function nwbdcpStateObj() {
+      if (!window.__STATIC_NWBDCP_DATA__) {
+        window.__STATIC_NWBDCP_DATA__ = { waterSources: [], sampleDispatches: [], retests: [], auditLogs: [] };
+      }
+      return window.__STATIC_NWBDCP_DATA__;
+    }
+
+    async function nwbdcpFetchOrStatic(url, fetchOpts, staticHandler) {
+      if (!window.isStaticHostingMode) {
+        try {
+          const r = await fetch(url, fetchOpts);
+          const ct = String(r.headers.get('content-type') || '').toLowerCase();
+          if (r.status !== 404 && r.status !== 405 && ct.includes('application/json')) {
+            return await r.json();
+          }
+          window.isStaticHostingMode = true;
+        } catch (err) {
+          if (!navigator.onLine) throw err;
+          window.isStaticHostingMode = true;
+        }
+      }
+      if (window.ensureStaticSupabaseHydrated) {
+        await window.ensureStaticSupabaseHydrated();
+      }
+      return await staticHandler();
+    }
+
     function saveNwbdcpWaterSourceFromModal() {
       const id = document.getElementById('nwbdcpSrcEditId').value;
       const subcenter = document.getElementById('nwbdcpSrcModalSubcenter').value;
@@ -21667,12 +21846,27 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       const payload = { id, sourceCode, subcenter, village, sourceName, sourceType, ownership, status, location };
 
-      fetch('/api/nwbdcp/water-source', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
-      .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/water-source',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.saveWaterSource(state, payload, 'Web User');
+          if (res.success && res.source && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_WaterSources', [H.mapWaterSourceToDb(res.source)], 'id');
+            if (!up.success) return { success: false, error: up.error };
+            if (state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            }
+          }
+          return res;
+        }
+      )
       .then(res => {
         if (res && res.success) {
           showToast(res.message || '✅ जलस्त्रोत यशस्वीरित्या सेव्ह झाला!');
@@ -21686,12 +21880,27 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function toggleNwbdcpSourceStatusClient(id) {
-      fetch('/api/nwbdcp/water-source/toggle-status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      })
-      .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/water-source/toggle-status',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id })
+        },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.toggleWaterSourceStatus(state, id, 'Web User');
+          if (res.success && res.source && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_WaterSources', [H.mapWaterSourceToDb(res.source)], 'id');
+            if (!up.success) return { success: false, error: up.error };
+            if (state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            }
+          }
+          return res;
+        }
+      )
       .then(res => {
         if (res && res.success) {
           showToast(res.message);
@@ -21701,16 +21910,31 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function deleteNwbdcpSourceClient(id) {
-      fetch(`/api/nwbdcp/water-source/${id}`, { method: 'DELETE' })
-        .then(r => r.json())
-        .then(res => {
-          if (res && res.success) {
-            showToast(res.message);
-            loadNwbdcpWaterSources();
-          } else {
-            alert(res.message || res.error || 'हटवता आले नाही.');
+      nwbdcpFetchOrStatic(
+        `/api/nwbdcp/water-source/${id}`,
+        { method: 'DELETE' },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.deleteWaterSource(state, id, 'Web User');
+          if (res.success && window.sbRestDelete) {
+            const del = await window.sbRestDelete('NWBDCP_WaterSources', `id=eq.${encodeURIComponent(String(id))}`);
+            if (!del.success) return { success: false, error: del.error };
+            if (state.auditLogs.length > 0 && window.sbRestUpsert) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            }
           }
-        });
+          return res;
+        }
+      )
+      .then(res => {
+        if (res && res.success) {
+          showToast(res.message);
+          loadNwbdcpWaterSources();
+        } else {
+          alert(res.message || res.error || 'हटवता आले नाही.');
+        }
+      });
     }
 
     // =========================================================================
@@ -21912,12 +22136,27 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         selectedSources: sourcesToDispatch
       };
 
-      fetch('/api/nwbdcp/sample-dispatch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
-      .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/sample-dispatch',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.dispatchWaterSamples(state, payload, 'Web User');
+          if (res.success && Array.isArray(res.newSamples) && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_DispatchedSamples', res.newSamples.map(H.mapSampleDispatchToDb), 'id');
+            if (!up.success) return { success: false, error: up.error };
+            if (state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            }
+          }
+          return res;
+        }
+      )
       .then(res => {
         if (res && res.success) {
           showToast(res.message || '✅ नमुने प्रयोगशाळेकडे रवाना झाले!');
@@ -22024,19 +22263,20 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function loadNwbdcpDispatchedSamples() {
-      if (window.isStaticHostingMode && window.ensureStaticSupabaseHydrated) {
-        window.ensureStaticSupabaseHydrated().then(() => {
-          applyLoadedNwbdcpDispatches((window.__STATIC_NWBDCP_DATA__?.sampleDispatches) || []);
-        });
-        return;
-      }
-      fetch('/api/nwbdcp/dispatched-samples')
-        .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/dispatched-samples',
+        { method: 'GET' },
+        async () => ({
+          success: true,
+          samples: (nwbdcpStateObj().sampleDispatches) || []
+        })
+      )
         .then(res => {
           if (res && res.success) {
             applyLoadedNwbdcpDispatches(res.samples || []);
           }
-        });
+        })
+        .catch(err => console.warn('Error loading dispatched samples:', err));
     }
 
     function renderNwbdcpRegisterTable() {
@@ -22883,41 +23123,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       // Upload the report copy file to Google Drive if a new one is selected
       if (selectedLabReportFileObj) {
         try {
-          const authInfo = await (window.ensureGoogleDriveAuth ? window.ensureGoogleDriveAuth() : Promise.resolve(null));
-          if (!authInfo || !authInfo.accessToken) {
-            alert('⚠️ फाईल Google Drive (nhpbhada@gmail.com) वर अपलोड करण्यासाठी आधी "Sign in with Google (nhpbhada@gmail.com)" वर क्लिक करून लॉगिन करा.');
-            return;
-          }
-
-          const uploadRes = await fetch('/api/nwbdcp/upload-report-copy', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${authInfo.accessToken}`
-            },
-            body: JSON.stringify({
-              sampleId: selectedSampleIds[0],
-              fileData: selectedLabReportFileObj.fileData,
-              fileName: selectedLabReportFileObj.fileName,
-              fileType: selectedLabReportFileObj.fileType,
-              module: 'NWBDCP',
-              user: authInfo.email || 'Web User',
-              userEmail: authInfo.email || ''
-            })
-          }).then(async r => ({ status: r.status, data: await r.json() }));
-
-          if ((uploadRes.status === 401 || uploadRes.status === 403) && window.clearGoogleDriveToken) {
-            window.clearGoogleDriveToken();
-          }
-
-          if (!uploadRes.data || !uploadRes.data.success || !uploadRes.data.reportCopy) {
-            alert('⚠️ Google Drive (nhpbhada@gmail.com) वर अहवालाची प्रत अपलोड करण्यात अडचण आली.\n' + (uploadRes.data?.error || ''));
-            return;
-          }
-
-          uploadedReportCopyMeta = uploadRes.data.reportCopy;
+          uploadedReportCopyMeta = await window.uploadReportToGoogleDrive({
+            sampleId: selectedSampleIds[0],
+            fileData: selectedLabReportFileObj.fileData,
+            fileName: selectedLabReportFileObj.fileName,
+            module: 'NWBDCP'
+          });
         } catch (err) {
-          alert('⚠️ Google Drive वर अहवालाची प्रत अपलोड करण्यात अडचण आली. कृपया पुन्हा प्रयत्न करा.');
+          alert('⚠️ Google Drive (nhpbhada@gmail.com) वर अहवालाची प्रत अपलोड करण्यात अडचण आली.\n' + (err?.message || ''));
           return;
         }
       }
@@ -22931,12 +23144,27 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         reportCopy: uploadedReportCopyMeta
       };
 
-      fetch('/api/nwbdcp/update-lab-results', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
-      .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/update-lab-results',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.updateLabResults(state, payload, 'Web User');
+          if (res.success && Array.isArray(res.updatedSamples) && res.updatedSamples.length > 0 && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_DispatchedSamples', res.updatedSamples.map(H.mapSampleDispatchToDb), 'id');
+            if (!up.success) return { success: false, error: up.error };
+            if (state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            }
+          }
+          return res;
+        }
+      )
       .then(res => {
         if (res && res.success) {
           showToast(res.message || '✅ प्रयोगशाळा निकाल व अहवाल प्रत यशस्वीरित्या जतन झाले!');
@@ -23067,47 +23295,39 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       reader.onload = async function(e) {
         const base64Data = e.target.result;
         try {
-          const authInfo = await (window.ensureGoogleDriveAuth ? window.ensureGoogleDriveAuth() : Promise.resolve(null));
-          if (!authInfo || !authInfo.accessToken) {
-            alert('⚠️ फाईल Google Drive वर बदलण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.');
-            return;
-          }
+          const uploadedReportCopy = await window.uploadReportToGoogleDrive({
+            sampleId,
+            fileData: base64Data,
+            fileName: file.name,
+            module: 'NWBDCP',
+            replacementReason
+          });
 
-          const uploadRes = await fetch('/api/nwbdcp/upload-report-copy', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${authInfo.accessToken}`
+          const replaceRes = await nwbdcpFetchOrStatic(
+            '/api/nwbdcp/replace-report-copy',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                sampleId,
+                reportCopy: uploadedReportCopy,
+                user: uploadedReportCopy.reportUploadedBy || 'nhpbhada@gmail.com'
+              })
             },
-            body: JSON.stringify({
-              sampleId,
-              fileData: base64Data,
-              fileName: file.name,
-              fileType: ext.toUpperCase(),
-              user: authInfo.email || 'Web User',
-              userEmail: authInfo.email || '',
-              replacementReason
-            })
-          }).then(async r => ({ status: r.status, data: await r.json() }));
-
-          if ((uploadRes.status === 401 || uploadRes.status === 403) && window.clearGoogleDriveToken) {
-            window.clearGoogleDriveToken();
-          }
-
-          if (!uploadRes.data || !uploadRes.data.success || !uploadRes.data.reportCopy) {
-            alert('⚠️ Google Drive वर अहवालाची प्रत अपलोड करण्यात अडचण आली.\n' + (uploadRes.data?.error || ''));
-            return;
-          }
-
-          const replaceRes = await fetch('/api/nwbdcp/replace-report-copy', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              sampleId,
-              reportCopy: uploadRes.data.reportCopy,
-              user: authInfo.email || 'Web User'
-            })
-          }).then(r => r.json());
+            async () => {
+              const state = nwbdcpStateObj();
+              const H = window.StaticClientHelpers;
+              const res = H.replaceNwbdcpReportCopy(state, { sampleId, reportCopy: uploadedReportCopy }, uploadedReportCopy.reportUploadedBy || 'nhpbhada@gmail.com');
+              if (res.success && res.sample && window.sbRestUpsert) {
+                const up = await window.sbRestUpsert('NWBDCP_DispatchedSamples', [H.mapSampleDispatchToDb(res.sample)], 'id');
+                if (!up.success) return { success: false, error: up.error };
+                if (state.auditLogs.length > 0) {
+                  await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+                }
+              }
+              return res;
+            }
+          );
 
           if (replaceRes && replaceRes.success) {
             showToast(replaceRes.message || '✅ अहवाल प्रत Google Drive वर यशस्वीरित्या बदलण्यात आली!');
@@ -23117,7 +23337,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             alert('⚠️ एरर: ' + (replaceRes?.message || replaceRes?.error || 'प्रत बदलता आली नाही.'));
           }
         } catch (err) {
-          alert('⚠️ नेटवर्क त्रुटी: ' + err.message);
+          alert('⚠️ नेटवर्क त्रुटी: ' + (err.message || err));
         }
       };
 
@@ -23157,12 +23377,27 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       const payload = { originalSampleId, retestCollectionDate, retestDispatchDate, actionTaken };
 
-      fetch('/api/nwbdcp/retest-sample', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
-      .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/retest-sample',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.createRetestForSample(state, payload, 'Web User');
+          if (res.success && res.retest && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_Retests', [H.mapRetestToDb(res.retest)], 'id');
+            if (!up.success) return { success: false, error: up.error };
+            if (state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            }
+          }
+          return res;
+        }
+      )
       .then(res => {
         if (res && res.success) {
           showToast(res.message);
@@ -23177,21 +23412,21 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function loadNwbdcpRetests() {
-      if (window.isStaticHostingMode && window.ensureStaticSupabaseHydrated) {
-        window.ensureStaticSupabaseHydrated().then(() => {
-          nwbdcpRetestsList = (window.__STATIC_NWBDCP_DATA__?.retests) || [];
-          renderNwbdcpRetestsTable();
-        });
-        return;
-      }
-      fetch('/api/nwbdcp/retests')
-        .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/retests',
+        { method: 'GET' },
+        async () => ({
+          success: true,
+          retests: (nwbdcpStateObj().retests) || []
+        })
+      )
         .then(res => {
           if (res && res.success) {
             nwbdcpRetestsList = res.retests || [];
             renderNwbdcpRetestsTable();
           }
-        });
+        })
+        .catch(err => console.warn('Error loading retests:', err));
     }
 
     function renderNwbdcpRetestsTable() {
@@ -23226,12 +23461,27 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       const cleanRes = (result.includes('योग्य') && !result.includes('अयोग्य')) ? "पिण्यास योग्य" : "पिण्यास अयोग्य";
 
-      fetch('/api/nwbdcp/update-retest-result', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ retestId, retestResult: cleanRes })
-      })
-      .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/update-retest-result',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ retestId, retestResult: cleanRes })
+        },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.updateRetestResult(state, { retestId, retestResult: cleanRes }, 'Web User');
+          if (res.success && res.retest && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_Retests', [H.mapRetestToDb(res.retest)], 'id');
+            if (!up.success) return { success: false, error: up.error };
+            if (state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            }
+          }
+          return res;
+        }
+      )
       .then(res => {
         if (res && res.success) {
           showToast(res.message);
@@ -23266,17 +23516,29 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const village = document.getElementById('nwbdcpReportVillageSelect')?.value || 'ALL';
       const sourceType = document.getElementById('nwbdcpReportTypeFilterSelect')?.value || 'ALL';
       const resultStatus = document.getElementById('nwbdcpReportResultSelect')?.value || 'ALL';
-      const search = encodeURIComponent(document.getElementById('nwbdcpReportSearchInput')?.value || '');
+      const rawSearch = document.getElementById('nwbdcpReportSearchInput')?.value || '';
+      const search = encodeURIComponent(rawSearch);
 
       const url = `/api/nwbdcp/reports?type=${type}&fromDate=${fromDate}&toDate=${toDate}&subcenter=${subcenter}&village=${village}&sourceType=${sourceType}&resultStatus=${resultStatus}&search=${search}`;
 
-      fetch(url)
-        .then(r => r.json())
-        .then(res => {
-          if (res && res.success) {
-            displayNwbdcpReportHtml(res);
-          }
-        });
+      nwbdcpFetchOrStatic(
+        url,
+        { method: 'GET' },
+        async () => window.StaticClientHelpers.generateNwbdcpReports(nwbdcpStateObj(), type, {
+          fromDate,
+          toDate,
+          subcenter,
+          village,
+          sourceType,
+          resultStatus,
+          search: rawSearch
+        })
+      )
+      .then(res => {
+        if (res && res.success) {
+          displayNwbdcpReportHtml(res);
+        }
+      });
     }
 
     function displayNwbdcpReportHtml(data) {
@@ -23462,12 +23724,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
+      const parsedRows = (window.StaticClientHelpers && window.StaticClientHelpers.parseSpreadsheetRows)
+        ? window.StaticClientHelpers.parseSpreadsheetRows(text)
+        : text.trim().split(/\r?\n/).map(l => l.split(',').map(c => String(c || '').replace(/^"|"$/g, '').trim()));
       const parsedSamples = [];
-      for (let i = 1; i < lines.length; i++) {
-        const rawRow = lines[i];
-        const row = rawRow.split(',').map(c => String(c || '').replace(/^"|"$/g, '').trim());
-
-        if (row.length >= 3) {
+      for (let i = 1; i < parsedRows.length; i++) {
+        const row = parsedRows[i];
+        if (row && row.length >= 3) {
           parsedSamples.push({
             subcenter: row[0] || 'भादा',
             village: row[1] || 'भादा',
@@ -23490,15 +23753,37 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
-      fetch('/api/nwbdcp/import-historical-samples', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ samples: parsedSamples })
-      })
-      .then(r => r.json())
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/import-historical-samples',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ samples: parsedSamples })
+        },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.importHistoricalWaterSamples(state, parsedSamples, 'Web User');
+          if (res.success && window.sbRestUpsert) {
+            if (Array.isArray(res.importedSources) && res.importedSources.length > 0) {
+              const upS = await window.sbRestUpsert('NWBDCP_WaterSources', res.importedSources.map(H.mapWaterSourceToDb), 'id');
+              if (!upS.success) return { success: false, error: upS.error };
+            }
+            if (Array.isArray(res.importedSamples) && res.importedSamples.length > 0) {
+              const upD = await window.sbRestUpsert('NWBDCP_DispatchedSamples', res.importedSamples.map(H.mapSampleDispatchToDb), 'id');
+              if (!upD.success) return { success: false, error: upD.error };
+            }
+            if (state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            }
+          }
+          return res;
+        }
+      )
       .then(res => {
         if (res && res.success) {
           showToast(res.message);
+          loadNwbdcpWaterSources();
           loadNwbdcpDispatchedSamples();
           switchNwbdcpSubtab('register');
         } else {
@@ -24770,27 +25055,202 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     return window.googleDriveSignIn();
   };
 
+  async function findOrCreateDriveFolderDirect(accessToken, folderName, parentId = null) {
+    const safeName = String(folderName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    let query = `mimeType = 'application/vnd.google-apps.folder' and name = '${safeName}' and trashed = false`;
+    if (parentId) query += ` and '${String(parentId).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' in parents`;
+    const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=files(id,name)&pageSize=1`, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (!searchRes.ok) {
+      throw new Error(`Google Drive folder lookup failed (${searchRes.status})`);
+    }
+    const existing = await searchRes.json();
+    if (existing?.files?.length > 0) return existing.files[0].id;
+
+    const createdRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        name: folderName,
+        mimeType: 'application/vnd.google-apps.folder',
+        ...(parentId ? { parents: [parentId] } : {})
+      })
+    });
+    if (!createdRes.ok) {
+      throw new Error(`Google Drive folder creation failed (${createdRes.status})`);
+    }
+    const created = await createdRes.json();
+    return created.id;
+  }
+
+  async function uploadDirectToGoogleDriveAndSupabase({ sampleId, fileData, fileName, module = 'NWBDCP', replacementReason = '' }, authInfo) {
+    const verifiedEmail = await verifyDriveTokenEmail(authInfo.accessToken, authInfo.email || '');
+    if (verifiedEmail !== REQUIRED_DRIVE_EMAIL) {
+      window.clearGoogleDriveToken();
+      throw new Error(`⚠️ चुकीचे Google खाते (${verifiedEmail || 'अज्ञात'}). फक्त ${REQUIRED_DRIVE_EMAIL} वापरणे अनिवार्य आहे.`);
+    }
+
+    const dataUrlMatch = String(fileData || '').match(/^data:([^;]+);base64,(.+)$/);
+    if (!dataUrlMatch) throw new Error('अवैध फाईल डेटा फॉरमॅट.');
+    const mimeType = dataUrlMatch[1];
+    const binStr = atob(dataUrlMatch[2]);
+    const fileBytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) fileBytes[i] = binStr.charCodeAt(i);
+
+    const extMatch = String(fileName || '').match(/\.([a-zA-Z0-9]+)$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : (mimeType.includes('pdf') ? 'pdf' : 'png');
+    const cleanSampleId = String(sampleId || `GENERIC_${Date.now()}`).replace(/[^a-zA-Z0-9_\-]/g, '_');
+    const now = new Date();
+    const yearFolder = String(now.getFullYear());
+    const monthFolder = String(now.getMonth() + 1).padStart(2, '0');
+    const rootFolderName = String(module).toUpperCase() === 'DENGUE' ? 'PHC_Bhada_Dengue_Reports' : 'PHC_Bhada_NWBDCP_Reports';
+
+    const rootId = await findOrCreateDriveFolderDirect(authInfo.accessToken, rootFolderName);
+    const yearId = await findOrCreateDriveFolderDirect(authInfo.accessToken, yearFolder, rootId);
+    const monthId = await findOrCreateDriveFolderDirect(authInfo.accessToken, monthFolder, yearId);
+
+    const savedFileName = `REP_${cleanSampleId}_${Date.now()}.${ext}`;
+    const folderPath = `${rootFolderName}/${yearFolder}/${monthFolder}`;
+    const metadata = {
+      name: savedFileName,
+      description: `PHC Bhada ${module} Lab Report — ID: ${cleanSampleId} (Original: ${fileName})`,
+      parents: [monthId]
+    };
+
+    const boundary = `phc_bhada_drive_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const metaPart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`;
+    const endPart = `\r\n--${boundary}--\r\n`;
+    const multipartBlob = new Blob([metaPart, fileBytes, endPart]);
+
+    const uploadRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,webViewLink,webContentLink', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${authInfo.accessToken}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`
+      },
+      body: multipartBlob
+    });
+
+    if (uploadRes.status === 401 || uploadRes.status === 403) {
+      window.clearGoogleDriveToken();
+    }
+    if (!uploadRes.ok) {
+      const errTxt = await uploadRes.text().catch(() => '');
+      throw new Error(`Google Drive upload error (${uploadRes.status}): ${errTxt.slice(0, 150)}`);
+    }
+
+    const uploaded = await uploadRes.json();
+    const driveFileId = uploaded.id;
+    const webViewLink = uploaded.webViewLink || `https://drive.google.com/file/d/${driveFileId}/view`;
+    const webContentLink = uploaded.webContentLink || `https://drive.google.com/uc?export=download&id=${driveFileId}`;
+    const nowIso = new Date().toISOString();
+    const fileSize = fileBytes.length >= 1048576
+      ? `${(fileBytes.length / 1048576).toFixed(2)} MB`
+      : `${(fileBytes.length / 1024).toFixed(1)} KB`;
+    const fileTypeUpper = ext.toUpperCase();
+
+    const sbCfg = window.loadStaticSupabaseConfig ? await window.loadStaticSupabaseConfig() : null;
+    if (sbCfg && window.sbRestSelectAll && window.sbRestUpsert) {
+      const existingRows = await fetch(
+        `${sbCfg.url}/rest/v1/nwbdcp_files?sample_id=eq.${encodeURIComponent(cleanSampleId)}&is_active=eq.true&select=id,google_drive_file_id,file_name`,
+        { headers: { apikey: sbCfg.key, Authorization: `Bearer ${sbCfg.key}` } }
+      ).then(r => r.ok ? r.json() : []).catch(() => []);
+
+      if (Array.isArray(existingRows) && existingRows.length > 0 && window.sbRestPatch) {
+        await window.sbRestPatch(
+          'nwbdcp_files',
+          `sample_id=eq.${encodeURIComponent(cleanSampleId)}&is_active=eq.true`,
+          { is_active: false, updated_at: nowIso }
+        );
+        await window.sbRestUpsert('nwbdcp_file_audit_logs', [{
+          id: `FAUDIT_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          sample_id: cleanSampleId,
+          module,
+          old_file_id: existingRows[0].google_drive_file_id || existingRows[0].id,
+          new_file_id: driveFileId,
+          old_file_name: existingRows[0].file_name || '',
+          new_file_name: fileName || savedFileName,
+          uploaded_by: verifiedEmail,
+          upload_datetime: nowIso,
+          replacement_reason: replacementReason || 'Replaced report copy'
+        }], 'id');
+      }
+
+      const upFileRes = await window.sbRestUpsert('nwbdcp_files', [{
+        id: `FILE_${cleanSampleId}_${Date.now()}`,
+        sample_id: cleanSampleId,
+        module,
+        file_type: fileTypeUpper,
+        file_name: fileName || savedFileName,
+        google_drive_file_id: driveFileId,
+        google_drive_url: webViewLink,
+        google_drive_download_url: webContentLink,
+        mime_type: mimeType,
+        file_size: fileSize,
+        folder_path: folderPath,
+        uploaded_at: nowIso,
+        uploaded_by: verifiedEmail,
+        is_active: true,
+        updated_at: nowIso
+      }], 'id');
+      if (!upFileRes.success) {
+        throw new Error(upFileRes.error || 'Supabase nwbdcp_files sync failed');
+      }
+    }
+
+    return {
+      reportFileName: fileName || savedFileName,
+      reportFileUrl: webViewLink,
+      reportDownloadUrl: webContentLink,
+      googleDriveFileId: driveFileId,
+      reportFileType: fileTypeUpper,
+      reportFileSize: fileSize,
+      reportUploadedAt: nowIso,
+      reportUploadedBy: verifiedEmail,
+      storageProvider: 'GOOGLE_DRIVE',
+      storageObjectId: driveFileId,
+      mimeType
+    };
+  }
+
   window.uploadReportToGoogleDrive = async function({ sampleId, fileData, fileName, module = 'NWBDCP', replacementReason = '' }) {
     const authInfo = await window.ensureGoogleDriveAuth();
     if (!authInfo || !authInfo.accessToken) {
       throw new Error(`फाईल Google Drive (${REQUIRED_DRIVE_EMAIL}) वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.`);
     }
-    const res = await fetch('/api/drive/upload-report-copy', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${authInfo.accessToken}`
-      },
-      body: JSON.stringify({ sampleId, fileData, fileName, module, replacementReason })
-    });
-    const data = await res.json();
-    if (res.status === 401 || res.status === 403) {
-      window.clearGoogleDriveToken();
+    if (!window.isStaticHostingMode) {
+      try {
+        const res = await fetch('/api/drive/upload-report-copy', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${authInfo.accessToken}`
+          },
+          body: JSON.stringify({ sampleId, fileData, fileName, module, replacementReason })
+        });
+        const ct = String(res.headers.get('content-type') || '').toLowerCase();
+        if (res.status === 404 || res.status === 405 || !ct.includes('application/json')) {
+          window.isStaticHostingMode = true;
+        } else {
+          const data = await res.json();
+          if (res.status === 401 || res.status === 403) {
+            window.clearGoogleDriveToken();
+          }
+          if (!res.ok || !data?.success || !data?.reportCopy) {
+            throw new Error(data?.error || 'Google Drive वर फाईल अपलोड करताना त्रुटी आली.');
+          }
+          return data.reportCopy;
+        }
+      } catch (err) {
+        if (!navigator.onLine) throw err;
+        window.isStaticHostingMode = true;
+      }
     }
-    if (!res.ok || !data?.success || !data?.reportCopy) {
-      throw new Error(data?.error || 'Google Drive वर फाईल अपलोड करताना त्रुटी आली.');
-    }
-    return data.reportCopy;
+    return await uploadDirectToGoogleDriveAndSupabase({ sampleId, fileData, fileName, module, replacementReason }, authInfo);
   };
 
   initGoogleDriveAuth();
