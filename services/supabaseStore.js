@@ -9,14 +9,49 @@ const DEFAULT_STORAGE_BUCKET = 'nwbdcp-reports';
 const PAGE_SIZE = 1000;
 const UPSERT_CHUNK_SIZE = 400;
 
+// Exact table names in the user's Supabase PostgreSQL project
+export const SUPABASE_TABLES = {
+  subcenters: 'NVBDCP_Subcenters',
+  villages: 'NVBDCP_Villages',
+  employees: 'NVBDCP_Employees',
+  monthMaster: 'NVBDCP_MonthMaster',
+  bsDataEntry: 'NVBDCP_BsDataEntry',
+  villageDetails: 'NVBDCP_VillageDetails',
+  dengue: 'NVBDCP_DengueChikungunya',
+  transferHistory: 'NVBDCP_TransferHistory',
+  waterSources: 'NWBDCP_WaterSources',
+  sampleDispatches: 'NWBDCP_DispatchedSamples',
+  sampleResults: 'NWBDCP_SampleResults',
+  retests: 'NWBDCP_Retests',
+  auditLogs: 'NWBDCP_AuditLogs',
+  files: 'nwbdcp_files',
+  fileAuditLogs: 'nwbdcp_file_audit_logs'
+};
+
 let cachedClient = null;
 let cachedConfigKey = '';
+
+export function classifySupabaseKey(rawKey) {
+  const key = String(rawKey || '').trim();
+  if (!key) return 'missing';
+  if (key.startsWith('sb_publishable_')) return 'publishable';
+  if (key.startsWith('sb_secret_')) return 'secret';
+  if (key.startsWith('eyJ')) return 'jwt';
+  return 'unknown';
+}
+
+export function isSchemaMissingError(errOrMessage) {
+  const msg = typeof errOrMessage === 'string'
+    ? errOrMessage
+    : `${errOrMessage?.code || ''} ${errOrMessage?.message || ''}`;
+  return /PGRST205|Could not find the table|relation .* does not exist/i.test(msg);
+}
 
 export function getSupabaseConfig() {
   const url = String(process.env.SUPABASE_URL || '').trim();
   const serviceRoleKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const storageBucket = String(process.env.SUPABASE_STORAGE_BUCKET || DEFAULT_STORAGE_BUCKET).trim() || DEFAULT_STORAGE_BUCKET;
-  return { url, serviceRoleKey, storageBucket };
+  return { url, serviceRoleKey, storageBucket, keyType: classifySupabaseKey(serviceRoleKey) };
 }
 
 export function isSupabaseConfigured() {
@@ -43,16 +78,42 @@ export function getSupabaseClient() {
 }
 
 export function assertSupabaseConfigured() {
+  const { keyType } = getSupabaseConfig();
   const client = getSupabaseClient();
   if (!client) {
     const err = new Error(
-      'Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables and apply supabase/migrations/0001_initial_schema.sql.'
+      'Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables.'
     );
     err.code = 'SUPABASE_NOT_CONFIGURED';
     err.statusCode = 503;
     throw err;
   }
+  if (keyType === 'publishable') {
+    const err = new Error(
+      'SUPABASE_SERVICE_ROLE_KEY is currently set to a publishable key (sb_publishable_...). Replace it with your Supabase Secret API key (sb_secret_...) or legacy service_role key so server-side database access can bypass Row Level Security.'
+    );
+    err.code = 'SUPABASE_WRONG_KEY_TYPE';
+    err.statusCode = 503;
+    throw err;
+  }
   return client;
+}
+
+export async function verifySupabaseSchema() {
+  const client = assertSupabaseConfigured();
+  const { error } = await client.from(SUPABASE_TABLES.subcenters).select('id').limit(1);
+  if (error) {
+    if (isSchemaMissingError(error)) {
+      const err = new Error(
+        `Supabase table '${SUPABASE_TABLES.subcenters}' is missing (PGRST205). Verify the NVBDCP/NWBDCP tables exist in your Supabase database.`
+      );
+      err.code = 'SUPABASE_SCHEMA_MISSING';
+      err.statusCode = 503;
+      throw err;
+    }
+    throw new Error(`Supabase schema check failed: ${error.message}`);
+  }
+  return true;
 }
 
 // =========================================================================
@@ -81,6 +142,16 @@ export function toIsoString(val, fallback = null) {
 export function toInt(val, fallback = 0) {
   const n = parseInt(val, 10);
   return Number.isNaN(n) ? fallback : n;
+}
+
+export function deriveEmployeeCategory(designation = '', explicit = '') {
+  if (explicit) return String(explicit);
+  const d = String(designation || '');
+  const low = d.toLowerCase();
+  if (d.includes('आशा') || low.includes('asha')) return 'ASHA';
+  if (d.includes('सेविका') || low.includes('anm')) return 'ANM';
+  if (d.includes('वैद्यकीय') || d.includes('प्रा.आ.केंद्र') || low.includes('opd') || low.includes('mo')) return 'MO';
+  return 'MPW';
 }
 
 export function getMonthDocId(monthNameOrIdx) {
@@ -123,7 +194,7 @@ export function makeVillageDetailKey(v) {
 export function mapBsRowToDb(row) {
   return {
     id: String(row[0] || '').trim(),
-    entry_date: toIsoString(row[1], new Date().toISOString()),
+    date: toIsoString(row[1], new Date().toISOString()),
     upkendra: String(row[2] || ''),
     employee_name: String(row[3] || ''),
     designation: String(row[4] || ''),
@@ -139,7 +210,7 @@ export function mapBsRowToDb(row) {
 export function mapDbToBsRow(d) {
   return [
     d.id,
-    d.entry_date,
+    d.date,
     d.upkendra || '',
     d.employee_name || '',
     d.designation || '',
@@ -153,10 +224,10 @@ export function mapDbToBsRow(d) {
 
 export function mapVillageDetailToDb(v) {
   return {
-    row_key: makeVillageDetailKey(v),
+    id: makeVillageDetailKey(v),
     bs_id: String(v[0] || '').trim(),
     employee_name: String(v[1] || ''),
-    entry_date: toIsoString(v[2], new Date().toISOString()),
+    date: toIsoString(v[2], new Date().toISOString()),
     village_name: String(v[3] || ''),
     sample_count: toInt(v[4], 0),
     male_count: toInt(v[5], 0),
@@ -170,7 +241,7 @@ export function mapDbToVillageDetail(d) {
   return [
     d.bs_id,
     d.employee_name || '',
-    d.entry_date,
+    d.date,
     d.village_name || '',
     toInt(d.sample_count, 0),
     toInt(d.male_count, 0),
@@ -248,7 +319,6 @@ export function mapEmployeeToDb(emp) {
     upkendra: String(emp.upkendra || ''),
     employee_name: String(emp.employeeName || ''),
     designation: String(emp.designation || ''),
-    category: String(emp.category || ''),
     bs_code: String(emp.bsCode || ''),
     mobile: String(emp.mobile || ''),
     village_list: Array.isArray(emp.villageList) ? emp.villageList : [],
@@ -262,7 +332,7 @@ export function mapDbToEmployee(d) {
     upkendra: d.upkendra || '',
     employeeName: d.employee_name || '',
     designation: d.designation || '',
-    category: d.category || '',
+    category: deriveEmployeeCategory(d.designation, d.category),
     bsCode: d.bs_code || '',
     mobile: d.mobile || '',
     villageList: Array.isArray(d.village_list) ? d.village_list : [],
@@ -270,12 +340,8 @@ export function mapDbToEmployee(d) {
   };
 }
 
-export function mapMonthToDb(m, idx = null) {
-  const id = getMonthDocId(m.id || m.name || idx);
-  const sortOrder = typeof idx === 'number' ? idx + 1 : getMonthSortOrder(m.name || id);
+export function mapMonthToDb(m) {
   return {
-    id,
-    sort_order: sortOrder,
     name: String(m.name || ''),
     f1_start: toIsoString(m.f1Start),
     f1_end: toIsoString(m.f1End),
@@ -301,7 +367,7 @@ export function mapMonthToDb(m, idx = null) {
     prog_fever_cases: toInt(m.progFeverCases, 0),
     blood_smears: toInt(m.bloodSmears, 0),
     prog_blood_smears: toInt(m.progBloodSmears, 0),
-    blood_smears_manual: toInt(m.bloodSmearsManual, 0),
+    blood_smears_manual: Boolean(m.bloodSmearsManual),
     treated_cases: toInt(m.treatedCases, 0),
     prog_treated_cases: toInt(m.progTreatedCases, 0),
     chloroquine_spent: toInt(m.chloroquineSpent, 0),
@@ -324,8 +390,8 @@ export function mapMonthToDb(m, idx = null) {
 
 export function mapDbToMonth(d) {
   return {
-    id: d.id,
-    sortOrder: toInt(d.sort_order, 0),
+    id: getMonthDocId(d.name),
+    sortOrder: getMonthSortOrder(d.name),
     name: d.name || '',
     f1Start: d.f1_start || null,
     f1End: d.f1_end || null,
@@ -351,7 +417,7 @@ export function mapDbToMonth(d) {
     progFeverCases: toInt(d.prog_fever_cases, 0),
     bloodSmears: toInt(d.blood_smears, 0),
     progBloodSmears: toInt(d.prog_blood_smears, 0),
-    bloodSmearsManual: toInt(d.blood_smears_manual, 0),
+    bloodSmearsManual: Boolean(d.blood_smears_manual),
     treatedCases: toInt(d.treated_cases, 0),
     progTreatedCases: toInt(d.prog_treated_cases, 0),
     chloroquineSpent: toInt(d.chloroquine_spent, 0),
@@ -371,75 +437,54 @@ export function mapDbToMonth(d) {
   };
 }
 
+// Lossless encoding of all clinical & lab report fields inside NVBDCP_DengueChikungunya.lab_result
 export function mapDengueToDb(entry) {
   const payload = {};
   for (const [k, v] of Object.entries(entry || {})) {
     if (v !== undefined && k !== '_docId') payload[k] = v;
   }
+  const dengueRes = String(entry.dengueResult || 'Pending');
+  const chikRes = String(entry.chikungunyaResult || 'Pending');
   return {
     id: String(entry.id || `DENGUE_${Date.now()}`),
     patient_name: String(entry.patientName || ''),
-    mobile: String(entry.mobile || ''),
-    house_no: String(entry.houseNo || ''),
+    age: toInt(entry.age, 0),
+    gender: String(entry.sex || entry.gender || ''),
     village: String(entry.village || ''),
     upkendra: String(entry.upkendra || ''),
-    taluka: String(entry.taluka || 'AUSA'),
-    district: String(entry.district || 'LATUR'),
-    hospital_address: String(entry.hospitalAddress || ''),
-    patient_reg_no: String(entry.patientRegNo || ''),
-    ward_no: String(entry.wardNo || ''),
-    bed_no: String(entry.bedNo || ''),
-    age: toInt(entry.age, 0),
-    sex: String(entry.sex || entry.gender || ''),
-    date_onset: String(entry.dateOnset || ''),
-    sample_nature: String(entry.sampleNature || entry.sampleType || 'Serum'),
     date_collection: String(entry.dateCollection || entry.collectionDate || ''),
-    dengue_result: String(entry.dengueResult || 'Pending'),
-    dengue_test_type: String(entry.dengueTestType || ''),
-    dengue_report_ref: String(entry.dengueReportRef || ''),
-    dengue_report_date: String(entry.dengueReportDate || ''),
-    chikungunya_result: String(entry.chikungunyaResult || 'Pending'),
-    chikungunya_test_type: String(entry.chikungunyaTestType || ''),
-    chikungunya_report_ref: String(entry.chikungunyaReportRef || ''),
-    chikungunya_report_date: String(entry.chikungunyaReportDate || ''),
-    test_result: String(entry.testResult || 'Pending'),
-    sync_status: String(entry.syncStatus || 'SYNCED'),
-    payload,
+    date_reporting: String(entry.dengueReportDate || entry.chikungunyaReportDate || ''),
+    disease_type: `Dengue: ${dengueRes} | Chikungunya: ${chikRes}`,
+    lab_result: JSON.stringify(payload),
     updated_at: new Date().toISOString()
   };
 }
 
 export function mapDbToDengue(d) {
-  const base = d.payload && typeof d.payload === 'object' ? { ...d.payload } : {};
+  let base = {};
+  const raw = String(d.lab_result || '').trim();
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') base = parsed;
+    } catch {
+      base = {};
+    }
+  }
   return {
     ...base,
     id: d.id,
     patientName: d.patient_name || base.patientName || '',
-    mobile: d.mobile || base.mobile || '',
-    houseNo: d.house_no || base.houseNo || '',
+    age: toInt(d.age, base.age || 0),
+    sex: d.gender || base.sex || '',
     village: d.village || base.village || '',
     upkendra: d.upkendra || base.upkendra || '',
-    taluka: d.taluka || base.taluka || 'AUSA',
-    district: d.district || base.district || 'LATUR',
-    hospitalAddress: d.hospital_address || base.hospitalAddress || '',
-    patientRegNo: d.patient_reg_no || base.patientRegNo || '',
-    wardNo: d.ward_no || base.wardNo || '',
-    bedNo: d.bed_no || base.bedNo || '',
-    age: toInt(d.age, base.age || 0),
-    sex: d.sex || base.sex || '',
-    dateOnset: d.date_onset || base.dateOnset || '',
-    sampleNature: d.sample_nature || base.sampleNature || 'Serum',
     dateCollection: d.date_collection || base.dateCollection || '',
-    dengueResult: d.dengue_result || base.dengueResult || 'Pending',
-    dengueTestType: d.dengue_test_type || base.dengueTestType || '',
-    dengueReportRef: d.dengue_report_ref || base.dengueReportRef || '',
-    dengueReportDate: d.dengue_report_date || base.dengueReportDate || '',
-    chikungunyaResult: d.chikungunya_result || base.chikungunyaResult || 'Pending',
-    chikungunyaTestType: d.chikungunya_test_type || base.chikungunyaTestType || '',
-    chikungunyaReportRef: d.chikungunya_report_ref || base.chikungunyaReportRef || '',
-    chikungunyaReportDate: d.chikungunya_report_date || base.chikungunyaReportDate || '',
-    testResult: d.test_result || base.testResult || 'Pending',
-    syncStatus: d.sync_status || base.syncStatus || 'SYNCED',
+    dengueReportDate: base.dengueReportDate || d.date_reporting || '',
+    chikungunyaReportDate: base.chikungunyaReportDate || d.date_reporting || '',
+    dengueResult: base.dengueResult || (!raw.startsWith('{') && raw ? raw : 'Pending'),
+    chikungunyaResult: base.chikungunyaResult || 'Pending',
+    testResult: base.testResult || (!raw.startsWith('{') && raw ? raw : 'Pending'),
     updatedAt: d.updated_at || base.updatedAt || null
   };
 }
@@ -447,39 +492,34 @@ export function mapDbToDengue(d) {
 export function mapTransferToDb(t) {
   return {
     id: String(t.id || `TR_${Date.now()}`),
-    transfer_date: toIsoString(t.date || t.transferDate),
-    date_formatted: String(t.dateFormatted || ''),
     employee_id: String(t.employeeId || ''),
     employee_name: String(t.employeeName || ''),
-    designation: String(t.designation || ''),
-    from_upkendra: String(t.fromUpkendra || ''),
-    to_upkendra: String(t.toUpkendra || ''),
-    previous_villages: Array.isArray(t.previousVillages) ? t.previousVillages : [],
+    old_upkendra: String(t.fromUpkendra || t.oldUpkendra || ''),
+    new_upkendra: String(t.toUpkendra || t.newUpkendra || ''),
+    old_villages: Array.isArray(t.previousVillages) ? t.previousVillages : [],
     new_villages: Array.isArray(t.newVillages) ? t.newVillages : [],
-    bs_code: String(t.bsCode || ''),
-    reason: String(t.reason || ''),
+    old_bscode: String(t.oldBsCode || t.bsCode || ''),
+    new_bscode: String(t.bsCode || t.newBsCode || ''),
     order_no: String(t.orderNo || ''),
-    transferred_by: String(t.transferredBy || ''),
-    payload: t
+    reason: String(t.reason || ''),
+    transfer_date: toIsoString(t.date || t.transferDate)
   };
 }
 
 export function mapDbToTransfer(d) {
   return {
-    ...(d.payload && typeof d.payload === 'object' ? d.payload : {}),
     id: d.id,
-    dateFormatted: d.date_formatted || '',
+    date: d.transfer_date || null,
     employeeId: d.employee_id || '',
     employeeName: d.employee_name || '',
-    designation: d.designation || '',
-    fromUpkendra: d.from_upkendra || '',
-    toUpkendra: d.to_upkendra || '',
-    previousVillages: Array.isArray(d.previous_villages) ? d.previous_villages : [],
+    fromUpkendra: d.old_upkendra || '',
+    toUpkendra: d.new_upkendra || '',
+    previousVillages: Array.isArray(d.old_villages) ? d.old_villages : [],
     newVillages: Array.isArray(d.new_villages) ? d.new_villages : [],
-    bsCode: d.bs_code || '',
-    reason: d.reason || '',
+    oldBsCode: d.old_bscode || '',
+    bsCode: d.new_bscode || '',
     orderNo: d.order_no || '',
-    transferredBy: d.transferred_by || ''
+    reason: d.reason || ''
   };
 }
 
@@ -525,12 +565,14 @@ export function mapDbToWaterSource(d) {
 }
 
 export function mapSampleDispatchToDb(s) {
+  const sampleId = String(s.sampleId || s.id || '');
   return {
-    sample_id: String(s.sampleId || ''),
-    dispatch_sr_no: toInt(s.dispatchSrNo, 0),
+    id: sampleId,
+    sample_id: sampleId,
     source_id: String(s.sourceId || ''),
     source_code: String(s.sourceCode || ''),
     subcenter: String(s.subcenter || ''),
+    gram_panchayat: String(s.gramPanchayat || ''),
     village: String(s.village || ''),
     source_name: String(s.sourceName || ''),
     source_type: String(s.sourceType || ''),
@@ -547,32 +589,24 @@ export function mapSampleDispatchToDb(s) {
     lab_ref_no: String(s.labRefNo || ''),
     lab_remarks: String(s.labRemarks || ''),
     report_file_name: String(s.reportFileName || ''),
-    report_saved_file_name: String(s.reportSavedFileName || ''),
     report_file_url: String(s.reportFileUrl || ''),
     report_file_type: String(s.reportFileType || ''),
     report_file_size: String(s.reportFileSize || ''),
     report_uploaded_at: String(s.reportUploadedAt || ''),
-    report_uploaded_by: String(s.reportUploadedBy || ''),
-    storage_provider: String(s.storageProvider || ''),
-    storage_object_id: String(s.storageObjectId || ''),
-    report_copy: s.reportCopy || null,
-    report_history: Array.isArray(s.reportHistory) ? s.reportHistory : [],
-    history: Array.isArray(s.history) ? s.history : [],
-    created_date: String(s.createdDate || ''),
+    created_date: toIsoString(s.createdDate, new Date().toISOString()),
     created_by: String(s.createdBy || ''),
-    updated_date: String(s.updatedDate || ''),
-    updated_by: String(s.updatedBy || ''),
+    history: Array.isArray(s.history) ? s.history : [],
     updated_at: new Date().toISOString()
   };
 }
 
 export function mapDbToSampleDispatch(d) {
   return {
-    sampleId: d.sample_id,
-    dispatchSrNo: toInt(d.dispatch_sr_no, 0),
+    sampleId: d.sample_id || d.id,
     sourceId: d.source_id || '',
     sourceCode: d.source_code || '',
     subcenter: d.subcenter || '',
+    gramPanchayat: d.gram_panchayat || '',
     village: d.village || '',
     sourceName: d.source_name || '',
     sourceType: d.source_type || '',
@@ -589,74 +623,75 @@ export function mapDbToSampleDispatch(d) {
     labRefNo: d.lab_ref_no || '',
     labRemarks: d.lab_remarks || '',
     reportFileName: d.report_file_name || '',
-    reportSavedFileName: d.report_saved_file_name || '',
     reportFileUrl: d.report_file_url || '',
     reportFileType: d.report_file_type || '',
     reportFileSize: d.report_file_size || '',
     reportUploadedAt: d.report_uploaded_at || '',
-    reportUploadedBy: d.report_uploaded_by || '',
-    storageProvider: d.storage_provider || '',
-    storageObjectId: d.storage_object_id || '',
-    reportCopy: d.report_copy || null,
-    reportHistory: Array.isArray(d.report_history) ? d.report_history : [],
-    history: Array.isArray(d.history) ? d.history : [],
     createdDate: d.created_date || '',
     createdBy: d.created_by || '',
-    updatedDate: d.updated_date || '',
-    updatedBy: d.updated_by || ''
+    history: Array.isArray(d.history) ? d.history : []
   };
 }
 
 export function mapRetestToDb(rt) {
+  const id = String(rt.retestId || rt.id || `RET_${Date.now()}`);
   return {
-    retest_id: String(rt.retestId || ''),
+    id,
+    retest_id: id,
     original_sample_id: String(rt.originalSampleId || ''),
-    subcenter: String(rt.subcenter || ''),
-    village: String(rt.village || ''),
     source_id: String(rt.sourceId || ''),
-    source_name: String(rt.sourceName || ''),
-    source_type: String(rt.sourceType || ''),
-    ownership: String(rt.ownership || 'शासकीय'),
-    original_result: String(rt.originalResult || ''),
-    retest_collection_date: String(rt.retestCollectionDate || ''),
-    retest_dispatch_date: String(rt.retestDispatchDate || ''),
-    action_taken: String(rt.actionTaken || ''),
-    lab_name: String(rt.labName || ''),
-    remarks: String(rt.remarks || ''),
+    retest_sample_id: String(rt.retestSampleId || id),
+    retest_date: String(rt.retestDispatchDate || rt.retestDate || ''),
     retest_result: String(rt.retestResult || 'अहवाल अप्राप्त'),
-    retest_report_received_date: String(rt.retestReportReceivedDate || ''),
-    retest_lab_ref_no: String(rt.retestLabRefNo || ''),
-    lab_remarks: String(rt.labRemarks || ''),
-    created_date: String(rt.createdDate || ''),
+    retest_status: String(rt.retestStatus || 'पुनर्तपासणी पाठविली'),
+    corrective_action: JSON.stringify({
+      actionTaken: rt.actionTaken || '',
+      subcenter: rt.subcenter || '',
+      village: rt.village || '',
+      sourceName: rt.sourceName || '',
+      sourceType: rt.sourceType || '',
+      ownership: rt.ownership || 'शासकीय',
+      originalResult: rt.originalResult || '',
+      retestCollectionDate: rt.retestCollectionDate || '',
+      labName: rt.labName || '',
+      remarks: rt.remarks || '',
+      retestReportReceivedDate: rt.retestReportReceivedDate || '',
+      retestLabRefNo: rt.retestLabRefNo || '',
+      labRemarks: rt.labRemarks || ''
+    }),
     created_by: String(rt.createdBy || ''),
-    updated_date: String(rt.updatedDate || ''),
     updated_at: new Date().toISOString()
   };
 }
 
 export function mapDbToRetest(d) {
+  let extra = {};
+  const raw = String(d.corrective_action || '').trim();
+  if (raw.startsWith('{')) {
+    try { extra = JSON.parse(raw) || {}; } catch { extra = {}; }
+  }
   return {
-    retestId: d.retest_id,
+    retestId: d.retest_id || d.id,
     originalSampleId: d.original_sample_id || '',
-    subcenter: d.subcenter || '',
-    village: d.village || '',
     sourceId: d.source_id || '',
-    sourceName: d.source_name || '',
-    sourceType: d.source_type || '',
-    ownership: d.ownership || 'शासकीय',
-    originalResult: d.original_result || '',
-    retestCollectionDate: d.retest_collection_date || '',
-    retestDispatchDate: d.retest_dispatch_date || '',
-    actionTaken: d.action_taken || '',
-    labName: d.lab_name || '',
-    remarks: d.remarks || '',
+    retestSampleId: d.retest_sample_id || '',
+    retestDispatchDate: d.retest_date || '',
     retestResult: d.retest_result || 'अहवाल अप्राप्त',
-    retestReportReceivedDate: d.retest_report_received_date || '',
-    retestLabRefNo: d.retest_lab_ref_no || '',
-    labRemarks: d.lab_remarks || '',
-    createdDate: d.created_date || '',
-    createdBy: d.created_by || '',
-    updatedDate: d.updated_date || ''
+    retestStatus: d.retest_status || '',
+    actionTaken: extra.actionTaken || (!raw.startsWith('{') ? raw : ''),
+    subcenter: extra.subcenter || '',
+    village: extra.village || '',
+    sourceName: extra.sourceName || '',
+    sourceType: extra.sourceType || '',
+    ownership: extra.ownership || 'शासकीय',
+    originalResult: extra.originalResult || '',
+    retestCollectionDate: extra.retestCollectionDate || '',
+    labName: extra.labName || '',
+    remarks: extra.remarks || '',
+    retestReportReceivedDate: extra.retestReportReceivedDate || '',
+    retestLabRefNo: extra.retestLabRefNo || '',
+    labRemarks: extra.labRemarks || '',
+    createdBy: d.created_by || ''
   };
 }
 
@@ -665,8 +700,8 @@ export function mapAuditLogToDb(log) {
     id: String(log.id || `LOG_${Date.now()}`),
     action: String(log.action || ''),
     details: String(log.details || ''),
-    actor: String(log.user || log.actor || 'System'),
-    log_timestamp: toIsoString(log.timestamp, new Date().toISOString())
+    user_name: String(log.user || log.userName || log.actor || 'System'),
+    timestamp: toIsoString(log.timestamp, new Date().toISOString())
   };
 }
 
@@ -675,8 +710,8 @@ export function mapDbToAuditLog(d) {
     id: d.id,
     action: d.action || '',
     details: d.details || '',
-    user: d.actor || 'System',
-    timestamp: d.log_timestamp || new Date().toISOString()
+    user: d.user_name || 'System',
+    timestamp: d.timestamp || new Date().toISOString()
   };
 }
 
@@ -694,7 +729,12 @@ async function fetchAllRows(client, tableName, orderBy = null) {
     }
     const { data, error } = await q;
     if (error) {
-      throw new Error(`Supabase read failed on ${tableName}: ${error.message}`);
+      const wrapped = new Error(`Supabase read failed on ${tableName}: ${error.message}`);
+      if (isSchemaMissingError(error)) {
+        wrapped.code = 'SUPABASE_SCHEMA_MISSING';
+        wrapped.statusCode = 503;
+      }
+      throw wrapped;
     }
     if (!data || data.length === 0) break;
     all.push(...data);
@@ -710,7 +750,12 @@ async function upsertInChunks(client, tableName, rows, onConflict) {
     const chunk = rows.slice(i, i + UPSERT_CHUNK_SIZE);
     const { error } = await client.from(tableName).upsert(chunk, { onConflict });
     if (error) {
-      throw new Error(`Supabase upsert failed on ${tableName}: ${error.message}`);
+      const wrapped = new Error(`Supabase upsert failed on ${tableName}: ${error.message}`);
+      if (isSchemaMissingError(error)) {
+        wrapped.code = 'SUPABASE_SCHEMA_MISSING';
+        wrapped.statusCode = 503;
+      }
+      throw wrapped;
     }
   }
   return { success: true, count: rows.length };
@@ -723,35 +768,33 @@ async function upsertInChunks(client, tableName, rows, onConflict) {
 export async function fetchAllDataFromSupabase() {
   try {
     const client = assertSupabaseConfigured();
-    const [bsRows, vilRows, dengueRows, monthRows, subRows, empRows, vilMasterRows, transferRows, configRows] =
+    const [bsRows, vilRows, dengueRows, monthRows, subRows, empRows, vilMasterRows, transferRows] =
       await Promise.all([
-        fetchAllRows(client, 'bs_data_entry', { column: 'entry_date', ascending: true }),
-        fetchAllRows(client, 'village_details', { column: 'entry_date', ascending: true }),
-        fetchAllRows(client, 'dengue_chikungunya_entries', { column: 'updated_at', ascending: false }),
-        fetchAllRows(client, 'month_master', { column: 'sort_order', ascending: true }),
-        fetchAllRows(client, 'subcenter_master', { column: 'id', ascending: true }),
-        fetchAllRows(client, 'employee_master', { column: 'id', ascending: true }),
-        fetchAllRows(client, 'villages_master', { column: 'id', ascending: true }),
-        fetchAllRows(client, 'transfer_history', { column: 'transfer_date', ascending: false }),
-        fetchAllRows(client, 'app_config')
+        fetchAllRows(client, SUPABASE_TABLES.bsDataEntry, { column: 'date', ascending: true }),
+        fetchAllRows(client, SUPABASE_TABLES.villageDetails, { column: 'date', ascending: true }),
+        fetchAllRows(client, SUPABASE_TABLES.dengue, { column: 'updated_at', ascending: false }),
+        fetchAllRows(client, SUPABASE_TABLES.monthMaster),
+        fetchAllRows(client, SUPABASE_TABLES.subcenters, { column: 'id', ascending: true }),
+        fetchAllRows(client, SUPABASE_TABLES.employees, { column: 'id', ascending: true }),
+        fetchAllRows(client, SUPABASE_TABLES.villages, { column: 'id', ascending: true }),
+        fetchAllRows(client, SUPABASE_TABLES.transferHistory, { column: 'transfer_date', ascending: false })
       ]);
 
-    const configMap = {};
-    for (const c of configRows) {
-      configMap[c.config_key] = c.config_value;
-    }
+    const monthList = monthRows
+      .map(mapDbToMonth)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
 
     return {
       success: true,
       bsList: bsRows.map(mapDbToBsRow),
       villageList: vilRows.map(mapDbToVillageDetail),
       dengueList: dengueRows.map(mapDbToDengue),
-      monthList: monthRows.map(mapDbToMonth),
+      monthList,
       subcenterList: subRows.map(mapDbToSubcenter),
       employeeList: empRows.map(mapDbToEmployee),
       villageMasterList: vilMasterRows.map(mapDbToVillageMaster),
       transferList: transferRows.map(mapDbToTransfer),
-      configMap
+      configMap: {}
     };
   } catch (err) {
     console.error('[SupabaseStore] fetchAllDataFromSupabase error:', err.message);
@@ -762,7 +805,7 @@ export async function fetchAllDataFromSupabase() {
 export async function syncBsDataEntryToSupabase(bsEntry) {
   try {
     const client = assertSupabaseConfigured();
-    await upsertInChunks(client, 'bs_data_entry', [mapBsRowToDb(bsEntry)], 'id');
+    await upsertInChunks(client, SUPABASE_TABLES.bsDataEntry, [mapBsRowToDb(bsEntry)], 'id');
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncBsDataEntryToSupabase error:', err.message);
@@ -773,20 +816,27 @@ export async function syncBsDataEntryToSupabase(bsEntry) {
 export async function syncBatchBsAndVillageDetailsToSupabase(bsEntries = [], villageEntries = []) {
   try {
     const client = assertSupabaseConfigured();
-    const bsRows = bsEntries.filter(r => Array.isArray(r) && r[0]).map(mapBsRowToDb);
+    const bsMap = new Map();
+    for (const r of bsEntries) {
+      if (!Array.isArray(r) || !r[0]) continue;
+      const mapped = mapBsRowToDb(r);
+      bsMap.set(mapped.id, mapped);
+    }
+    const bsRows = Array.from(bsMap.values());
+
     const vilMap = new Map();
     for (const v of villageEntries) {
       if (!Array.isArray(v) || !v[0]) continue;
       const mapped = mapVillageDetailToDb(v);
-      vilMap.set(mapped.row_key, mapped);
+      vilMap.set(mapped.id, mapped);
     }
     const vilRows = Array.from(vilMap.values());
 
     if (bsRows.length > 0) {
-      await upsertInChunks(client, 'bs_data_entry', bsRows, 'id');
+      await upsertInChunks(client, SUPABASE_TABLES.bsDataEntry, bsRows, 'id');
     }
     if (vilRows.length > 0) {
-      await upsertInChunks(client, 'village_details', vilRows, 'row_key');
+      await upsertInChunks(client, SUPABASE_TABLES.villageDetails, vilRows, 'id');
     }
     return { success: true, count: bsRows.length + vilRows.length };
   } catch (err) {
@@ -798,9 +848,9 @@ export async function syncBatchBsAndVillageDetailsToSupabase(bsEntries = [], vil
 export async function deleteBsDataEntryFromSupabase(id) {
   try {
     const client = assertSupabaseConfigured();
-    const { error: bsErr } = await client.from('bs_data_entry').delete().eq('id', String(id));
+    const { error: bsErr } = await client.from(SUPABASE_TABLES.bsDataEntry).delete().eq('id', String(id));
     if (bsErr) throw new Error(bsErr.message);
-    const { error: vilErr } = await client.from('village_details').delete().eq('bs_id', String(id));
+    const { error: vilErr } = await client.from(SUPABASE_TABLES.villageDetails).delete().eq('bs_id', String(id));
     if (vilErr) throw new Error(vilErr.message);
     return { success: true };
   } catch (err) {
@@ -812,8 +862,10 @@ export async function deleteBsDataEntryFromSupabase(id) {
 export async function clearAllTransactionDataFromSupabase() {
   try {
     const client = assertSupabaseConfigured();
-    await client.from('village_details').delete().neq('row_key', '');
-    await client.from('bs_data_entry').delete().neq('id', '');
+    const { error: vErr } = await client.from(SUPABASE_TABLES.villageDetails).delete().neq('id', '');
+    if (vErr) throw new Error(vErr.message);
+    const { error: bErr } = await client.from(SUPABASE_TABLES.bsDataEntry).delete().neq('id', '');
+    if (bErr) throw new Error(bErr.message);
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] clearAllTransactionDataFromSupabase error:', err.message);
@@ -825,7 +877,7 @@ export async function syncDengueEntryToSupabase(entry) {
   try {
     const client = assertSupabaseConfigured();
     const row = mapDengueToDb(entry);
-    await upsertInChunks(client, 'dengue_chikungunya_entries', [row], 'id');
+    await upsertInChunks(client, SUPABASE_TABLES.dengue, [row], 'id');
     return { success: true, id: row.id };
   } catch (err) {
     console.error('[SupabaseStore] syncDengueEntryToSupabase error:', err.message);
@@ -837,8 +889,7 @@ export async function syncBatchDengueEntriesToSupabase(entriesArray) {
   try {
     const client = assertSupabaseConfigured();
     const rows = (entriesArray || []).filter(Boolean).map(mapDengueToDb);
-    const res = await upsertInChunks(client, 'dengue_chikungunya_entries', rows, 'id');
-    return res;
+    return await upsertInChunks(client, SUPABASE_TABLES.dengue, rows, 'id');
   } catch (err) {
     console.error('[SupabaseStore] syncBatchDengueEntriesToSupabase error:', err.message);
     return { success: false, code: err.code, error: err.message };
@@ -848,7 +899,7 @@ export async function syncBatchDengueEntriesToSupabase(entriesArray) {
 export async function deleteDengueEntryFromSupabase(id) {
   try {
     const client = assertSupabaseConfigured();
-    const { error } = await client.from('dengue_chikungunya_entries').delete().eq('id', String(id));
+    const { error } = await client.from(SUPABASE_TABLES.dengue).delete().eq('id', String(id));
     if (error) throw new Error(error.message);
     return { success: true, count: 1 };
   } catch (err) {
@@ -862,7 +913,7 @@ export async function deleteBatchDengueEntriesFromSupabase(idsArray) {
     const client = assertSupabaseConfigured();
     const ids = (idsArray || []).filter(Boolean).map(String);
     if (ids.length === 0) return { success: true, count: 0 };
-    const { error } = await client.from('dengue_chikungunya_entries').delete().in('id', ids);
+    const { error } = await client.from(SUPABASE_TABLES.dengue).delete().in('id', ids);
     if (error) throw new Error(error.message);
     return { success: true, count: ids.length };
   } catch (err) {
@@ -874,7 +925,7 @@ export async function deleteBatchDengueEntriesFromSupabase(idsArray) {
 export async function clearAllDengueEntriesFromSupabase() {
   try {
     const client = assertSupabaseConfigured();
-    const { error } = await client.from('dengue_chikungunya_entries').delete().neq('id', '');
+    const { error } = await client.from(SUPABASE_TABLES.dengue).delete().neq('id', '');
     if (error) throw new Error(error.message);
     return { success: true };
   } catch (err) {
@@ -886,7 +937,7 @@ export async function clearAllDengueEntriesFromSupabase() {
 export async function syncSubcenterMasterToSupabase(sc) {
   try {
     const client = assertSupabaseConfigured();
-    await upsertInChunks(client, 'subcenter_master', [mapSubcenterToDb(sc)], 'id');
+    await upsertInChunks(client, SUPABASE_TABLES.subcenters, [mapSubcenterToDb(sc)], 'id');
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncSubcenterMasterToSupabase error:', err.message);
@@ -897,7 +948,7 @@ export async function syncSubcenterMasterToSupabase(sc) {
 export async function deleteSubcenterFromSupabase(id) {
   try {
     const client = assertSupabaseConfigured();
-    const { error } = await client.from('subcenter_master').delete().eq('id', String(id));
+    const { error } = await client.from(SUPABASE_TABLES.subcenters).delete().eq('id', String(id));
     if (error) throw new Error(error.message);
     return { success: true };
   } catch (err) {
@@ -909,7 +960,7 @@ export async function deleteSubcenterFromSupabase(id) {
 export async function syncEmployeeMasterToSupabase(emp) {
   try {
     const client = assertSupabaseConfigured();
-    await upsertInChunks(client, 'employee_master', [mapEmployeeToDb(emp)], 'id');
+    await upsertInChunks(client, SUPABASE_TABLES.employees, [mapEmployeeToDb(emp)], 'id');
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncEmployeeMasterToSupabase error:', err.message);
@@ -920,7 +971,7 @@ export async function syncEmployeeMasterToSupabase(emp) {
 export async function deleteEmployeeFromSupabase(id) {
   try {
     const client = assertSupabaseConfigured();
-    const { error } = await client.from('employee_master').delete().eq('id', String(id));
+    const { error } = await client.from(SUPABASE_TABLES.employees).delete().eq('id', String(id));
     if (error) throw new Error(error.message);
     return { success: true };
   } catch (err) {
@@ -932,7 +983,7 @@ export async function deleteEmployeeFromSupabase(id) {
 export async function syncVillagesMasterToSupabase(vil) {
   try {
     const client = assertSupabaseConfigured();
-    await upsertInChunks(client, 'villages_master', [mapVillageMasterToDb(vil)], 'id');
+    await upsertInChunks(client, SUPABASE_TABLES.villages, [mapVillageMasterToDb(vil)], 'id');
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncVillagesMasterToSupabase error:', err.message);
@@ -943,7 +994,7 @@ export async function syncVillagesMasterToSupabase(vil) {
 export async function deleteVillageFromSupabase(id) {
   try {
     const client = assertSupabaseConfigured();
-    const { error } = await client.from('villages_master').delete().eq('id', String(id));
+    const { error } = await client.from(SUPABASE_TABLES.villages).delete().eq('id', String(id));
     if (error) throw new Error(error.message);
     return { success: true };
   } catch (err) {
@@ -955,8 +1006,8 @@ export async function deleteVillageFromSupabase(id) {
 export async function syncBatchMonthMasterToSupabase(monthMasterArray) {
   try {
     const client = assertSupabaseConfigured();
-    const rows = (monthMasterArray || []).map((m, idx) => mapMonthToDb(m, idx));
-    return await upsertInChunks(client, 'month_master', rows, 'id');
+    const rows = (monthMasterArray || []).map(mapMonthToDb);
+    return await upsertInChunks(client, SUPABASE_TABLES.monthMaster, rows, 'name');
   } catch (err) {
     console.error('[SupabaseStore] syncBatchMonthMasterToSupabase error:', err.message);
     return { success: false, code: err.code, error: err.message };
@@ -966,7 +1017,7 @@ export async function syncBatchMonthMasterToSupabase(monthMasterArray) {
 export async function syncTransferHistoryToSupabase(transferObj) {
   try {
     const client = assertSupabaseConfigured();
-    await upsertInChunks(client, 'transfer_history', [mapTransferToDb(transferObj)], 'id');
+    await upsertInChunks(client, SUPABASE_TABLES.transferHistory, [mapTransferToDb(transferObj)], 'id');
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncTransferHistoryToSupabase error:', err.message);
@@ -974,39 +1025,54 @@ export async function syncTransferHistoryToSupabase(transferObj) {
   }
 }
 
-export async function saveAppConfigToSupabase(configKey, configValue) {
-  try {
-    const client = assertSupabaseConfigured();
-    await upsertInChunks(
-      client,
-      'app_config',
-      [{ config_key: String(configKey), config_value: configValue ?? {}, updated_at: new Date().toISOString() }],
-      'config_key'
-    );
-    return { success: true };
-  } catch (err) {
-    console.error('[SupabaseStore] saveAppConfigToSupabase error:', err.message);
-    return { success: false, code: err.code, error: err.message };
-  }
+// Note: The user's Supabase schema does not have a separate app_config table.
+export async function saveAppConfigToSupabase() {
+  return { success: true, skipped: true };
 }
 
 // =========================================================================
-// NWBDCP WATER QUALITY & SUPABASE STORAGE OPERATIONS
+// NWBDCP WATER QUALITY & GOOGLE DRIVE FILE METADATA (IN SUPABASE)
 // =========================================================================
 
 export async function fetchAllNwbdcpFromSupabase() {
   try {
     const client = assertSupabaseConfigured();
-    const [sources, dispatches, retests, logs] = await Promise.all([
-      fetchAllRows(client, 'nwbdcp_water_sources', { column: 'id', ascending: true }),
-      fetchAllRows(client, 'nwbdcp_sample_dispatches', { column: 'dispatch_date', ascending: false }),
-      fetchAllRows(client, 'nwbdcp_retests', { column: 'retest_dispatch_date', ascending: false }),
-      fetchAllRows(client, 'nwbdcp_audit_logs', { column: 'log_timestamp', ascending: false })
+    const [sources, dispatches, retests, logs, files] = await Promise.all([
+      fetchAllRows(client, SUPABASE_TABLES.waterSources, { column: 'id', ascending: true }),
+      fetchAllRows(client, SUPABASE_TABLES.sampleDispatches, { column: 'dispatch_date', ascending: false }),
+      fetchAllRows(client, SUPABASE_TABLES.retests, { column: 'retest_date', ascending: false }),
+      fetchAllRows(client, SUPABASE_TABLES.auditLogs, { column: 'timestamp', ascending: false }),
+      fetchAllRows(client, SUPABASE_TABLES.files, { column: 'uploaded_at', ascending: false })
     ]);
+
+    const activeFileBySample = new Map();
+    for (const f of files) {
+      if (f.is_active !== false && f.sample_id && !activeFileBySample.has(f.sample_id)) {
+        activeFileBySample.set(f.sample_id, f);
+      }
+    }
+
+    const mappedDispatches = dispatches.map(d => {
+      const s = mapDbToSampleDispatch(d);
+      const file = activeFileBySample.get(s.sampleId);
+      if (file) {
+        s.reportFileName = file.file_name || s.reportFileName;
+        s.reportFileUrl = file.google_drive_url || s.reportFileUrl;
+        s.reportDownloadUrl = file.google_drive_download_url || '';
+        s.googleDriveFileId = file.google_drive_file_id || '';
+        s.reportFileType = file.file_type || s.reportFileType;
+        s.reportFileSize = file.file_size || s.reportFileSize;
+        s.reportUploadedAt = file.uploaded_at || s.reportUploadedAt;
+        s.reportUploadedBy = file.uploaded_by || '';
+        s.storageProvider = 'GOOGLE_DRIVE';
+      }
+      return s;
+    });
+
     return {
       success: true,
       waterSources: sources.map(mapDbToWaterSource),
-      sampleDispatches: dispatches.map(mapDbToSampleDispatch),
+      sampleDispatches: mappedDispatches,
       retests: retests.map(mapDbToRetest),
       auditLogs: logs.map(mapDbToAuditLog)
     };
@@ -1019,7 +1085,7 @@ export async function fetchAllNwbdcpFromSupabase() {
 export async function syncWaterSourceToSupabase(source) {
   try {
     const client = assertSupabaseConfigured();
-    await upsertInChunks(client, 'nwbdcp_water_sources', [mapWaterSourceToDb(source)], 'id');
+    await upsertInChunks(client, SUPABASE_TABLES.waterSources, [mapWaterSourceToDb(source)], 'id');
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncWaterSourceToSupabase error:', err.message);
@@ -1030,7 +1096,7 @@ export async function syncWaterSourceToSupabase(source) {
 export async function deleteWaterSourceFromSupabase(id) {
   try {
     const client = assertSupabaseConfigured();
-    const { error } = await client.from('nwbdcp_water_sources').delete().eq('id', String(id));
+    const { error } = await client.from(SUPABASE_TABLES.waterSources).delete().eq('id', String(id));
     if (error) throw new Error(error.message);
     return { success: true };
   } catch (err) {
@@ -1043,7 +1109,7 @@ export async function syncSampleDispatchesToSupabase(samplesArray) {
   try {
     const client = assertSupabaseConfigured();
     const rows = (samplesArray || []).filter(Boolean).map(mapSampleDispatchToDb);
-    return await upsertInChunks(client, 'nwbdcp_sample_dispatches', rows, 'sample_id');
+    return await upsertInChunks(client, SUPABASE_TABLES.sampleDispatches, rows, 'id');
   } catch (err) {
     console.error('[SupabaseStore] syncSampleDispatchesToSupabase error:', err.message);
     return { success: false, code: err.code, error: err.message };
@@ -1053,7 +1119,7 @@ export async function syncSampleDispatchesToSupabase(samplesArray) {
 export async function syncRetestToSupabase(retest) {
   try {
     const client = assertSupabaseConfigured();
-    await upsertInChunks(client, 'nwbdcp_retests', [mapRetestToDb(retest)], 'retest_id');
+    await upsertInChunks(client, SUPABASE_TABLES.retests, [mapRetestToDb(retest)], 'id');
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncRetestToSupabase error:', err.message);
@@ -1064,7 +1130,7 @@ export async function syncRetestToSupabase(retest) {
 export async function syncAuditLogToSupabase(logEntry) {
   try {
     const client = assertSupabaseConfigured();
-    await upsertInChunks(client, 'nwbdcp_audit_logs', [mapAuditLogToDb(logEntry)], 'id');
+    await upsertInChunks(client, SUPABASE_TABLES.auditLogs, [mapAuditLogToDb(logEntry)], 'id');
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncAuditLogToSupabase error:', err.message);
@@ -1072,93 +1138,113 @@ export async function syncAuditLogToSupabase(logEntry) {
   }
 }
 
-export async function uploadNwbdcpReportFileToSupabase({ sampleId, fileName, fileBuffer, ext, mimeType, user = 'Web User' }) {
+export async function recordGoogleDriveFileInSupabase({
+  sampleId,
+  module = 'NWBDCP',
+  driveFileId,
+  fileName,
+  webViewLink,
+  webContentLink,
+  mimeType,
+  fileType,
+  fileSize,
+  folderPath,
+  uploadedAt,
+  uploadedBy = 'Google Drive User',
+  replacementReason = ''
+}) {
   const client = assertSupabaseConfigured();
-  const { storageBucket } = getSupabaseConfig();
+  const cleanSampleId = String(sampleId || `GENERIC_${Date.now()}`).trim();
+  const newRowId = `FILE_${cleanSampleId.replace(/[^a-zA-Z0-9_\-]/g, '_')}_${Date.now()}`;
+  const nowIso = uploadedAt || new Date().toISOString();
 
-  const cleanSampleId = String(sampleId || `GENERIC_${Date.now()}`).replace(/[^a-zA-Z0-9_\-]/g, '_');
-  const todayYear = new Date().getFullYear();
-  const todayMonth = String(new Date().getMonth() + 1).padStart(2, '0');
-  const storageObjectId = `NWBDCP_REP_${cleanSampleId}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-  const savedFileName = `REP_${cleanSampleId}_${Date.now()}.${ext}`;
-  const storagePath = `${todayYear}/${todayMonth}/${cleanSampleId}/${savedFileName}`;
+  // Check if an active file already exists for this sample so we can mark it inactive & audit-log replacement
+  const { data: existingFiles } = await client
+    .from(SUPABASE_TABLES.files)
+    .select('id, google_drive_file_id, file_name')
+    .eq('sample_id', cleanSampleId)
+    .eq('is_active', true);
 
-  const { error: uploadError } = await client.storage
-    .from(storageBucket)
-    .upload(storagePath, fileBuffer, { contentType: mimeType, upsert: false });
+  if (Array.isArray(existingFiles) && existingFiles.length > 0) {
+    const oldFile = existingFiles[0];
+    await client
+      .from(SUPABASE_TABLES.files)
+      .update({ is_active: false, updated_at: nowIso })
+      .eq('sample_id', cleanSampleId)
+      .eq('is_active', true);
 
-  if (uploadError) {
-    throw new Error(`Supabase Storage upload failed: ${uploadError.message}`);
+    await client.from(SUPABASE_TABLES.fileAuditLogs).insert([{
+      id: `FAUDIT_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      sample_id: cleanSampleId,
+      module,
+      old_file_id: oldFile.google_drive_file_id || oldFile.id,
+      new_file_id: driveFileId,
+      old_file_name: oldFile.file_name || '',
+      new_file_name: fileName,
+      uploaded_by: uploadedBy,
+      upload_datetime: nowIso,
+      replacement_reason: replacementReason || 'Replaced report copy'
+    }]);
   }
 
-  const fileSizeFormatted = fileBuffer.length > 1024 * 1024
-    ? `${(fileBuffer.length / (1024 * 1024)).toFixed(2)} MB`
-    : `${(fileBuffer.length / 1024).toFixed(1)} KB`;
-
-  const uploadedAt = new Date().toISOString();
   const metaRow = {
-    storage_object_id: storageObjectId,
+    id: newRowId,
     sample_id: cleanSampleId,
+    module,
+    file_type: String(fileType || 'PDF').toUpperCase(),
     file_name: fileName,
-    saved_file_name: savedFileName,
-    storage_bucket: storageBucket,
-    storage_path: storagePath,
-    file_type: ext.toUpperCase(),
-    file_size: fileSizeFormatted,
-    file_size_bytes: fileBuffer.length,
-    mime_type: mimeType,
-    storage_provider: 'SUPABASE_STORAGE',
-    uploaded_at: uploadedAt,
-    uploaded_by: user
+    google_drive_file_id: driveFileId,
+    google_drive_url: webViewLink,
+    google_drive_download_url: webContentLink,
+    mime_type: mimeType || 'application/octet-stream',
+    file_size: fileSize || '',
+    folder_path: folderPath || 'PHC_Bhada_NWBDCP_Reports',
+    uploaded_at: nowIso,
+    uploaded_by: uploadedBy,
+    is_active: true,
+    updated_at: nowIso
   };
 
-  const { error: metaError } = await client
-    .from('nwbdcp_report_files')
-    .upsert([metaRow], { onConflict: 'storage_object_id' });
-
-  if (metaError) {
-    throw new Error(`Supabase report metadata insert failed: ${metaError.message}`);
+  const { error: insertErr } = await client.from(SUPABASE_TABLES.files).upsert([metaRow], { onConflict: 'id' });
+  if (insertErr) {
+    throw new Error(`Supabase nwbdcp_files insert failed: ${insertErr.message}`);
   }
 
   return {
     reportFileName: fileName,
-    reportSavedFileName: savedFileName,
-    reportFileUrl: `/api/nwbdcp/report-file/${storageObjectId}`,
-    reportFileType: ext.toUpperCase(),
-    reportFileSize: fileSizeFormatted,
-    reportUploadedAt: uploadedAt,
-    reportUploadedBy: user,
-    storageProvider: 'SUPABASE_STORAGE',
-    storageObjectId,
-    mimeType
+    reportFileUrl: webViewLink,
+    reportDownloadUrl: webContentLink,
+    googleDriveFileId: driveFileId,
+    reportFileType: String(fileType || 'PDF').toUpperCase(),
+    reportFileSize: fileSize || '',
+    reportUploadedAt: nowIso,
+    reportUploadedBy: uploadedBy,
+    storageProvider: 'GOOGLE_DRIVE',
+    storageObjectId: driveFileId,
+    mimeType: mimeType || 'application/octet-stream'
   };
 }
 
-export async function downloadNwbdcpReportFileFromSupabase(storageObjectId) {
+export async function getGoogleDriveFileMetaFromSupabase(driveFileId) {
   const client = assertSupabaseConfigured();
-  const safeId = String(storageObjectId || '').replace(/[^a-zA-Z0-9_\-]/g, '');
+  const safeId = String(driveFileId || '').trim();
   if (!safeId) return null;
-
-  const { data: meta, error: metaError } = await client
-    .from('nwbdcp_report_files')
+  const { data } = await client
+    .from(SUPABASE_TABLES.files)
     .select('*')
-    .eq('storage_object_id', safeId)
+    .or(`google_drive_file_id.eq.${safeId},id.eq.${safeId}`)
+    .limit(1)
     .maybeSingle();
+  return data || null;
+}
 
-  if (metaError || !meta) return null;
+// Keep legacy exports for compatibility during transition (Google Drive is now the file store).
+export async function uploadNwbdcpReportFileToSupabase() {
+  throw new Error('Uploaded files are stored in Google Drive. Use /api/nwbdcp/upload-report-copy with a Google Sign-In token.');
+}
 
-  const { data: blob, error: dlError } = await client.storage
-    .from(meta.storage_bucket || DEFAULT_STORAGE_BUCKET)
-    .download(meta.storage_path);
-
-  if (dlError || !blob) return null;
-
-  const arrayBuffer = await blob.arrayBuffer();
-  return {
-    buffer: Buffer.from(arrayBuffer),
-    mimeType: meta.mime_type || 'application/octet-stream',
-    fileName: meta.file_name || `${safeId}.pdf`
-  };
+export async function downloadNwbdcpReportFileFromSupabase(id) {
+  return getGoogleDriveFileMetaFromSupabase(id);
 }
 
 // =========================================================================
@@ -1180,60 +1266,54 @@ export async function transferAllDataToSupabase(storeData = {}) {
       waterSourceCount: 0,
       sampleDispatchCount: 0,
       retestCount: 0,
-      auditLogCount: 0,
-      configCount: 0
+      auditLogCount: 0
     };
 
     if (Array.isArray(storeData.subcenterMaster) && storeData.subcenterMaster.length) {
-      results.subcenterCount = (await upsertInChunks(client, 'subcenter_master', storeData.subcenterMaster.map(mapSubcenterToDb), 'id')).count;
+      results.subcenterCount = (await upsertInChunks(client, SUPABASE_TABLES.subcenters, storeData.subcenterMaster.map(mapSubcenterToDb), 'id')).count;
     }
     if (Array.isArray(storeData.villagesMaster) && storeData.villagesMaster.length) {
-      results.villageMasterCount = (await upsertInChunks(client, 'villages_master', storeData.villagesMaster.map(mapVillageMasterToDb), 'id')).count;
+      results.villageMasterCount = (await upsertInChunks(client, SUPABASE_TABLES.villages, storeData.villagesMaster.map(mapVillageMasterToDb), 'id')).count;
     }
     if (Array.isArray(storeData.employeeMaster) && storeData.employeeMaster.length) {
-      results.employeeCount = (await upsertInChunks(client, 'employee_master', storeData.employeeMaster.map(mapEmployeeToDb), 'id')).count;
+      results.employeeCount = (await upsertInChunks(client, SUPABASE_TABLES.employees, storeData.employeeMaster.map(mapEmployeeToDb), 'id')).count;
     }
     if (Array.isArray(storeData.transferHistory) && storeData.transferHistory.length) {
-      results.transferHistoryCount = (await upsertInChunks(client, 'transfer_history', storeData.transferHistory.map(mapTransferToDb), 'id')).count;
+      results.transferHistoryCount = (await upsertInChunks(client, SUPABASE_TABLES.transferHistory, storeData.transferHistory.map(mapTransferToDb), 'id')).count;
     }
     if (Array.isArray(storeData.monthMaster) && storeData.monthMaster.length) {
-      results.monthMasterCount = (await upsertInChunks(client, 'month_master', storeData.monthMaster.map((m, i) => mapMonthToDb(m, i)), 'id')).count;
+      results.monthMasterCount = (await upsertInChunks(client, SUPABASE_TABLES.monthMaster, storeData.monthMaster.map(mapMonthToDb), 'name')).count;
     }
     if (Array.isArray(storeData.bsDataEntry) && storeData.bsDataEntry.length) {
       const seen = new Map();
-      storeData.bsDataEntry.filter(r => Array.isArray(r) && r[0]).forEach(r => seen.set(String(r[0]), mapBsRowToDb(r)));
-      results.bsDataCount = (await upsertInChunks(client, 'bs_data_entry', Array.from(seen.values()), 'id')).count;
+      storeData.bsDataEntry.filter(r => Array.isArray(r) && r[0]).forEach(r => {
+        const mapped = mapBsRowToDb(r);
+        seen.set(mapped.id, mapped);
+      });
+      results.bsDataCount = (await upsertInChunks(client, SUPABASE_TABLES.bsDataEntry, Array.from(seen.values()), 'id')).count;
     }
     if (Array.isArray(storeData.villageDetails) && storeData.villageDetails.length) {
       const seen = new Map();
       storeData.villageDetails.filter(v => Array.isArray(v) && v[0]).forEach(v => {
         const mapped = mapVillageDetailToDb(v);
-        seen.set(mapped.row_key, mapped);
+        seen.set(mapped.id, mapped);
       });
-      results.villageDetailCount = (await upsertInChunks(client, 'village_details', Array.from(seen.values()), 'row_key')).count;
+      results.villageDetailCount = (await upsertInChunks(client, SUPABASE_TABLES.villageDetails, Array.from(seen.values()), 'id')).count;
     }
     if (Array.isArray(storeData.dengueChikungunyaEntries) && storeData.dengueChikungunyaEntries.length) {
-      results.dengueCount = (await upsertInChunks(client, 'dengue_chikungunya_entries', storeData.dengueChikungunyaEntries.map(mapDengueToDb), 'id')).count;
-    }
-    if (storeData.googleSheetConfig && typeof storeData.googleSheetConfig === 'object') {
-      await upsertInChunks(client, 'app_config', [{
-        config_key: 'googleSheetConfig',
-        config_value: storeData.googleSheetConfig,
-        updated_at: new Date().toISOString()
-      }], 'config_key');
-      results.configCount = 1;
+      results.dengueCount = (await upsertInChunks(client, SUPABASE_TABLES.dengue, storeData.dengueChikungunyaEntries.map(mapDengueToDb), 'id')).count;
     }
     if (Array.isArray(storeData.waterSources) && storeData.waterSources.length) {
-      results.waterSourceCount = (await upsertInChunks(client, 'nwbdcp_water_sources', storeData.waterSources.map(mapWaterSourceToDb), 'id')).count;
+      results.waterSourceCount = (await upsertInChunks(client, SUPABASE_TABLES.waterSources, storeData.waterSources.map(mapWaterSourceToDb), 'id')).count;
     }
     if (Array.isArray(storeData.sampleDispatches) && storeData.sampleDispatches.length) {
-      results.sampleDispatchCount = (await upsertInChunks(client, 'nwbdcp_sample_dispatches', storeData.sampleDispatches.map(mapSampleDispatchToDb), 'sample_id')).count;
+      results.sampleDispatchCount = (await upsertInChunks(client, SUPABASE_TABLES.sampleDispatches, storeData.sampleDispatches.map(mapSampleDispatchToDb), 'id')).count;
     }
     if (Array.isArray(storeData.retests) && storeData.retests.length) {
-      results.retestCount = (await upsertInChunks(client, 'nwbdcp_retests', storeData.retests.map(mapRetestToDb), 'retest_id')).count;
+      results.retestCount = (await upsertInChunks(client, SUPABASE_TABLES.retests, storeData.retests.map(mapRetestToDb), 'id')).count;
     }
     if (Array.isArray(storeData.auditLogs) && storeData.auditLogs.length) {
-      results.auditLogCount = (await upsertInChunks(client, 'nwbdcp_audit_logs', storeData.auditLogs.map(mapAuditLogToDb), 'id')).count;
+      results.auditLogCount = (await upsertInChunks(client, SUPABASE_TABLES.auditLogs, storeData.auditLogs.map(mapAuditLogToDb), 'id')).count;
     }
 
     return { success: true, results };

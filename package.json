@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node server.js",
     "build": "mkdir -p dist/js && cp node_modules/xlsx/dist/xlsx.full.min.js dist/js/xlsx.full.min.js && cp index.html dist/index.html && cp Form.html dist/Form.html",
-    "lint": "node -c server.js && node -c data/store.js && node -c services/supabaseStore.js && node -c services/nwbdcpStore.js && node -c services/reports.js",
+    "lint": "node -c server.js && node -c data/store.js && node -c services/supabaseStore.js && node -c services/googleDriveService.js && node -c services/nwbdcpStore.js && node -c services/reports.js",
     "start": "node server.js",
     "migrate:supabase": "node scripts/migrateToSupabase.js",
     "generate:supabase-seed": "node scripts/generateSupabaseSeed.js"

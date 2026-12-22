@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import {
   isSupabaseConfigured,
   assertSupabaseConfigured,
+  classifySupabaseKey,
+  isSchemaMissingError,
   mapBsRowToDb,
   mapDbToBsRow,
   mapVillageDetailToDb,
@@ -46,6 +48,32 @@ test('unconfigured Supabase throws 503 SUPABASE_NOT_CONFIGURED', () => {
   }
 });
 
+test('classifySupabaseKey and assertSupabaseConfigured reject publishable keys', () => {
+  assert.equal(classifySupabaseKey(''), 'missing');
+  assert.equal(classifySupabaseKey('sb_publishable_abc123'), 'publishable');
+  assert.equal(classifySupabaseKey('sb_secret_abc123'), 'secret');
+  assert.equal(classifySupabaseKey('eyJhbGciOiJIUzI1NiJ9.foo.bar'), 'jwt');
+  assert.equal(isSchemaMissingError({ code: 'PGRST205', message: "Could not find the table 'public.month_master' in the schema cache" }), true);
+  assert.equal(isSchemaMissingError({ code: '42P01', message: 'relation "public.month_master" does not exist' }), true);
+  assert.equal(isSchemaMissingError({ code: '23505', message: 'duplicate key value' }), false);
+
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_publishable_wrong_key_type';
+  try {
+    assert.throws(
+      () => assertSupabaseConfigured(),
+      (err) => err.code === 'SUPABASE_WRONG_KEY_TYPE' && err.statusCode === 503
+    );
+  } finally {
+    if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl;
+    else delete process.env.SUPABASE_URL;
+    if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+    else delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  }
+});
+
 test('all records in data/db.json and data/nwbdcp_db.json round-trip losslessly through Supabase mappers', () => {
   const db = JSON.parse(fs.readFileSync('data/db.json', 'utf8'));
   const nw = JSON.parse(fs.readFileSync('data/nwbdcp_db.json', 'utf8'));
@@ -69,9 +97,9 @@ test('all records in data/db.json and data/nwbdcp_db.json round-trip losslessly 
   const vdSeen = new Set();
   for (const v of db.villageDetails) {
     const mapped = mapVillageDetailToDb(v);
-    assert.ok(mapped.row_key, 'village_details row_key required');
-    assert.ok(!vdSeen.has(mapped.row_key), `duplicate village_details row_key: ${mapped.row_key}`);
-    vdSeen.add(mapped.row_key);
+    assert.ok(mapped.id, 'NVBDCP_VillageDetails id required');
+    assert.ok(!vdSeen.has(mapped.id), `duplicate NVBDCP_VillageDetails id: ${mapped.id}`);
+    vdSeen.add(mapped.id);
     const back = mapDbToVillageDetail(mapped);
     assert.equal(back[0], v[0]);
     assert.equal(back[3], v[3]);

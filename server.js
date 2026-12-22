@@ -32,6 +32,15 @@ function sendExportData(req, res, filenameBase, headers, rawRows, sheetName = 'D
   try {
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet([headers, ...cleanRows]);
+    // Auto-size columns so Devanagari headers and sample values fit comfortably in Excel
+    ws['!cols'] = headers.map((h, colIdx) => {
+      let maxLen = String(h || '').length;
+      cleanRows.forEach(row => {
+        const len = String(row[colIdx] || '').length;
+        if (len > maxLen) maxLen = len;
+      });
+      return { wch: Math.min(Math.max(maxLen + 4, 14), 48) };
+    });
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
     const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
@@ -143,6 +152,8 @@ import {
 
 import {
   isSupabaseConfigured,
+  getSupabaseConfig,
+  verifySupabaseSchema,
   getMonthDocId,
   fetchAllDataFromSupabase,
   fetchAllNwbdcpFromSupabase,
@@ -168,11 +179,19 @@ import {
   syncSampleDispatchesToSupabase,
   syncRetestToSupabase,
   syncAuditLogToSupabase,
+  recordGoogleDriveFileInSupabase,
+  getGoogleDriveFileMetaFromSupabase,
   transferAllDataToSupabase
 } from './services/supabaseStore.js';
+import {
+  extractBearerToken,
+  uploadFileToGoogleDrive
+} from './services/googleDriveService.js';
 
 let lastSupabaseSyncTime = 0;
+let lastSupabaseError = null;
 const SUPABASE_SYNC_CACHE_MS = 1000;
+const SUPABASE_ERROR_CACHE_MS = 10000;
 
 function supabaseNotConfiguredResponse() {
   return {
@@ -187,20 +206,27 @@ export async function syncAllDataFromSupabase(force = false) {
     return supabaseNotConfiguredResponse();
   }
   const now = Date.now();
-  if (!force && (now - lastSupabaseSyncTime < SUPABASE_SYNC_CACHE_MS)) {
+  if (!force && lastSupabaseError && (now - lastSupabaseSyncTime < SUPABASE_ERROR_CACHE_MS)) {
+    return lastSupabaseError;
+  }
+  if (!force && !lastSupabaseError && (now - lastSupabaseSyncTime < SUPABASE_SYNC_CACHE_MS)) {
     return { success: true, cached: true };
   }
   lastSupabaseSyncTime = now;
 
   try {
+    // Fast single-query gate: catches wrong key type (sb_publishable_) or missing tables (PGRST205) cleanly
+    await verifySupabaseSchema();
+
     const [sbData, nwData] = await Promise.all([
       fetchAllDataFromSupabase(),
       fetchAllNwbdcpFromSupabase()
     ]);
 
     if (!sbData || !sbData.success) {
+      lastSupabaseError = { success: false, code: sbData?.code, error: sbData?.error };
       console.warn('[Server] Supabase fetch failed:', sbData?.error);
-      return { success: false, code: sbData?.code, error: sbData?.error };
+      return lastSupabaseError;
     }
 
     const parseDateLocal = (val) => {
@@ -313,11 +339,13 @@ export async function syncAllDataFromSupabase(force = false) {
 
     backfillBsDataEmployeeNames();
     recalculateAllMonthProgressives();
+    lastSupabaseError = null;
     console.log(`[Server] Synced from Supabase: ${bsDataEntry.length} BS, ${villageDetails.length} villages, ${nwbdcpWaterSources.length} water sources.`);
     return { success: true };
   } catch (err) {
-    console.error('[Server] Error syncing from Supabase:', err);
-    return { success: false, error: err.message };
+    lastSupabaseError = { success: false, code: err.code || 'SUPABASE_ERROR', error: err.message };
+    console.error(`[Server] Supabase sync error (${lastSupabaseError.code}):`, err.message);
+    return lastSupabaseError;
   }
 }
 
@@ -359,9 +387,28 @@ app.get('/defaultData.js', (req, res) => {
   res.send('window.DEFAULT_DB_SNAPSHOT = {};\n');
 });
 
+// Serve public Firebase client config for client-side Google Sign-In (Drive OAuth)
+app.get('/firebase-applet-config.json', (req, res) => {
+  const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
+  if (fs.existsSync(cfgPath)) {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.sendFile(cfgPath);
+  }
+  return res.status(404).json({ error: 'Firebase client config not found' });
+});
+
 // RPC health/info endpoint
 app.get('/api/rpc', (req, res) => {
-  res.json({ status: 'ok', service: 'PHC Bhada Malaria RPC API', backend: 'supabase', configured: isSupabaseConfigured() });
+  const { keyType } = getSupabaseConfig();
+  res.json({
+    status: 'ok',
+    service: 'PHC Bhada Malaria RPC API',
+    backend: 'supabase',
+    configured: isSupabaseConfigured(),
+    keyType,
+    schemaReady: isSupabaseConfigured() && lastSupabaseError === null,
+    lastErrorCode: lastSupabaseError?.code || null
+  });
 });
 
 // View generated reports (HTML / Print View)
@@ -747,6 +794,93 @@ app.get(['/api/download-dengue-english-template', '/dengue_chikungunya_sample_te
   }
 });
 
+// Download official Excel (.xlsx) / CSV upload templates for the Data Upload Center
+const UPLOAD_TEMPLATES = {
+  bsdata: {
+    filename: 'NVBDCP_BsDataEntry_Upload_Template',
+    sheetName: 'BsDataEntry',
+    headers: ['BS ID', 'दिनांक', 'उपकेंद्र', 'कर्मचारी नाव', 'पद', 'BS Code', 'बंडल क्र.', 'पासून', 'पर्यंत', 'एकूण'],
+    rows: [
+      ['BS_20260105_54S4_1', '05-01-2026', 'मंगरूळ', 'श्री शिंदे एस एम', 'आरोग्य सेवक (MPW)', '54S4', 'B_2026_1', 1, 14, 14],
+      ['BS_20260111_54F6V3_2', '11-01-2026', 'आलमला', 'श्रीमती पुनम रावसाहेब काळे', 'आशा स्वयंसेविका (ASHA)', '54F6V3', 'B_2026_2', 1, 10, 10],
+      ['BS_20260218_54S1_3', '18-02-2026', 'भादा', 'श्री सुर्यवंशी एस. आर.', 'आरोग्य सेवक (MPW)', '54S1', 'B_2026_3', 1, 15, 15]
+    ]
+  },
+  village: {
+    filename: 'NVBDCP_VillageDetails_Upload_Template',
+    sheetName: 'VillageDetails',
+    headers: ['BS ID', 'कर्मचारी नाव', 'दिनांक', 'गाव', 'एकूण नमुने', 'पुरुष', 'स्त्री', 'उपकेंद्र'],
+    rows: [
+      ['BS_20260105_54S4_1', 'श्री शिंदे एस एम', '05-01-2026', 'मंगरूळ', 14, 7, 7, 'मंगरूळ'],
+      ['BS_20260111_54F6V3_2', 'श्रीमती पुनम रावसाहेब काळे', '11-01-2026', 'आलमला', 10, 5, 5, 'आलमला'],
+      ['BS_20260218_54S1_3', 'श्री सुर्यवंशी एस. आर.', '18-02-2026', 'भादा', 15, 8, 7, 'भादा']
+    ]
+  },
+  month: {
+    filename: 'NVBDCP_MonthMaster_Upload_Template',
+    sheetName: 'MonthMaster',
+    headers: [
+      'महिना', 'नवीन OPD', 'प्र. नवीन OPD',
+      'MPW गृहभेटी', 'प्र. MPW गृहभेटी',
+      'ANM गृहभेटी', 'प्र. ANM गृहभेटी',
+      'आशा गृहभेटी', 'प्र. आशा गृहभेटी',
+      'तापाचे रुग्ण', 'प्र. तापाचे रुग्ण',
+      'रक्त नमुणे', 'प्र. रक्त नमुणे',
+      'उपचारीत रुग्ण', 'प्र. उपचारीत रुग्ण',
+      'क्लोरोक्वीन खर्च', 'प्र. क्लोरोक्वीन खर्च',
+      'FN1', 'FN2'
+    ],
+    rows: [
+      ['जानेवारी २०२६', 2450, 2450, 1200, 1200, 980, 980, 1450, 1450, 142, 142, 138, 138, 0, 0, 0, 0, '01-01-2026 ते 15-01-2026', '16-01-2026 ते 31-01-2026'],
+      ['फेब्रुवारी २०२६', 2380, 4830, 1150, 2350, 920, 1900, 1390, 2840, 135, 277, 130, 268, 1, 1, 4, 4, '01-02-2026 ते 15-02-2026', '16-02-2026 ते 28-02-2026']
+    ]
+  },
+  master: {
+    filename: 'NVBDCP_MasterData_Employees_Upload_Template',
+    sheetName: 'MasterData',
+    headers: ['उपकेंद्र', 'कर्मचारी नाव', 'पदनाम', 'BS Code', 'गावांची यादी'],
+    rows: [
+      ['आलमला', 'श्रीमती पुनम रावसाहेब काळे', 'आशा स्वयंसेविका (ASHA)', '54F6V3', 'आलमला'],
+      ['भेटा', 'श्री परमेश्वर काळे', 'आरोग्य सेवक (MPW)', '54S3', 'भेटा, आंदोरा, वडजी, नाव्होली'],
+      ['लखनगाव', 'श्रीमती जगताप ए टी', 'आरोग्य सेविका (ANM)', '54F7', 'लखनगांव, सत्तधरवाडी, उटी बु., सोनपट्टी तांडा'],
+      ['मंगरूळ', 'श्री शिंदे एस एम', 'आरोग्य सेवक (MPW)', '54S4', 'मंगरूळ, कासार जवळगा, बोरगाव, हाळदुर्ग, शिंदेवाडी']
+    ]
+  },
+  dengue: {
+    filename: 'NVBDCP_Dengue_Chikungunya_Upload_Template',
+    sheetName: 'Dengue_Chikungunya',
+    headers: [
+      'आयडी (ID)', 'रुग्णाचे नाव (Patient Name)', 'मोबाईल (Mobile)', 'घर क्र. (House No)',
+      'गाव (Village)', 'उपकेंद्र (Upkendra)', 'वय (Age)', 'लिंग (Sex)',
+      'लक्षणे सुरू दिनांक (Onset Date)', 'नमुना प्रकार (Sample Nature)', 'नमुना दिनांक (Collection Date)',
+      'डेंगी निष्कर्ष (Dengue Result)', 'चिकनगुनिया निष्कर्ष (Chikungunya Result)'
+    ],
+    rows: [
+      ['DC_2026_001', 'राहुल देशमुख', '9876543210', '12', 'भादा', 'भादा', 32, 'Male', '10-01-2026', 'Serum', '12-01-2026', 'Pending', 'Pending'],
+      ['DC_2026_002', 'सुनीता पाटील', '9876543211', '45', 'आलमला', 'आलमला', 28, 'Female', '14-01-2026', 'Serum', '15-01-2026', 'Negative', 'Negative']
+    ]
+  }
+};
+
+function resolveUploadTemplateKey(rawKey) {
+  const k = String(rawKey || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (k === 'bsdata' || k === 'bsdataentry' || k === 'bs') return 'bsdata';
+  if (k === 'village' || k === 'villagedetails') return 'village';
+  if (k === 'month' || k === 'monthmaster') return 'month';
+  if (k === 'master' || k === 'masterdata' || k === 'employees') return 'master';
+  if (k === 'dengue' || k === 'denguechikungunya') return 'dengue';
+  return null;
+}
+
+app.get(['/api/export/upload-template/:type.xlsx', '/api/export/upload-template/:type.csv'], (req, res) => {
+  const key = resolveUploadTemplateKey(req.params.type);
+  if (!key || !UPLOAD_TEMPLATES[key]) {
+    return res.status(404).json({ error: 'Unknown upload template type. Use bsData, village, month, master, or dengue.' });
+  }
+  const tpl = UPLOAD_TEMPLATES[key];
+  return sendExportData(req, res, tpl.filename, tpl.headers, tpl.rows, tpl.sheetName);
+});
+
 // Endpoint to download Android APK file
 app.get(['/api/download-apk', '/download-apk', '/phc_bhada_nvbdcp.apk', '/nvbdcp_app.apk'], (req, res) => {
   const possibleApkNames = ['phc_bhada_nvbdcp.apk', 'app-release.apk', 'app.apk', 'PHC_Bhada_NVBDCP.apk'];
@@ -816,32 +950,14 @@ app.post('/api/rpc', async (req, res) => {
       return res.status(503).json(supabaseNotConfiguredResponse());
     }
 
-    const READ_OR_REPORT_METHODS = new Set([
-      'getTablesData', 'getAllTablesData',
-      'getMonthlyReportDashboardData', 'getMonthIndicators',
-      'getDengueEntries', 'getDashboardStats',
-      'generateDailyMalariaReportWebApp', 'generateMonthlyReportWebApp',
-      'generateEmployeeRegisterWebApp', 'getDefaulterListForMonth',
-      'generateEmployeeNoticesWebApp', 'generateLowPerformanceReportWebApp',
-      'generateEmployeeVillageMonthlyReportWebApp', 'getEmployeeVillageMonthlyData',
-      'getVillageDatewiseBloodSampleData',
-      'generateVillageDatewiseBloodSampleReportWebApp',
-      'getOutcomeIndicatorData',
-      'generateOutcomeIndicatorReportWebApp',
-      'getEmployeeVillageDistributionSummary', 'getSubcenterMaster',
-      'getVillagesMaster', 'getEmployeeMaster', 'getMasterData',
-      'getLatestBundleNumber', 'getLastParayntValue',
+    const SYNC_TRIGGER_METHODS = new Set([
       'syncFromFirestore', 'refreshFirestoreData',
       'syncFromSupabase', 'refreshSupabaseData'
     ]);
 
-    if (READ_OR_REPORT_METHODS.has(method)) {
-      await syncAllDataFromSupabase(
-        method === 'syncFromFirestore' ||
-        method === 'refreshFirestoreData' ||
-        method === 'syncFromSupabase' ||
-        method === 'refreshSupabaseData'
-      );
+    const syncCheck = await syncAllDataFromSupabase(SYNC_TRIGGER_METHODS.has(method));
+    if (!syncCheck.success && !SYNC_TRIGGER_METHODS.has(method)) {
+      return res.status(503).json(syncCheck);
     }
 
     switch (method) {
@@ -2239,7 +2355,10 @@ app.post('/api/rpc', async (req, res) => {
         const [csvText] = args;
         result = importMasterDataFromCsv(csvText);
         if (result?.success) {
-          await transferAllDataToSupabase({ subcenterMaster, villagesMaster, employeeMaster });
+          const sbRes = await transferAllDataToSupabase({ subcenterMaster, villagesMaster, employeeMaster });
+          if (!sbRes?.success) {
+            result = { success: false, message: 'डेटा Supabase मध्ये जतन करता आला नाही: ' + (sbRes?.error || 'Supabase Error') };
+          }
         }
         break;
       }
@@ -2247,10 +2366,21 @@ app.post('/api/rpc', async (req, res) => {
       case 'importBsDataEntryCsv':
       case 'uploadBsDataCsv': {
         const [csvText, replace] = args;
-        if (replace) await clearAllTransactionDataFromSupabase();
-        result = importBsDataEntryCsv(csvText, !!replace);
-        if (result?.success) {
-          await syncBatchBsAndVillageDetailsToSupabase(bsDataEntry, villageDetails);
+        const parsed = importBsDataEntryCsv(csvText, !!replace);
+        if (parsed?.success) {
+          if (replace) {
+            const clearRes = await clearAllTransactionDataFromSupabase();
+            if (clearRes && clearRes.success === false) {
+              result = { success: false, message: 'जुना डेटा Supabase मधून काढता आला नाही: ' + (clearRes.error || 'Supabase Error') };
+              break;
+            }
+          }
+          const sbRes = await syncBatchBsAndVillageDetailsToSupabase(bsDataEntry, []);
+          result = sbRes?.success
+            ? parsed
+            : { success: false, message: 'रक्त नमुने Supabase मध्ये जतन करता आले नाहीत: ' + (sbRes?.error || 'Supabase Error') };
+        } else {
+          result = parsed;
         }
         break;
       }
@@ -2258,9 +2388,14 @@ app.post('/api/rpc', async (req, res) => {
       case 'importVillageDetailsCsv':
       case 'uploadVillageDetailsCsv': {
         const [csvText, replace] = args;
-        result = importVillageDetailsCsv(csvText, !!replace);
-        if (result?.success) {
-          await syncBatchBsAndVillageDetailsToSupabase([], villageDetails);
+        const parsed = importVillageDetailsCsv(csvText, !!replace);
+        if (parsed?.success) {
+          const sbRes = await syncBatchBsAndVillageDetailsToSupabase([], villageDetails);
+          result = sbRes?.success
+            ? parsed
+            : { success: false, message: 'गावनिहाय तपशील Supabase मध्ये जतन करता आले नाहीत: ' + (sbRes?.error || 'Supabase Error') };
+        } else {
+          result = parsed;
         }
         break;
       }
@@ -2268,9 +2403,14 @@ app.post('/api/rpc', async (req, res) => {
       case 'importMonthMasterCsv':
       case 'uploadMonthMasterCsv': {
         const [csvText] = args;
-        result = importMonthMasterCsv(csvText);
-        if (result?.success) {
-          await syncBatchMonthMasterToSupabase(monthMaster);
+        const parsed = importMonthMasterCsv(csvText);
+        if (parsed?.success) {
+          const sbRes = await syncBatchMonthMasterToSupabase(monthMaster);
+          result = sbRes?.success
+            ? parsed
+            : { success: false, message: 'मासिक निर्देशांक Supabase मध्ये जतन करता आले नाहीत: ' + (sbRes?.error || 'Supabase Error') };
+        } else {
+          result = parsed;
         }
         break;
       }
@@ -2312,7 +2452,10 @@ app.use('/api/nwbdcp', async (req, res, next) => {
     return res.status(503).json(supabaseNotConfiguredResponse());
   }
   if (req.method === 'GET' && !req.path.startsWith('/report-file/')) {
-    await syncAllDataFromSupabase(false);
+    const syncCheck = await syncAllDataFromSupabase(false);
+    if (!syncCheck.success) {
+      return res.status(503).json(syncCheck);
+    }
   }
   next();
 });
@@ -2407,34 +2550,97 @@ app.get('/api/nwbdcp/dispatched-samples', (req, res) => {
   }
 });
 
-// 4. Lab Results Update Endpoints (Supabase Storage)
+// 4. Lab Results Update Endpoints (Files stored in Google Drive, metadata in Supabase nwbdcp_files)
+const ALLOWED_REPORT_MIME = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp'
+};
+
 app.post('/api/nwbdcp/upload-report-copy', async (req, res) => {
   try {
-    const { sampleId, fileData, fileName, user = "Web User" } = req.body;
+    const accessToken = extractBearerToken(req);
+    if (!accessToken) {
+      return res.status(401).json({
+        success: false,
+        code: 'GOOGLE_AUTH_REQUIRED',
+        error: '⚠️ फाईल Google Drive वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.'
+      });
+    }
 
+    const { sampleId, fileData, fileName, user = 'Web User', userEmail = '', replacementReason = '' } = req.body || {};
     if (!fileData || !fileName) {
       return res.status(400).json({ success: false, error: '⚠️ कृपया अहवालाची प्रत (फाईल) निवडा.' });
     }
 
-    const reportCopy = await saveNwbdcpReportFileToPersistentStorage({
+    const extMatch = String(fileName).match(/\.([a-zA-Z0-9]+)$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : '';
+    if (!ALLOWED_REPORT_MIME[ext]) {
+      return res.status(400).json({
+        success: false,
+        error: `⚠️ अवैध फाईल प्रकार (.${ext}). फक्त PDF, JPG, JPEG, PNG किंवा WEBP फाईल निवडा.`
+      });
+    }
+
+    const base64Clean = String(fileData).includes(';base64,')
+      ? String(fileData).split(';base64,')[1]
+      : String(fileData);
+    const fileBuffer = Buffer.from(base64Clean, 'base64');
+    if (!fileBuffer.length) {
+      return res.status(400).json({ success: false, error: '⚠️ फाईल डेटा रिकामा किंवा अवैध आहे.' });
+    }
+    if (fileBuffer.length > 15 * 1024 * 1024) {
+      return res.status(400).json({ success: false, error: '⚠️ फाईलचा आकार १५ MB पेक्षा जास्त असू शकत नाही.' });
+    }
+
+    const uploaded = await uploadFileToGoogleDrive({
+      accessToken,
       sampleId,
       fileName,
-      fileData,
-      user
+      fileBuffer,
+      ext,
+      mimeType: ALLOWED_REPORT_MIME[ext],
+      userEmail: userEmail || user
+    });
+
+    const reportCopy = await recordGoogleDriveFileInSupabase({
+      sampleId,
+      module: 'NWBDCP',
+      driveFileId: uploaded.driveFileId,
+      fileName: uploaded.fileName,
+      webViewLink: uploaded.webViewLink,
+      webContentLink: uploaded.webContentLink,
+      mimeType: uploaded.mimeType,
+      fileType: ext.toUpperCase(),
+      fileSize: uploaded.fileSize,
+      folderPath: uploaded.folderPath,
+      uploadedAt: uploaded.uploadedAt,
+      uploadedBy: uploaded.uploadedBy,
+      replacementReason
     });
 
     return res.json({
       success: true,
-      message: '✅ प्रयोगशाळा अहवालाची प्रत Supabase Storage मध्ये यशस्वीरित्या अपलोड झाली!',
-      reportCopy
+      message: '✅ प्रयोगशाळा अहवालाची प्रत Google Drive वर अपलोड होऊन लिंक Supabase मध्ये जतन झाली!',
+      reportCopy: {
+        ...reportCopy,
+        previewUrl: uploaded.previewUrl,
+        folderPath: uploaded.folderPath
+      }
     });
   } catch (err) {
-    console.error('Error uploading NWBDCP report copy:', err);
-    return res.status(500).json({ success: false, error: err.message || '⚠️ अहवालाची प्रत अपलोड करण्यात अडचण आली.' });
+    console.error('Error uploading NWBDCP report copy to Google Drive:', err.message);
+    return res.status(err.statusCode || 500).json({
+      success: false,
+      code: err.code || 'UPLOAD_ERROR',
+      error: err.message || '⚠️ अहवालाची प्रत अपलोड करण्यात अडचण आली.'
+    });
   }
 });
 
-// Secure Streaming Route for Persistent NWBDCP Laboratory Report Files (Supabase Storage)
+// Redirect legacy report file links to Google Drive URL stored in Supabase nwbdcp_files
 app.get('/api/nwbdcp/report-file/:objectId', async (req, res) => {
   try {
     const objectId = req.params.objectId;
@@ -2442,18 +2648,14 @@ app.get('/api/nwbdcp/report-file/:objectId', async (req, res) => {
       return res.status(400).send('Invalid object ID');
     }
 
-    const fileResult = await getNwbdcpReportFileFromPersistentStorage(objectId);
-    if (!fileResult || !fileResult.buffer) {
-      return res.status(404).send('⚠️ प्रयोगशाळा अहवाल फाईल सापडली नाही.');
+    const meta = await getGoogleDriveFileMetaFromSupabase(objectId);
+    if (!meta || !meta.google_drive_url) {
+      return res.status(404).send('⚠️ Google Drive अहवाल फाईल सापडली नाही.');
     }
 
-    const safeFileName = (fileResult.fileName || `${objectId}.pdf`).replace(/[^\w.\-]/g, '_');
-    res.setHeader('Content-Type', fileResult.mimeType || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `inline; filename="${safeFileName}"`);
-    res.setHeader('Cache-Control', 'private, max-age=86400');
-    return res.status(200).send(fileResult.buffer);
+    return res.redirect(302, meta.google_drive_url);
   } catch (err) {
-    console.error('Error streaming NWBDCP report file:', err);
+    console.error('Error resolving NWBDCP Google Drive report file:', err.message);
     return res.status(500).send('Error retrieving report file');
   }
 });

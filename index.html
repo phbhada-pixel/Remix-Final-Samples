@@ -5355,6 +5355,46 @@
       color: #ffffff;
     }
 
+    /* Official-style Sign in with Google button */
+    .gsi-material-button {
+      -moz-user-select: none;
+      -webkit-user-select: none;
+      -ms-user-select: none;
+      background-color: #ffffff;
+      border: 1px solid #747775;
+      border-radius: 20px;
+      box-sizing: border-box;
+      color: #1f1f1f;
+      cursor: pointer;
+      font-family: 'Plus Jakarta Sans', 'Roboto', Arial, sans-serif;
+      font-size: 12.5px;
+      font-weight: 600;
+      height: 36px;
+      letter-spacing: 0.2px;
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+      transition: background-color 0.2s, box-shadow 0.2s;
+      white-space: nowrap;
+    }
+    .gsi-material-button:hover {
+      background-color: #f8fafc;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+    }
+    .gsi-material-button:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+    .gsi-material-button-icon {
+      width: 18px;
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
   </style>
 </head>
 <body>
@@ -5558,7 +5598,8 @@
             </div>
           </div>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div data-gdrive-auth-slot></div>
           <a href="/api/export/nwbdcp-water-sources.xlsx" target="_blank" download class="header-chip" style="background:#0284c7; color:#fff; text-decoration:none; border:1px solid #7dd3fc; font-weight:700;">
             📥 जलस्त्रोत यादी
           </a>
@@ -6055,8 +6096,9 @@
                   <span>📎 प्रयोगशाळा अहवालाची प्रत (Report Copy) <span style="color:#dc2626;">* (अनिवार्य)</span>:</span>
                 </label>
                 <div style="font-size:11.5px; color:#64748b; margin-bottom:8px;">
-                  मान्य फाईल प्रकार: <b>PDF, JPG, JPEG, PNG, WEBP</b> (कमाल मर्यादा: १५ MB).
+                  मान्य फाईल प्रकार: <b>PDF, JPG, JPEG, PNG, WEBP</b> (कमाल मर्यादा: १५ MB). सर्व फाईल्स <b>Google Drive</b> वर जतन होतात (डेटाबेस लिंक: Supabase).
                 </div>
+                <div data-gdrive-auth-slot style="margin-bottom:8px;"></div>
                 
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                   <input type="file" id="nwbdcpLabReportFileInput" accept=".pdf,image/jpeg,image/png,image/webp" style="display:none;" onchange="handleNwbdcpLabReportFileSelect(event)">
@@ -9648,6 +9690,12 @@
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a id="btnDownloadActiveExcelTpl" href="/api/export/upload-template/bsData.xlsx" download class="sheet-btn" style="background:#16a34a; color:#fff; text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;">
+              📊 Excel टेम्पलेट (.xlsx)
+            </a>
+            <a id="btnDownloadActiveCsvTpl" href="/api/export/upload-template/bsData.csv" download class="sheet-btn" style="background:#0284c7; color:#fff; text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;">
+              📄 CSV टेम्पलेट (.csv)
+            </a>
             <button class="sheet-btn" style="background:#2b6cb0; font-weight:700;" onclick="fillUploadCompSampleTemplate()">
               📝 नमुना डेटा भरा
             </button>
@@ -9679,8 +9727,21 @@
         </div>
 
         <!-- Guidance Box -->
-        <div id="uploadCompGuideBox" style="background:#fffaf0; border-left:4px solid #dd6b20; border:1px solid #feebc8; border-radius:8px; padding:12px 16px; margin-bottom:18px; font-size:13px; color:#744210;">
+        <div id="uploadCompGuideBox" style="background:#fffaf0; border-left:4px solid #dd6b20; border:1px solid #feebc8; border-radius:8px; padding:12px 16px; margin-bottom:14px; font-size:13px; color:#744210;">
           <!-- dynamic guide injected via JS -->
+        </div>
+
+        <!-- Ready-to-Download Excel Upload Templates -->
+        <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:12px 16px; margin-bottom:18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+          <span style="font-size:13px; font-weight:800; color:#166534;">📥 सर्व Excel अपलोड टेम्पलेट्स (.xlsx):</span>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <a href="/api/export/upload-template/bsData.xlsx" download style="background:#16a34a; color:#fff; text-decoration:none; font-size:12px; font-weight:700; padding:6px 12px; border-radius:6px;">🩸 रक्त नमुने (.xlsx)</a>
+            <a href="/api/export/upload-template/village.xlsx" download style="background:#0f766e; color:#fff; text-decoration:none; font-size:12px; font-weight:700; padding:6px 12px; border-radius:6px;">🏡 गावनिहाय तपशील (.xlsx)</a>
+            <a href="/api/export/upload-template/month.xlsx" download style="background:#6d28d9; color:#fff; text-decoration:none; font-size:12px; font-weight:700; padding:6px 12px; border-radius:6px;">📅 मासिक निर्देशांक (.xlsx)</a>
+            <a href="/api/export/upload-template/master.xlsx" download style="background:#b45309; color:#fff; text-decoration:none; font-size:12px; font-weight:700; padding:6px 12px; border-radius:6px;">👥 कर्मचारी व गावे (.xlsx)</a>
+            <a href="/api/export/upload-template/dengue.xlsx" download style="background:#be123c; color:#fff; text-decoration:none; font-size:12px; font-weight:700; padding:6px 12px; border-radius:6px;">🦟 डेंग्यू/चिकनगुनिया (.xlsx)</a>
+            <a href="/api/export/nwbdcp-template.xlsx" download style="background:#0369a1; color:#fff; text-decoration:none; font-size:12px; font-weight:700; padding:6px 12px; border-radius:6px;">💧 पाणी गुणवत्ता (.xlsx)</a>
+          </div>
         </div>
 
         <!-- 2. Drag & Drop and Upload Input Box -->
@@ -9688,9 +9749,10 @@
           
           <!-- Drag & Drop Zone -->
           <div class="upload-dropzone" id="uploadCompDropzone" onclick="document.getElementById('uploadCompFileInput').click()">
-            <input type="file" id="uploadCompFileInput" accept=".csv, .txt" style="display:none;" onchange="handleUploadCompFileSelected(event)">
+            <input type="file" id="uploadCompFileInput" accept=".xlsx, .xls, .csv, .txt" style="display:none;" onchange="handleUploadCompFileSelected(event)">
             <div style="font-size:32px; margin-bottom:6px;">📁</div>
-            <div style="font-weight:700; color:#2b6cb0; font-size:15px;">फाईल येथे ड्रॅग करून सोडा किंवा फाईल निवडण्यासाठी क्लिक करा</div>
+            <div style="font-weight:700; color:#2b6cb0; font-size:15px;">Excel (.xlsx / .xls) किंवा CSV (.csv) फाईल येथे ड्रॅग करून सोडा किंवा निवडण्यासाठी क्लिक करा</div>
+            <div style="font-size:12px; color:#4a5568; margin-top:4px;">वरील Excel टेम्पलेट डाउनलोड करा, त्यात माहिती भरा आणि थेट येथे अपलोड करा</div>
           </div>
 
           <!-- Textarea Input Area -->
@@ -16843,9 +16905,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         }
       }
 
+      const excelBtn = document.getElementById('btnDownloadActiveExcelTpl');
+      if (excelBtn) excelBtn.href = `/api/export/upload-template/${type}.xlsx`;
+      const csvBtn = document.getElementById('btnDownloadActiveCsvTpl');
+      if (csvBtn) csvBtn.href = `/api/export/upload-template/${type}.csv`;
+
       const textarea = document.getElementById('uploadCompTextarea');
       if (textarea && !textarea.value) {
-        textarea.placeholder = `येथे ${guide.title} चा CSV मजकूर पेस्ट करा...`;
+        textarea.placeholder = `येथे ${guide.title} चा CSV किंवा Excel मजकूर पेस्ट करा...`;
       }
 
       parseAndValidateUploadCompCsv();
@@ -16874,19 +16941,80 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       parseAndValidateUploadCompCsv();
     }
 
+    function formatExcelCellForCsv(cell) {
+      if (cell === null || cell === undefined) return '';
+      if (cell instanceof Date && !isNaN(cell.getTime())) {
+        const dd = String(cell.getDate()).padStart(2, '0');
+        const mm = String(cell.getMonth() + 1).padStart(2, '0');
+        const yyyy = cell.getFullYear();
+        return `${dd}-${mm}-${yyyy}`;
+      }
+      return String(cell).replace(/\r?\n/g, ' ').trim();
+    }
+
+    function escapeCsvField(val) {
+      const s = String(val == null ? '' : val);
+      if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    }
+
     function handleUploadCompFileSelected(event) {
       const file = event.target.files[0];
       if (!file) return;
+      const lowerName = String(file.name || '').toLowerCase();
+      const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls');
+
+      if (isExcel) {
+        if (typeof XLSX === 'undefined') {
+          showUploadCompStatus('❌ Excel वाचण्याची लायब्ररी (XLSX) लोड झाली नाही. कृपया पेज रिफ्रेश करा किंवा CSV फाईल वापरा.', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+            const sheetName = workbook.SheetNames[0];
+            if (!sheetName) {
+              showUploadCompStatus('❌ Excel फाईलमध्ये कोणतीही शीट आढळली नाही.', 'error');
+              return;
+            }
+            const sheet = workbook.Sheets[sheetName];
+            const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+            const nonEmptyRows = aoa.filter(row => Array.isArray(row) && row.some(c => String(c == null ? '' : c).trim() !== ''));
+            if (nonEmptyRows.length < 2) {
+              showUploadCompStatus('⚠️ Excel फाईलमध्ये हेडरसह किमान १ डेटा ओळ असणे आवश्यक आहे.', 'error');
+              return;
+            }
+            const csvText = nonEmptyRows
+              .map(row => row.map(c => escapeCsvField(formatExcelCellForCsv(c))).join(','))
+              .join('\n');
+            const textarea = document.getElementById('uploadCompTextarea');
+            if (textarea) {
+              textarea.value = csvText;
+              parseAndValidateUploadCompCsv();
+              showUploadCompStatus(`📊 Excel फाईल "${file.name}" (शीट: ${sheetName}, ${nonEmptyRows.length - 1} ओळी) यशस्वीरित्या लोड केली! कृपया पूर्वावलोकन तपासून जतन करा.`, 'success');
+            }
+          } catch (err) {
+            showUploadCompStatus(`❌ Excel फाईल वाचताना त्रुटी: ${err.message}`, 'error');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+
       const reader = new FileReader();
       reader.onload = function(e) {
         const textarea = document.getElementById('uploadCompTextarea');
         if (textarea) {
-          textarea.value = e.target.result;
+          textarea.value = String(e.target.result || '').replace(/^\uFEFF/, '');
           parseAndValidateUploadCompCsv();
           showUploadCompStatus(`📁 फाईल "${file.name}" यशस्वीरित्या लोड केली! (${file.size} bytes)`, 'success');
         }
       };
-      reader.readAsText(file);
+      reader.readAsText(file, 'UTF-8');
     }
 
     function parseCsvLinesHelper(text) {
@@ -22043,29 +22171,43 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       let uploadedReportCopyMeta = null;
 
-      // Upload the report copy file if a new one is selected
+      // Upload the report copy file to Google Drive if a new one is selected
       if (selectedLabReportFileObj) {
         try {
+          const authInfo = await (window.ensureGoogleDriveAuth ? window.ensureGoogleDriveAuth() : Promise.resolve(null));
+          if (!authInfo || !authInfo.accessToken) {
+            alert('⚠️ फाईल Google Drive वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.');
+            return;
+          }
+
           const uploadRes = await fetch('/api/nwbdcp/upload-report-copy', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${authInfo.accessToken}`
+            },
             body: JSON.stringify({
               sampleId: selectedSampleIds[0],
               fileData: selectedLabReportFileObj.fileData,
               fileName: selectedLabReportFileObj.fileName,
               fileType: selectedLabReportFileObj.fileType,
-              user: "Web User"
+              user: authInfo.email || 'Web User',
+              userEmail: authInfo.email || ''
             })
-          }).then(r => r.json());
+          }).then(async r => ({ status: r.status, data: await r.json() }));
 
-          if (!uploadRes || !uploadRes.success || !uploadRes.reportCopy) {
-            alert('⚠️ अहवालाची प्रत अपलोड करण्यात अडचण आली. कृपया पुन्हा प्रयत्न करा.\n' + (uploadRes?.error || ''));
+          if (uploadRes.status === 401 && window.clearGoogleDriveToken) {
+            window.clearGoogleDriveToken();
+          }
+
+          if (!uploadRes.data || !uploadRes.data.success || !uploadRes.data.reportCopy) {
+            alert('⚠️ Google Drive वर अहवालाची प्रत अपलोड करण्यात अडचण आली.\n' + (uploadRes.data?.error || ''));
             return;
           }
 
-          uploadedReportCopyMeta = uploadRes.reportCopy;
+          uploadedReportCopyMeta = uploadRes.data.reportCopy;
         } catch (err) {
-          alert('⚠️ अहवालाची प्रत अपलोड करण्यात अडचण आली. कृपया पुन्हा प्रयत्न करा.');
+          alert('⚠️ Google Drive वर अहवालाची प्रत अपलोड करण्यात अडचण आली. कृपया पुन्हा प्रयत्न करा.');
           return;
         }
       }
@@ -22129,8 +22271,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       const previewArea = document.getElementById('nwbdcpViewReportPreviewArea');
       const ext = (sample.reportFileName || '').split('.').pop().toLowerCase();
+      const driveMatch = String(sample.reportFileUrl || '').match(/\/d\/([a-zA-Z0-9_\-]+)/);
+      const driveId = sample.googleDriveFileId || (driveMatch ? driveMatch[1] : '');
 
-      if (ext === 'pdf') {
+      if (driveId) {
+        previewArea.innerHTML = `<iframe src="https://drive.google.com/file/d/${driveId}/preview" allow="autoplay" style="width:100%; height:480px; border:none; border-radius:8px; background:#fff;"></iframe>`;
+      } else if (ext === 'pdf') {
         previewArea.innerHTML = `<iframe src="${sample.reportFileUrl}" style="width:100%; height:480px; border:none; border-radius:8px; background:#fff;"></iframe>`;
       } else {
         previewArea.innerHTML = `<img src="${sample.reportFileUrl}" alt="Lab Report Copy" style="max-width:100%; max-height:500px; object-fit:contain; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.1); background:#fff;">`;
@@ -22198,24 +22344,48 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
+      const existingSample = nwbdcpDispatchedSamplesList.find(d => d.sampleId === sampleId);
+      const reasonInput = document.getElementById('nwbdcpReplaceRepReason');
+      const replacementReason = reasonInput ? reasonInput.value.trim() : '';
+
+      const confirmed = window.confirm(
+        `नमुना ${sampleId} ची सध्याची अहवाल प्रत (${existingSample?.reportFileName || 'मागील फाईल'}) बदलून "${file.name}" Google Drive वर अपलोड करायची आहे का?`
+      );
+      if (!confirmed) return;
+
       const reader = new FileReader();
       reader.onload = async function(e) {
         const base64Data = e.target.result;
         try {
+          const authInfo = await (window.ensureGoogleDriveAuth ? window.ensureGoogleDriveAuth() : Promise.resolve(null));
+          if (!authInfo || !authInfo.accessToken) {
+            alert('⚠️ फाईल Google Drive वर बदलण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.');
+            return;
+          }
+
           const uploadRes = await fetch('/api/nwbdcp/upload-report-copy', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${authInfo.accessToken}`
+            },
             body: JSON.stringify({
               sampleId,
               fileData: base64Data,
               fileName: file.name,
               fileType: ext.toUpperCase(),
-              user: "Web User"
+              user: authInfo.email || 'Web User',
+              userEmail: authInfo.email || '',
+              replacementReason
             })
-          }).then(r => r.json());
+          }).then(async r => ({ status: r.status, data: await r.json() }));
 
-          if (!uploadRes || !uploadRes.success || !uploadRes.reportCopy) {
-            alert('⚠️ अहवालाची प्रत अपलोड करण्यात अडचण आली. कृपया पुन्हा प्रयत्न करा.');
+          if (uploadRes.status === 401 && window.clearGoogleDriveToken) {
+            window.clearGoogleDriveToken();
+          }
+
+          if (!uploadRes.data || !uploadRes.data.success || !uploadRes.data.reportCopy) {
+            alert('⚠️ Google Drive वर अहवालाची प्रत अपलोड करण्यात अडचण आली.\n' + (uploadRes.data?.error || ''));
             return;
           }
 
@@ -22224,13 +22394,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               sampleId,
-              reportCopy: uploadRes.reportCopy,
-              user: "Web User"
+              reportCopy: uploadRes.data.reportCopy,
+              user: authInfo.email || 'Web User'
             })
           }).then(r => r.json());
 
           if (replaceRes && replaceRes.success) {
-            showToast(replaceRes.message || '✅ अहवाल प्रत यशस्वीरित्या बदलण्यात आली!');
+            showToast(replaceRes.message || '✅ अहवाल प्रत Google Drive वर यशस्वीरित्या बदलण्यात आली!');
             closeNwbdcpReplaceReportModal();
             loadNwbdcpDispatchedSamples();
           } else {
@@ -23721,6 +23891,137 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
     }
 
+</script>
+
+<!-- Client-side Firebase Auth (Google Drive OAuth, in-memory token cache only) -->
+<script type="module">
+  import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+  import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+
+  const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
+  const GOOGLE_SVG = `<svg width="18" height="18" viewBox="0 0 48 48" style="display:block;">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+  </svg>`;
+
+  // In-memory token cache ONLY (never stored in localStorage/sessionStorage)
+  let cachedAccessToken = null;
+  let currentGoogleUser = null;
+  let isSigningIn = false;
+  let authInstance = null;
+  let providerInstance = null;
+
+  function escapeHtmlAttr(v) {
+    return String(v || '').replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+  }
+
+  function renderGoogleDriveAuthSlots() {
+    const slots = document.querySelectorAll('[data-gdrive-auth-slot]');
+    slots.forEach(slot => {
+      if (currentGoogleUser && cachedAccessToken) {
+        slot.innerHTML = `
+          <div style="display:inline-flex; align-items:center; gap:8px; background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; padding:5px 10px; border-radius:20px; font-size:12px; font-weight:700;">
+            <span>☁️ Drive: ${escapeHtmlAttr(currentGoogleUser.email || 'Connected')}</span>
+            <button type="button" data-gdrive-signout style="background:#ffffff; border:1px solid #a7f3d0; color:#065f46; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer;">Sign out</button>
+          </div>
+        `;
+        const outBtn = slot.querySelector('[data-gdrive-signout]');
+        if (outBtn) outBtn.addEventListener('click', () => window.googleDriveSignOut());
+      } else {
+        slot.innerHTML = `
+          <button type="button" class="gsi-material-button" data-gdrive-signin ${isSigningIn ? 'disabled' : ''}>
+            <span class="gsi-material-button-icon">${GOOGLE_SVG}</span>
+            <span>${isSigningIn ? 'Connecting...' : 'Sign in with Google'}</span>
+          </button>
+        `;
+        const inBtn = slot.querySelector('[data-gdrive-signin]');
+        if (inBtn) inBtn.addEventListener('click', () => window.googleDriveSignIn());
+      }
+    });
+  }
+
+  async function initGoogleDriveAuth() {
+    try {
+      const cfg = await fetch('/firebase-applet-config.json').then(r => r.json());
+      const app = getApps().length ? getApps()[0] : initializeApp(cfg);
+      authInstance = getAuth(app);
+      providerInstance = new GoogleAuthProvider();
+      DRIVE_SCOPES.forEach(s => providerInstance.addScope(s));
+      providerInstance.setCustomParameters({
+        prompt: 'select_account',
+        login_hint: 'nhpbhada@gmail.com'
+      });
+
+      onAuthStateChanged(authInstance, (user) => {
+        if (user && cachedAccessToken) {
+          currentGoogleUser = user;
+        } else if (!isSigningIn) {
+          currentGoogleUser = null;
+          cachedAccessToken = null;
+        }
+        renderGoogleDriveAuthSlots();
+      });
+    } catch (err) {
+      console.error('Google Drive auth init error:', err);
+    }
+    renderGoogleDriveAuthSlots();
+  }
+
+  window.googleDriveSignIn = async function() {
+    if (!authInstance || !providerInstance) await initGoogleDriveAuth();
+    try {
+      isSigningIn = true;
+      renderGoogleDriveAuthSlots();
+      const result = await signInWithPopup(authInstance, providerInstance);
+      const cred = GoogleAuthProvider.credentialFromResult(result);
+      if (!cred?.accessToken) {
+        throw new Error('Google Drive access token मिळाला नाही.');
+      }
+      cachedAccessToken = cred.accessToken;
+      currentGoogleUser = result.user;
+      if (window.showToast) {
+        window.showToast(`✅ Google Drive कनेक्ट झाले: ${currentGoogleUser.email || ''}`, 'success');
+      }
+      return { accessToken: cachedAccessToken, email: currentGoogleUser.email || '' };
+    } catch (err) {
+      console.error('Google Drive sign-in error:', err);
+      if (window.showToast) {
+        window.showToast('⚠️ Google Sign-In रद्द झाले किंवा ब्लॉक झाले. पॉप-अप allow करून पुन्हा प्रयत्न करा.', 'warning');
+      }
+      return null;
+    } finally {
+      isSigningIn = false;
+      renderGoogleDriveAuthSlots();
+    }
+  };
+
+  window.googleDriveSignOut = async function() {
+    cachedAccessToken = null;
+    currentGoogleUser = null;
+    if (authInstance) {
+      await signOut(authInstance).catch(() => {});
+    }
+    renderGoogleDriveAuthSlots();
+    if (window.showToast) {
+      window.showToast('Google Drive साइन-आउट झाले.', 'info');
+    }
+  };
+
+  window.clearGoogleDriveToken = function() {
+    cachedAccessToken = null;
+    renderGoogleDriveAuthSlots();
+  };
+
+  window.ensureGoogleDriveAuth = async function() {
+    if (cachedAccessToken && currentGoogleUser) {
+      return { accessToken: cachedAccessToken, email: currentGoogleUser.email || '' };
+    }
+    return window.googleDriveSignIn();
+  };
+
+  initGoogleDriveAuth();
 </script>
 
 
