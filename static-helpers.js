@@ -958,26 +958,20 @@
     const tM = targetDateObj.getMonth();
     const tD = targetDateObj.getDate();
 
-    let sameDateBundle = null;
-    let maxNum = 0;
-
+    let latest = 0;
     for (let i = 0; i < (bsDataEntry || []).length; i++) {
       const row = bsDataEntry[i];
-      if (!row || !row[6]) continue;
-      const bStr = String(row[6]).trim();
-      const m = bStr.match(/(\d+)/);
-      const num = m ? parseInt(m[1], 10) : 0;
-      if (num > maxNum) maxNum = num;
-
-      if (row[1]) {
-        const d = parseDateSafe(row[1]);
-        if (d && d.getFullYear() === tY && d.getMonth() === tM && d.getDate() === tD) {
-          if (num > 0) sameDateBundle = Math.max(0, num - 1);
-        }
+      if (!row || !row[1] || !row[6]) continue;
+      const d = parseDateSafe(row[1]);
+      if (!d || d.getFullYear() !== tY || d.getMonth() !== tM || d.getDate() !== tD) continue;
+      const bStr = toAsciiDigits(String(row[6]).trim());
+      const m = bStr.match(/(\d+)$/);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (!isNaN(num) && num > latest) latest = num;
       }
     }
-    if (sameDateBundle !== null) return sameDateBundle;
-    return maxNum;
+    return latest;
   }
 
   function getLastParayntValue(bsDataEntry, employeeMaster, upkendra, employeeName, currentDate, bsCode) {

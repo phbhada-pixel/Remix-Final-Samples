@@ -108,13 +108,18 @@ test('validateMonthlyReportData detects mismatch and autoAlignMonthlyReportData 
 test('getLatestBundleNumber & getLastParayntValue compute sequential values accurately', () => {
   const bsData = [
     ['BS_20260305_54S1_1', '2026-03-05', 'भादा', 'श्री पाटील', 'MPW', '54S1', 'बंडल क्र-04', 1, 12, 12],
-    ['BS_20260401_54S1_2', '2026-04-01', 'भादा', 'श्री पाटील', 'MPW', '54S1', 'बंडल क्र-07', 13, 25, 13]
+    ['BS_20260401_54S1_2', '2026-04-01', 'भादा', 'श्री पाटील', 'MPW', '54S1', 'बंडल क्र-07', 13, 25, 13],
+    ['BS_20261222_54F7V2_1', '2026-12-22T12:00:00.000Z', 'लखनगाव', 'श्रीमती शेख', 'ASHA', '54F7V2', 'बंडल क्र-30', 47, 50, 4],
+    ['BS_20261222_54S7A1_2', '2026-12-22T12:00:00.000Z', 'लखनगाव', 'श्री उजळंबे', 'MPW', '54S7A1', 'बंडल क्र-29', 231, 236, 6],
+    ['BS_20260402_54S1_3', '2026-04-02', 'भादा', 'श्री पाटील', 'MPW', '54S1', 'B_2026_5', 26, 30, 5]
   ];
   const emps = [{ employeeName: 'श्री पाटील', upkendra: 'भादा', bsCode: '54S1' }];
 
-  assert.equal(H.getLatestBundleNumber(bsData, '2026-04-01'), 6);
-  assert.equal(H.getLatestBundleNumber(bsData, '2026-05-01'), 7);
-  assert.equal(H.getLastParayntValue(bsData, emps, 'भादा', 'श्री पाटील', '2026-05-01', ''), 25);
+  assert.equal(H.getLatestBundleNumber(bsData, '2026-04-01'), 7);
+  assert.equal(H.getLatestBundleNumber(bsData, '2026-12-22'), 30);
+  assert.equal(H.getLatestBundleNumber(bsData, '2026-04-02'), 5);
+  assert.equal(H.getLatestBundleNumber(bsData, '2026-05-01'), 0);
+  assert.equal(H.getLastParayntValue(bsData, emps, 'भादा', 'श्री पाटील', '2026-05-01', ''), 30);
 });
 
 test('getEmployeeVillageMonthlyData and getEmployeeVillageDistributionSummary return valid analytics', () => {
