@@ -21866,8 +21866,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           if (res.success && res.source && window.sbRestUpsert) {
             const up = await window.sbRestUpsert('NWBDCP_WaterSources', [H.mapWaterSourceToDb(res.source)], 'id');
             if (!up.success) return { success: false, error: up.error };
-            if (state.auditLogs.length > 0) {
-              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            if (res.log || state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
             }
           }
           return res;
@@ -21900,8 +21900,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           if (res.success && res.source && window.sbRestUpsert) {
             const up = await window.sbRestUpsert('NWBDCP_WaterSources', [H.mapWaterSourceToDb(res.source)], 'id');
             if (!up.success) return { success: false, error: up.error };
-            if (state.auditLogs.length > 0) {
-              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            if (res.log || state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
             }
           }
           return res;
@@ -21926,8 +21926,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           if (res.success && window.sbRestDelete) {
             const del = await window.sbRestDelete('NWBDCP_WaterSources', `id=eq.${encodeURIComponent(String(id))}`);
             if (!del.success) return { success: false, error: del.error };
-            if (state.auditLogs.length > 0 && window.sbRestUpsert) {
-              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            if ((res.log || state.auditLogs.length > 0) && window.sbRestUpsert) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
             }
           }
           return res;
@@ -22153,11 +22153,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const state = nwbdcpStateObj();
           const H = window.StaticClientHelpers;
           const res = H.dispatchWaterSamples(state, payload, 'Web User');
-          if (res.success && Array.isArray(res.newSamples) && window.sbRestUpsert) {
-            const up = await window.sbRestUpsert('NWBDCP_DispatchedSamples', res.newSamples.map(H.mapSampleDispatchToDb), 'id');
+          const dispatchedRecords = res.records || res.newSamples || res.samples || [];
+          if (res.success && Array.isArray(dispatchedRecords) && dispatchedRecords.length > 0 && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_DispatchedSamples', dispatchedRecords.map(H.mapSampleDispatchToDb), 'id');
             if (!up.success) return { success: false, error: up.error };
-            if (state.auditLogs.length > 0) {
-              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            if (res.log || state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
             }
           }
           return res;
@@ -23242,8 +23243,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           if (res.success && Array.isArray(res.updatedSamples) && res.updatedSamples.length > 0 && window.sbRestUpsert) {
             const up = await window.sbRestUpsert('NWBDCP_DispatchedSamples', res.updatedSamples.map(H.mapSampleDispatchToDb), 'id');
             if (!up.success) return { success: false, error: up.error };
-            if (state.auditLogs.length > 0) {
-              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            if (res.log || state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
             }
           }
           return res;
@@ -23406,8 +23407,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
               if (res.success && res.sample && window.sbRestUpsert) {
                 const up = await window.sbRestUpsert('NWBDCP_DispatchedSamples', [H.mapSampleDispatchToDb(res.sample)], 'id');
                 if (!up.success) return { success: false, error: up.error };
-                if (state.auditLogs.length > 0) {
-                  await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+                if (res.log || state.auditLogs.length > 0) {
+                  await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
                 }
               }
               return res;
@@ -23473,11 +23474,16 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const state = nwbdcpStateObj();
           const H = window.StaticClientHelpers;
           const res = H.createRetestForSample(state, payload, 'Web User');
-          if (res.success && res.retest && window.sbRestUpsert) {
-            const up = await window.sbRestUpsert('NWBDCP_Retests', [H.mapRetestToDb(res.retest)], 'id');
+          const retestRec = res.retestRecord || res.retest;
+          if (res.success && retestRec && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_Retests', [H.mapRetestToDb(retestRec)], 'id');
             if (!up.success) return { success: false, error: up.error };
-            if (state.auditLogs.length > 0) {
-              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            if (res.origSample) {
+              const upOrig = await window.sbRestUpsert('NWBDCP_DispatchedSamples', [H.mapSampleDispatchToDb(res.origSample)], 'id');
+              if (!upOrig.success) return { success: false, error: upOrig.error };
+            }
+            if (res.log || state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
             }
           }
           return res;
@@ -23557,11 +23563,16 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const state = nwbdcpStateObj();
           const H = window.StaticClientHelpers;
           const res = H.updateRetestResult(state, { retestId, retestResult: cleanRes }, 'Web User');
-          if (res.success && res.retest && window.sbRestUpsert) {
-            const up = await window.sbRestUpsert('NWBDCP_Retests', [H.mapRetestToDb(res.retest)], 'id');
+          const retestRec = res.retest || res.retestRecord;
+          if (res.success && retestRec && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_Retests', [H.mapRetestToDb(retestRec)], 'id');
             if (!up.success) return { success: false, error: up.error };
-            if (state.auditLogs.length > 0) {
-              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            if (res.origSample) {
+              const upOrig = await window.sbRestUpsert('NWBDCP_DispatchedSamples', [H.mapSampleDispatchToDb(res.origSample)], 'id');
+              if (!upOrig.success) return { success: false, error: upOrig.error };
+            }
+            if (res.log || state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
             }
           }
           return res;
@@ -23850,16 +23861,18 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const H = window.StaticClientHelpers;
           const res = H.importHistoricalWaterSamples(state, parsedSamples, 'Web User');
           if (res.success && window.sbRestUpsert) {
-            if (Array.isArray(res.importedSources) && res.importedSources.length > 0) {
-              const upS = await window.sbRestUpsert('NWBDCP_WaterSources', res.importedSources.map(H.mapWaterSourceToDb), 'id');
+            const newSources = res.newSourcesCreated || res.importedSources || [];
+            if (Array.isArray(newSources) && newSources.length > 0) {
+              const upS = await window.sbRestUpsert('NWBDCP_WaterSources', newSources.map(H.mapWaterSourceToDb), 'id');
               if (!upS.success) return { success: false, error: upS.error };
             }
-            if (Array.isArray(res.importedSamples) && res.importedSamples.length > 0) {
-              const upD = await window.sbRestUpsert('NWBDCP_DispatchedSamples', res.importedSamples.map(H.mapSampleDispatchToDb), 'id');
+            const importedSamples = res.validRecords || res.importedSamples || [];
+            if (Array.isArray(importedSamples) && importedSamples.length > 0) {
+              const upD = await window.sbRestUpsert('NWBDCP_DispatchedSamples', importedSamples.map(H.mapSampleDispatchToDb), 'id');
               if (!upD.success) return { success: false, error: upD.error };
             }
-            if (state.auditLogs.length > 0) {
-              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(state.auditLogs[0])], 'id');
+            if (res.log || state.auditLogs.length > 0) {
+              await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log || state.auditLogs[state.auditLogs.length - 1])], 'id');
             }
           }
           return res;

@@ -2753,7 +2753,7 @@
       return { success: false, message: 'निवडलेल्या जलस्त्रोतांचे नमुने या तारखेला आधीच पाठवले गेले आहेत.' };
     }
     const log = addAuditLogEntry(auditLogs, 'DISPATCH_SAMPLES', `${dispatchDate} रोजी ${createdRecords.length} पाणी नमुने पाठवले.`, user);
-    return { success: true, count: createdRecords.length, records: createdRecords, log, message: `यशस्वी! ${createdRecords.length} पाणी नमुने प्रयोगशाळेकडे पाठवले गेले.` };
+    return { success: true, count: createdRecords.length, records: createdRecords, samples: createdRecords, newSamples: createdRecords, log, message: `यशस्वी! ${createdRecords.length} पाणी नमुने प्रयोगशाळेकडे पाठवले गेले.` };
   }
 
   function updateLabResults({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
