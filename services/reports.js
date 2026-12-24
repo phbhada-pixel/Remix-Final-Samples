@@ -1,4 +1,4 @@
-import { masterData, employeeMaster, backfillBsDataEmployeeNames, bsDataEntry, villageDetails, villagesMaster, monthMaster, subcenterMaster, generatedReports, getOpdBsVillagewiseSummary, dengueChikungunyaEntries } from '../data/store.js';
+import { masterData, employeeMaster, backfillBsDataEmployeeNames, bsDataEntry, villageDetails, villagesMaster, monthMaster, subcenterMaster, generatedReports, getOpdBsVillagewiseSummary, dengueChikungunyaEntries, transferHistory } from '../data/store.js';
 
 function formatDateDisplay(d) {
   if (!d) return '';
@@ -2130,6 +2130,43 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
       return { success: false, message: 'निवडलेल्या उपकेंद्र/कर्मचाऱ्यासाठी कोणताही रक्त नमुना संकलन डेटा सापडला नाही.' };
     }
 
+    const isOutOfPhcLocal = (val) => {
+      const s = String(val || '').trim();
+      const low = s.toLowerCase();
+      return s.includes('प्रा.आ.केंद्राबाहेर') || low.includes('out of phc') || low.includes('outofphc') || low.includes('out_of_phc');
+    };
+    const escapeHtmlReport = (s) => String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const buildTransferFooterRowHtml = (scName, empName) => {
+      const list = Array.isArray(transferHistory) ? transferHistory : [];
+      const matching = list.filter(t => t && clean(t.employeeName) === clean(empName));
+      if (!matching.length) return '';
+      const sorted = [...matching].sort((a, b) => {
+        const da = parseDateSafe(a.date || a.timestamp || a.transferDate || a.dateFormatted);
+        const db = parseDateSafe(b.date || b.timestamp || b.transferDate || b.dateFormatted);
+        return (da ? da.getTime() : 0) - (db ? db.getTime() : 0);
+      });
+      const outgoing = scName ? [...sorted].reverse().find(t => clean(t.fromUpkendra || t.fromSubcenter) === clean(scName)) : null;
+      const toShow = outgoing ? [outgoing] : sorted;
+      const lines = toShow.map(t => {
+        const toUp = t.toUpkendra || t.toSubcenter || '';
+        const fromUp = t.fromUpkendra || t.fromSubcenter || '';
+        const df = t.dateFormatted || formatDateDisplay(t.date || t.timestamp || t.transferDate) || '-';
+        const badge = isOutOfPhcLocal(toUp)
+          ? `<span style="background:#fed7d7; color:#9b2c2c; padding:1px 7px; border-radius:4px; font-weight:700;">${escapeHtmlReport(toUp)}</span>`
+          : `<span style="background:#bee3f8; color:#2b6cb0; padding:1px 7px; border-radius:4px; font-weight:700;">${escapeHtmlReport(fromUp)} → ${escapeHtmlReport(toUp)}</span>`;
+        const orderPart = (t.orderNo || t.orderNumber) ? ` | आदेश क्र.: <b>${escapeHtmlReport(t.orderNo || t.orderNumber)}</b>` : '';
+        const reasonPart = t.reason ? ` | कारण: ${escapeHtmlReport(t.reason)}` : '';
+        return `<div style="margin-top:2px;">📅 <b>बदली दिनांक: ${escapeHtmlReport(df)}</b> &nbsp; ${badge}${orderPart}${reasonPart}</div>`;
+      }).join('');
+      return `<tr style="background:#fffaf0; border-top:2px solid #ed8936;">
+        <td colspan="6" style="text-align:left; padding:8px 10px; font-size:12px; color:#744210;">
+          <div style="font-weight:700; color:#c05621; margin-bottom:2px;">🔄 बदली नोंद व दिनांक (Transfer Date)</div>
+          ${lines}
+        </td>
+      </tr>`;
+    };
+
     let contentHtml = '';
 
     if (!isAllEmployee) {
@@ -2188,6 +2225,7 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
             </tr>`;
         });
 
+        const transferFooterRow = buildTransferFooterRowHtml(post.subcenter, empName);
         contentHtml += `
           <div style="margin-top:16px; border:1.5px solid #cbd5e0; border-radius:8px; padding:16px; background:#ffffff; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
             <div style="font-weight:700; font-size:14.5px; color:#00796b; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #edf2f7; padding-bottom:8px;">
@@ -2211,6 +2249,7 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
                   <td colspan="5" class="text-right">उपकेंद्र ${post.subcenter} एकूण:</td>
                   <td>${post.total}</td>
                 </tr>
+                ${transferFooterRow}
               </tbody>
             </table>
           </div>`;
@@ -2257,6 +2296,7 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
               </tr>`;
           });
 
+          const transferFooterRow = buildTransferFooterRowHtml(scName, group.empName);
           contentHtml += `
             <div style="margin-top:14px; border:1px solid #cbd5e0; border-radius:8px; padding:15px; background:#ffffff; box-shadow:0 1px 3px rgba(0,0,0,0.04);">
               <div style="font-weight:600; font-size:14px; color:#00796b; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center;">
@@ -2280,6 +2320,7 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
                     <td colspan="5" class="text-right">एकूण:</td>
                     <td>${group.total}</td>
                   </tr>
+                  ${transferFooterRow}
                 </tbody>
               </table>
             </div>`;

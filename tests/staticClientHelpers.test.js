@@ -362,3 +362,93 @@ test('Supabase mappers match snake_case schema keys including composite NVBDCP_V
   assert.equal(rt.retest_id, 'RET-1');
   assert.ok(rt.corrective_action.includes('TCL'));
 });
+
+test('transferEmployee supports OUT_OF_PHC with custom transferDate, preserves previous subcenter work, and keeps DB payloads schema-safe', () => {
+  const employees = [
+    { id: 'EMP_1', employeeName: 'सौ. सुनीता पाटील', designation: 'आशा स्वयंसेविका (ASHA)', category: 'ASHA', upkendra: 'भादा', bsCode: '101', mobile: '9999999999', villageList: ['भादा'] },
+    { id: 'EMP_2', employeeName: 'श्री महेश कदम', designation: 'आरोग्य सेवक (MPW)', category: 'MPW', upkendra: 'भादा', bsCode: '102', mobile: '8888888888', villageList: ['भादा'] }
+  ];
+  const villages = [
+    { id: 'V1', villageName: 'भादा', subcenter: 'भादा', ashaName: 'सौ. सुनीता पाटील', assignedEmployees: ['सौ. सुनीता पाटील (ASHA)', 'श्री महेश कदम (MPW)'] },
+    { id: 'V2', villageName: 'बोरगाव', subcenter: 'बोरगाव', ashaName: '', assignedEmployees: [] }
+  ];
+  const transfers = [];
+  const bsDataEntry = [
+    ['BS_1', new Date(2026, 8, 10, 12), 'भादा', 'सौ. सुनीता पाटील', 'आशा स्वयंसेविका (ASHA)', '101', 'B1', 1, 10, 10],
+    ['BS_2', new Date(2026, 8, 12, 12), 'भादा', 'श्री महेश कदम', 'आरोग्य सेवक (MPW)', '102', 'B2', 1, 8, 8]
+  ];
+
+  // 1. Transfer Out of PHC
+  const outRes = H.transferEmployee(
+    { employees, villages, subcenters: [], transfers },
+    {
+      employeeId: 'EMP_1',
+      transferType: 'OUT_OF_PHC',
+      transferDate: '2026-10-15',
+      destinationName: 'प्रा.आ.केंद्र किल्लारी',
+      orderNumber: 'जा.क्र. 45/2026',
+      reason: 'प्रा.आ.केंद्राबाहेर बदली (Transfer Out of PHC)'
+    }
+  );
+  assert.equal(outRes.success, true);
+  assert.equal(outRes.isOutOfPhc, true);
+  assert.equal(employees[0].upkendra, 'प्रा.आ.केंद्राबाहेर बदली (प्रा.आ.केंद्र किल्लारी)');
+  assert.deepEqual(employees[0].villageList, []);
+  assert.equal(villages[0].ashaName, '');
+  assert.ok(!villages[0].assignedEmployees.some(x => x.includes('सुनीता पाटील')));
+  assert.equal(outRes.affectedVillages.length, 1);
+  assert.equal(outRes.transferRecord.dateFormatted, '15/10/2026');
+  assert.ok(outRes.transferRecord.date.startsWith('2026-10-15'));
+
+  // 2. Verify live Supabase payloads do NOT include missing columns
+  const empDb = H.mapEmployeeToDb(outRes.employee);
+  for (const forbidden of ['category', 'status', 'transfer_date', 'previous_upkendra']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(empDb, forbidden), false, `NVBDCP_Employees must not contain ${forbidden}`);
+  }
+  const trDb = H.mapTransferToDb(outRes.transferRecord);
+  for (const forbidden of ['transfer_type', 'updated_at']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(trDb, forbidden), false, `NVBDCP_TransferHistory must not contain ${forbidden}`);
+  }
+  assert.equal(trDb.old_upkendra, 'भादा');
+  assert.equal(trDb.new_upkendra, 'प्रा.आ.केंद्राबाहेर बदली (प्रा.आ.केंद्र किल्लारी)');
+  assert.deepEqual(trDb.new_villages, []);
+
+  // 3. Internal transfer preserves previous subcenter work
+  const intRes = H.transferEmployee(
+    { employees, villages, subcenters: [], transfers },
+    {
+      employeeId: 'EMP_2',
+      transferType: 'INTERNAL',
+      transferDate: '2026-11-20',
+      toSubcenter: 'बोरगाव',
+      appliedVillages: ['बोरगाव'],
+      orderNumber: 'जा.क्र. 50/2026'
+    }
+  );
+  assert.equal(intRes.success, true);
+  assert.equal(employees[1].upkendra, 'बोरगाव');
+  assert.deepEqual(employees[1].villageList, ['बोरगाव']);
+  assert.ok(villages[1].assignedEmployees.some(x => x.includes('महेश कदम')));
+
+  // 4. Both transferred employees remain selectable under previous subcenter 'भादा' with transfer dates
+  const regEmps = H.getEmployeesForRegisterSubcenter(employees, bsDataEntry, transfers, 'भादा');
+  const sunita = regEmps.find(e => e.employeeName === 'सौ. सुनीता पाटील');
+  const mahesh = regEmps.find(e => e.employeeName === 'श्री महेश कदम');
+  assert.ok(sunita, 'Out-of-PHC transferred employee must still appear in previous subcenter register dropdown');
+  assert.ok(sunita.label.includes('प्रा.आ.केंद्राबाहेर बदली'));
+  assert.ok(sunita.label.includes('15/10/2026'));
+  assert.ok(mahesh, 'Internally transferred employee must still appear in previous subcenter register dropdown');
+  assert.ok(mahesh.label.includes('बोरगाव'));
+  assert.ok(mahesh.label.includes('20/11/2026'));
+
+  // 5. Register footer HTML renders Transfer Date & details clearly
+  const footerOut = H.buildTransferRegisterFooterHtml(transfers, 'सौ. सुनीता पाटील', 'भादा');
+  assert.ok(footerOut.includes('बदली दिनांक: 15/10/2026'));
+  assert.ok(footerOut.includes('प्रा.आ.केंद्र किल्लारी'));
+  assert.ok(footerOut.includes('जा.क्र. 45/2026'));
+
+  const footerInt = H.buildTransferRegisterFooterHtml(transfers, 'श्री महेश कदम', 'भादा');
+  assert.ok(footerInt.includes('बदली दिनांक: 20/11/2026'));
+  assert.ok(footerInt.includes('भादा → बोरगाव'));
+});
+

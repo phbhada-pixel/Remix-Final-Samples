@@ -493,20 +493,27 @@
           }
 
           if (Array.isArray(transferRows)) {
-            clientTransfers = transferRows.map(d => ({
-              id: d.id,
-              date: d.transfer_date || null,
-              employeeId: d.employee_id || '',
-              employeeName: d.employee_name || '',
-              fromUpkendra: d.old_upkendra || '',
-              toUpkendra: d.new_upkendra || '',
-              previousVillages: Array.isArray(d.old_villages) ? d.old_villages : [],
-              newVillages: Array.isArray(d.new_villages) ? d.new_villages : [],
-              oldBsCode: d.old_bscode || '',
-              bsCode: d.new_bscode || '',
-              orderNo: d.order_no || '',
-              reason: d.reason || ''
-            }));
+            clientTransfers = transferRows.map(d => {
+              const dtInfo = window.StaticClientHelpers && window.StaticClientHelpers.normalizeTransferDateInput && d.transfer_date
+                ? window.StaticClientHelpers.normalizeTransferDateInput(d.transfer_date)
+                : null;
+              return {
+                id: d.id,
+                date: d.transfer_date || null,
+                timestamp: d.transfer_date || null,
+                dateFormatted: dtInfo ? dtInfo.dateFormatted : '',
+                employeeId: d.employee_id || '',
+                employeeName: d.employee_name || '',
+                fromUpkendra: d.old_upkendra || '',
+                toUpkendra: d.new_upkendra || '',
+                previousVillages: Array.isArray(d.old_villages) ? d.old_villages : [],
+                newVillages: Array.isArray(d.new_villages) ? d.new_villages : [],
+                oldBsCode: d.old_bscode || '',
+                bsCode: d.new_bscode || '',
+                orderNo: d.order_no || '',
+                reason: d.reason || ''
+              };
+            });
           }
 
           if (typeof window !== 'undefined') {
@@ -3013,12 +3020,16 @@
             const clean = s => String(s || '').replace(/\s+/g, '').toLowerCase().trim();
             const isAllSc = !filterUpkendra || filterUpkendra === 'All' || filterUpkendra === 'सर्व' || filterUpkendra === 'सर्व उपकेंद्र';
             const isAllEmp = !filterEmployee || filterEmployee === 'All' || filterEmployee === 'सर्व' || filterEmployee === 'सर्व कर्मचारी';
+            const H = window.StaticClientHelpers;
 
             const filtered = clientBsData.filter(row => {
               const rowDate = new Date(row[1]);
               if (isNaN(rowDate.getTime())) return false;
               if (!isAllEmp) {
-                return clean(row[3]) === clean(filterEmployee) || cleanStrLocal(row[3]) === cleanStrLocal(filterEmployee);
+                const nameMatch = clean(row[3]) === clean(filterEmployee) || cleanStrLocal(row[3]) === cleanStrLocal(filterEmployee);
+                if (!nameMatch) return false;
+                if (!isAllSc && clean(row[2]) !== clean(filterUpkendra)) return false;
+                return true;
               }
               if (!isAllSc && clean(row[2]) !== clean(filterUpkendra)) return false;
               return true;
@@ -3058,6 +3069,10 @@
                   rows += '<tr><td>' + (idx + 1) + '</td><td>' + formatDateDisplayLocal(r[1]) + '</td><td><b>' + (r[6] || '') + '</b></td><td>' + (r[7] || 1) + '</td><td>' + (r[8] || c) + '</td><td><b>' + c + '</b></td></tr>';
                 });
 
+                const transferFooterRow = (H && typeof H.buildTransferRegisterFooterHtml === 'function')
+                  ? H.buildTransferRegisterFooterHtml(clientTransfers, empName, scName)
+                  : '';
+
                 contentHtml += '<div style="margin-top:10px; border:1px solid #cbd5e0; border-radius:6px; padding:12px; background:#ffffff;">' +
                   '<div style="font-weight:600; font-size:13.5px; color:#00796b; margin-bottom:8px; display:flex; justify-content:space-between;">' +
                   '<span>👤 ' + empName + ' <span style="font-size:11.5px; color:#555;">(' + group.designation + ')</span></span>' +
@@ -3066,6 +3081,7 @@
                   '<table><thead><tr><th>अ.क्र</th><th>दिनांक</th><th>बंडल क्र.</th><th>पासून</th><th>पर्यंत</th><th>एकूण नमुने</th></tr></thead><tbody>' +
                   rows +
                   '<tr style="background:#f7fafc; font-weight:bold;"><td colspan="5" class="text-right">एकूण:</td><td>' + totalCount + '</td></tr>' +
+                  transferFooterRow +
                   '</tbody></table></div>';
               });
             });
@@ -3905,6 +3921,10 @@
                 if (res.employee) {
                   const upEmp = await sbRestUpsert('NVBDCP_Employees', [window.StaticClientHelpers.mapEmployeeToDb(res.employee)], 'id');
                   if (!upEmp.success) return { result: { success: false, message: upEmp.error } };
+                }
+                if (Array.isArray(res.affectedVillages) && res.affectedVillages.length > 0) {
+                  const upVil = await sbRestUpsert('NVBDCP_Villages', res.affectedVillages.map(window.StaticClientHelpers.mapVillageMasterToDb), 'id');
+                  if (!upVil.success) return { result: { success: false, message: upVil.error } };
                 }
                 if (res.transferRecord) {
                   const upTr = await sbRestUpsert('NVBDCP_TransferHistory', [window.StaticClientHelpers.mapTransferToDb(res.transferRecord)], 'id');
@@ -10762,8 +10782,37 @@
         <div>📍 <b>सध्या लागू असणारी गावे:</b> <span id="tfCurrentVillages" style="font-weight:600; color:#4a5568;">-</span></div>
       </div>
 
+      <!-- 1.5 Transfer Type Toggle -->
+      <div class="form-group" style="margin-bottom:14px;">
+        <label style="font-weight:700; color:#2d3748; font-size:13.5px; display:block; margin-bottom:6px;">बदलीचा प्रकार निवडा (Transfer Type) *</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <label id="lblTfTypeInternal" style="display:flex; align-items:center; gap:8px; padding:10px 12px; border:2px solid #3182ce; background:#ebf8ff; border-radius:8px; cursor:pointer; font-weight:700; color:#2b6cb0; font-size:13px;">
+            <input type="radio" name="tfTransferType" id="tfTypeInternal" value="INTERNAL" checked onchange="onTransferTypeChanged('INTERNAL')">
+            <span>🔄 उपकेंद्र / गाव बदल (Internal Transfer)</span>
+          </label>
+          <label id="lblTfTypeOutOfPhc" style="display:flex; align-items:center; gap:8px; padding:10px 12px; border:1.5px solid #cbd5e0; background:#fff; border-radius:8px; cursor:pointer; font-weight:700; color:#4a5568; font-size:13px;">
+            <input type="radio" name="tfTransferType" id="tfTypeOutOfPhc" value="OUT_OF_PHC" onchange="onTransferTypeChanged('OUT_OF_PHC')">
+            <span>📤 प्रा.आ.केंद्राबाहेर बदली (Transfer Out of PHC)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 2A. Out of PHC Destination Section -->
+      <div id="tfOutOfPhcSection" style="display:none; background:#fff5f5; border:1.5px solid #feb2b2; border-radius:10px; padding:16px; margin-bottom:16px;">
+        <div style="font-weight:700; color:#9b2c2c; font-size:14px; margin-bottom:8px;">
+          📤 प्रा.आ.केंद्राबाहेर बदली तपशील (Transfer Out of PHC)
+        </div>
+        <div style="font-size:12.5px; color:#742a2a; background:#fed7d7; padding:10px 12px; border-radius:6px; margin-bottom:12px; line-height:1.5;">
+          ℹ️ <b>महत्त्वाची नोंद:</b> या बदलीमुळे कर्मचाऱ्याची जुनी गावे/कार्यक्षेत्र रिक्त केली जातील व नवीन दैनंदिन नोंदीत ते जुन्या उपकेंद्रात दिसणार नाहीत. <b>परंतु बदलीपूर्वीचे त्यांचे सर्व काम त्यांच्या पूर्वीच्या उपकेंद्रात कायम दिसेल व कर्मचारी नोंदवहीच्या शेवटी बदली दिनांक जोडला जाईल.</b>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label style="font-size:12.5px; font-weight:700; color:#742a2a;">नवीन ठिकाण / प्रा.आ.केंद्र नाव (ऐच्छिक)</label>
+          <input type="text" id="tfOutOfPhcDest" placeholder="उदा. प्रा.आ.केंद्र किल्लारी / ता. औसा / जि. लातूर" style="width:100%; padding:9px 10px; border:1.5px solid #fc8181; border-radius:6px; background:#fff;">
+        </div>
+      </div>
+
       <!-- 2. Destination Village & Subcenter Assignment -->
-      <div style="background:#f0fff4; border:1.5px solid #9ae6b4; border-radius:10px; padding:16px; margin-bottom:16px;">
+      <div id="tfInternalSection" style="background:#f0fff4; border:1.5px solid #9ae6b4; border-radius:10px; padding:16px; margin-bottom:16px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
           <label style="color:#22543d; font-weight:700; font-size:14px; margin:0;">
             २. नवीन गाव व कार्यक्षेत्र वाटप (Assign to New Village & Subcenter) *
@@ -10814,9 +10863,9 @@
           <span>🔗 संबंधित लिंक्ड रेकॉर्ड्स अद्ययावतीकरण (Linked Records Auto-Sync):</span>
         </div>
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:6px;">
-          <div>✅ <b>कर्मचारी मास्टर:</b> नवीन उपकेंद्र व कार्यक्षेत्र गावे.</div>
-          <div>✅ <b>गावे मास्टर:</b> नियुक्त कर्मचारी (Assigned Employees) यादी.</div>
-          <div>✅ <b>उपकेंद्र मास्टर:</b> गावे संकलन व सुसंगती.</div>
+          <div>✅ <b>कर्मचारी मास्टर:</b> नवीन उपकेंद्र / प्रा.आ.केंद्राबाहेर नोंद.</div>
+          <div>✅ <b>गावे मास्टर:</b> जुन्या गावातून नाव वगळणे / नवीन वाटप.</div>
+          <div>✅ <b>कर्मचारी नोंदवही:</b> पूर्वीचे काम कायम + शेवटी बदली दिनांक.</div>
           <div>✅ <b>मास्टर डेटा:</b> अहवाल व दैनिक नोंद प्रणाली सिंक.</div>
           <div>✅ <b>बदली नोंदवही:</b> संपूर्ण ऑडिट ट्रेल सुरक्षित नोंद.</div>
         </div>
@@ -10824,26 +10873,32 @@
 
       <!-- 4. Administrative Details -->
       <div style="border-top:1px dashed #cbd5e0; padding-top:14px; margin-bottom:16px;">
-        <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap;">
-          <div class="form-group" style="flex:1; min-width:140px;">
-            <label style="font-size:12.5px; font-weight:600;">नवीन BS Code (ऐच्छिक)</label>
-            <input type="text" id="tfNewBsCode" placeholder="उदा. 109" style="width:100%; padding:8px 10px; border:1px solid #cbd5e0; border-radius:6px;">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; align-items:end;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:12.5px; font-weight:700; color:#2b6cb0; display:block; margin-bottom:4px;">बदली दिनांक (Transfer Date) *</label>
+            <input type="date" id="tfTransferDate" style="width:100%; padding:8px 10px; border:1.5px solid #3182ce; border-radius:6px; font-weight:600;">
           </div>
-          <div class="form-group" style="flex:2; min-width:200px;">
-            <label style="font-size:12.5px; font-weight:600;">बदलीचे कारण (Reason) *</label>
-            <select id="tfReason" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid #cbd5e0;">
-              <option value="प्रशासकीय बदली व कार्यक्षेत्र गाव वाटप">प्रशासकीय बदली व कार्यक्षेत्र गाव वाटप (Administrative)</option>
-              <option value="नवीन गाव नियुक्ती / कार्यक्षेत्र बदल">नवीन गाव नियुक्ती / कार्यक्षेत्र बदल (Village Reassignment)</option>
-              <option value="स्वतःच्या विनंतीवरून बदली">स्वतःच्या विनंतीवरून बदली (Mutual/Request)</option>
-              <option value="पदोन्नती / नवीन पदस्थापना">पदोन्नती / नवीन पदस्थापना (Promotion)</option>
-              <option value="अतिरिक्त कार्यभार">अतिरिक्त कार्यभार (Additional Charge)</option>
-              <option value="तात्पुरती नियुक्ती">तात्पुरती नियुक्ती (Temporary)</option>
-            </select>
+          <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:12.5px; font-weight:600; display:block; margin-bottom:4px;">नवीन BS Code (ऐच्छिक)</label>
+            <input type="text" id="tfNewBsCode" placeholder="उदा. 109" style="width:100%; padding:8px 10px; border:1px solid #cbd5e0; border-radius:6px;">
           </div>
         </div>
 
+        <div class="form-group" style="margin-bottom:12px;">
+          <label style="font-size:12.5px; font-weight:600; display:block; margin-bottom:4px;">बदलीचे कारण (Reason) *</label>
+          <select id="tfReason" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid #cbd5e0;">
+            <option value="प्रशासकीय बदली व कार्यक्षेत्र गाव वाटप">प्रशासकीय बदली व कार्यक्षेत्र गाव वाटप (Administrative)</option>
+            <option value="प्रा.आ.केंद्राबाहेर बदली (Transfer Out of PHC)">प्रा.आ.केंद्राबाहेर बदली (Transfer Out of PHC)</option>
+            <option value="नवीन गाव नियुक्ती / कार्यक्षेत्र बदल">नवीन गाव नियुक्ती / कार्यक्षेत्र बदल (Village Reassignment)</option>
+            <option value="स्वतःच्या विनंतीवरून बदली">स्वतःच्या विनंतीवरून बदली (Mutual/Request)</option>
+            <option value="पदोन्नती / नवीन पदस्थापना">पदोन्नती / नवीन पदस्थापना (Promotion)</option>
+            <option value="अतिरिक्त कार्यभार">अतिरिक्त कार्यभार (Additional Charge)</option>
+            <option value="तात्पुरती नियुक्ती">तात्पुरती नियुक्ती (Temporary)</option>
+          </select>
+        </div>
+
         <div class="form-group" style="margin-bottom:10px;">
-          <label style="font-size:12.5px; font-weight:600;">आदेश क्र. व दिनांक (Order Number & Date)</label>
+          <label style="font-size:12.5px; font-weight:600; display:block; margin-bottom:4px;">आदेश क्र. व दिनांक (Order Number & Date)</label>
           <input type="text" id="tfOrderNo" placeholder="उदा. जा.क्र. प्राआकें/२०२६/२४ दि. ०१/०९/२०२६" style="width:100%; padding:8px 10px; border:1px solid #cbd5e0; border-radius:6px;">
         </div>
       </div>
@@ -12052,6 +12107,14 @@
     let myChart = null;
 
     function initMasterDataUI(data) {
+      const H = window.StaticClientHelpers;
+      const isOutPhc = (u) => H && typeof H.isOutOfPhcUpkendra === 'function' ? H.isOutOfPhcUpkendra(u) : String(u || '').includes('प्रा.आ.केंद्राबाहेर');
+      const allTransfers = (Array.isArray(mTransfersData) && mTransfersData.length) ? mTransfersData : (Array.isArray(clientTransfers) ? clientTransfers : []);
+      const wasTransferredFrom = (empName, upk) => {
+        const clean = s => String(s || '').replace(/\s+/g, '').toLowerCase().trim();
+        return allTransfers.some(t => clean(t.employeeName) === clean(empName) && clean(t.fromSubcenter || t.fromUpkendra) === clean(upk));
+      };
+
       if (data && Array.isArray(data) && data.length > 0) {
         const merged = [];
         const seenKeys = new Set();
@@ -12066,7 +12129,8 @@
         if (typeof defaultMasterData !== 'undefined' && Array.isArray(defaultMasterData)) {
           defaultMasterData.forEach(def => {
             if (!def || !def.employeeName) return;
-            const exists = merged.some(m => String(m.employeeName).trim() === String(def.employeeName).trim() && String(m.upkendra || '').trim() === String(def.upkendra || '').trim());
+            if (wasTransferredFrom(def.employeeName, def.upkendra)) return;
+            const exists = merged.some(m => String(m.employeeName).trim() === String(def.employeeName).trim() && (String(m.upkendra || '').trim() === String(def.upkendra || '').trim() || isOutPhc(m.upkendra)));
             if (!exists) merged.push(def);
           });
         }
@@ -12076,6 +12140,7 @@
       } else if (!masterData || masterData.length === 0) {
         masterData = defaultMasterData;
       }
+      const activeUpkendras = [...new Set(masterData.map(d => d.upkendra).filter(u => u && !isOutPhc(u)))];
       const loader = document.getElementById('loader');
       if (loader) loader.style.display = 'none';
       const actionArea = document.getElementById('actionArea');
@@ -12089,14 +12154,14 @@
           if (upS) {
             const prevUp = upS.value;
             upS.innerHTML = '<option value="">-- निवडा --</option>';
-            [...new Set(masterData.map(d => d.upkendra).filter(Boolean))].forEach(u => upS.add(new Option(u, u)));
+            activeUpkendras.forEach(u => upS.add(new Option(u, u)));
             if (prevUp) {
               upS.value = prevUp;
               const empS = sec.querySelector('.emp-select');
               if (empS) {
                 const prevEmp = empS.value;
                 empS.innerHTML = '<option value="">-- निवडा --</option>';
-                masterData.filter(d => d.upkendra === prevUp).forEach(d => empS.add(new Option(d.employeeName, d.employeeName)));
+                masterData.filter(d => d.upkendra === prevUp && !isOutPhc(d.upkendra)).forEach(d => empS.add(new Option(d.employeeName, d.employeeName)));
                 if (prevEmp) empS.value = prevEmp;
               }
             }
@@ -12107,7 +12172,12 @@
       if (regUpS) {
         const prevRegUp = regUpS.value || 'All';
         regUpS.innerHTML = '<option value="All">-- सर्व --</option>';
-        [...new Set(masterData.map(d => d.upkendra).filter(Boolean))].forEach(u => regUpS.add(new Option(u, u)));
+        const historicalUpkendras = [
+          ...activeUpkendras,
+          ...(Array.isArray(clientBsData) ? clientBsData.map(r => Array.isArray(r) ? r[2] : '') : []),
+          ...allTransfers.map(t => t.fromUpkendra || t.fromSubcenter || '')
+        ];
+        [...new Set(historicalUpkendras.filter(u => u && !isOutPhc(u)))].forEach(u => regUpS.add(new Option(u, u)));
         if ([...regUpS.options].some(o => o.value === prevRegUp)) {
           regUpS.value = prevRegUp;
         }
@@ -14509,7 +14579,31 @@
     function closeModal() { document.getElementById("myModal").style.display = "none"; }
 
     // --- DATA ENTRY & REPORTS LOGIC ---
-    function filterRegEmps(el) { const empS = document.getElementById('regEmpSelect'); if (!empS) return; const prevEmp = empS.value; empS.innerHTML = '<option value="All">-- सर्व --</option>'; const list = (el && el.value && el.value !== "All") ? masterData.filter(d => d.upkendra === el.value) : masterData; const seen = new Set(); list.forEach(d => { if (d && d.employeeName && !seen.has(d.employeeName)) { seen.add(d.employeeName); empS.add(new Option(d.employeeName, d.employeeName)); } }); if (prevEmp && [...empS.options].some(o => o.value === prevEmp)) empS.value = prevEmp; }
+    function filterRegEmps(el) {
+      const empS = document.getElementById('regEmpSelect');
+      if (!empS) return;
+      const prevEmp = empS.value;
+      const scVal = (el && el.value) ? el.value : 'All';
+      empS.innerHTML = '<option value="All">-- सर्व --</option>';
+      const allTransfers = (Array.isArray(mTransfersData) && mTransfersData.length) ? mTransfersData : (Array.isArray(clientTransfers) ? clientTransfers : []);
+      const H = window.StaticClientHelpers;
+      if (H && typeof H.getEmployeesForRegisterSubcenter === 'function') {
+        const entries = H.getEmployeesForRegisterSubcenter(masterData, clientBsData, allTransfers, scVal);
+        entries.forEach(item => {
+          empS.add(new Option(item.label || item.employeeName, item.employeeName));
+        });
+      } else {
+        const list = (scVal !== 'All') ? masterData.filter(d => d.upkendra === scVal) : masterData;
+        const seen = new Set();
+        list.forEach(d => {
+          if (d && d.employeeName && !seen.has(d.employeeName)) {
+            seen.add(d.employeeName);
+            empS.add(new Option(d.employeeName, d.employeeName));
+          }
+        });
+      }
+      if (prevEmp && [...empS.options].some(o => o.value === prevEmp)) empS.value = prevEmp;
+    }
     function loadDefaulters(month) { const container = document.getElementById('defaulterListContainer'); const loader = document.getElementById('defaulterLoader'); container.innerHTML = ''; container.style.display = 'none'; if (!month) return; loader.style.display = 'block'; google.script.run.withSuccessHandler(res => { loader.style.display = 'none'; if (res.success) { if (res.defaulters.length === 0) { container.innerHTML = '<span style="color:#38a169; font-weight:bold; display:block; text-align:center; padding:10px;">सर्व कर्मचाऱ्यांचे उद्दिष्ट पूर्ण आहे! 🎉</span>'; container.style.display = 'block'; } else { let html = '<div class="checkbox-header"><input type="checkbox" id="selectAllDefaulters" onchange="toggleAllDefaulters(this)" checked> सर्व निवडा (' + res.defaulters.length + ' कर्मचारी)</div>'; res.defaulters.forEach((d) => { html += `<label class="checkbox-item"><input type="checkbox" class="defaulter-cb" value="${d.name}" checked> <span><b>${d.name}</b> <span style="color:#718096; font-size:13px;">(${d.sc}) - ${d.samplesCount} नमुने</span></span></label>`; }); container.innerHTML = html; container.style.display = 'block'; } } else { alert("एरर: " + res.message); } }).getDefaulterListForMonth(month); }
     function toggleAllDefaulters(source) { const cbs = document.querySelectorAll('.defaulter-cb'); cbs.forEach(cb => cb.checked = source.checked); }
 
@@ -14734,8 +14828,8 @@
     function generateLowPerformanceReport(btn) { const month = document.getElementById('lowPerfMonthSelect').value; if (!month) { alert("महिना निवडा."); return; } btn.disabled = true; btn.textContent = "प्रोसेसिंग सुरू आहे... ⏳"; const statusDiv = document.getElementById('lowPerfStatus'); statusDiv.style.display = 'block'; statusDiv.innerHTML = "कृपया प्रतीक्षा करा..."; statusDiv.style.color = "#805ad5"; google.script.run.withSuccessHandler(res => showDownload(res, statusDiv, btn, "अहवाल (PDF) तयार करा")).generateLowPerformanceReportWebApp(month); }
 
     function handleDateChange() { document.getElementById('entriesContainer').innerHTML = ''; google.script.run.withSuccessHandler(num => { bundleStart = num; addEntry(); }).getLatestBundleNumber(document.getElementById('commonDate').value); }
-    function addEntry() { const cont = document.getElementById('entriesContainer'); const clone = document.importNode(document.getElementById('entryTemplate').content, true); const id = cont.children.length + 1; const sec = clone.querySelector('.entry-section'); sec.setAttribute('data-id', id); clone.querySelector('.count').textContent = id; clone.querySelector('.bundle-input').value = "बंडल क्र-" + String(bundleStart + id).padStart(2, '0'); const upS = clone.querySelector('.upkendra-select'); [...new Set(masterData.map(d => d.upkendra))].forEach(u => upS.add(new Option(u, u))); cont.appendChild(clone); }
-    function filterEmps(el) { const empS = el.closest('.entry-section').querySelector('.emp-select'); empS.innerHTML = '<option value="">-- निवडा --</option>'; masterData.filter(d => d.upkendra === el.value).forEach(d => empS.add(new Option(d.employeeName, d.employeeName))); }
+    function addEntry() { const cont = document.getElementById('entriesContainer'); const clone = document.importNode(document.getElementById('entryTemplate').content, true); const id = cont.children.length + 1; const sec = clone.querySelector('.entry-section'); sec.setAttribute('data-id', id); clone.querySelector('.count').textContent = id; clone.querySelector('.bundle-input').value = "बंडल क्र-" + String(bundleStart + id).padStart(2, '0'); const upS = clone.querySelector('.upkendra-select'); const isOutPhc = (u) => window.StaticClientHelpers && window.StaticClientHelpers.isOutOfPhcUpkendra ? window.StaticClientHelpers.isOutOfPhcUpkendra(u) : String(u || '').includes('प्रा.आ.केंद्राबाहेर'); [...new Set(masterData.map(d => d.upkendra).filter(u => u && !isOutPhc(u)))].forEach(u => upS.add(new Option(u, u))); cont.appendChild(clone); }
+    function filterEmps(el) { const empS = el.closest('.entry-section').querySelector('.emp-select'); empS.innerHTML = '<option value="">-- निवडा --</option>'; const isOutPhc = (u) => window.StaticClientHelpers && window.StaticClientHelpers.isOutOfPhcUpkendra ? window.StaticClientHelpers.isOutOfPhcUpkendra(u) : String(u || '').includes('प्रा.आ.केंद्राबाहेर'); masterData.filter(d => d.upkendra === el.value && !isOutPhc(d.upkendra)).forEach(d => empS.add(new Option(d.employeeName, d.employeeName))); }
     function loadPrev(el) { const sec = el.closest('.entry-section'); const date = document.getElementById('commonDate').value; const dl = sec.querySelector('.v-datalist'); dl.id = "dl_" + sec.getAttribute('data-id'); const emp = masterData.find(d => d.employeeName === el.value && d.upkendra === sec.querySelector('.upkendra-select').value); if(emp && emp.villageList) { dl.innerHTML = ''; emp.villageList.forEach(v => { const o = document.createElement('option'); o.value = v; dl.appendChild(o); }); } sec.querySelector('.last-info').textContent = "शोधत आहे..."; google.script.run.withSuccessHandler(last => { sec.querySelector('.last-info').innerHTML = "मागील शेवटचा क्रमांक: <b>" + last + "</b>"; sec.querySelector('.pasun-input').value = last + 1; sec.querySelector('.paraynt-input').value = last + 1; updateTot(sec.querySelector('.pasun-input')); if(sec.querySelector('.v-container').children.length === 0) addV(sec.querySelector('button[onclick*="addV"]')); }).getLastParayntValue(sec.querySelector('.upkendra-select').value, el.value, date, emp ? emp.bsCode : ''); }
     function addV(btn) { const sec = btn.closest('.entry-section'); const clone = document.importNode(document.getElementById('vTemplate').content, true); clone.querySelector('.v-name').setAttribute('list', sec.querySelector('.v-datalist').id); sec.querySelector('.v-container').appendChild(clone); }
     function vLogic(el) { const p = el.closest('.village-entry'); const t = parseInt(p.querySelector('.v-tot').value) || 0; const m = parseInt(p.querySelector('.v-male').value) || 0; p.querySelector('.v-fem').value = (t >= m) ? (t - m) : 0; updateTot(el); }
@@ -15808,22 +15902,38 @@
       google.script.run
         .withSuccessHandler(res => {
           const list = Array.isArray(res) ? res : (res && res.data ? res.data : []);
-          mTransfersData = list.map(t => ({
-            id: t.id,
-            transferDate: t.dateFormatted || t.transferDate || (t.timestamp ? t.timestamp.slice(0, 10) : ''),
-            dateFormatted: t.dateFormatted || t.transferDate || (t.timestamp ? t.timestamp.slice(0, 10) : ''),
-            employeeName: t.employeeName,
-            designation: t.designation || '',
-            fromSubcenter: t.fromUpkendra || t.fromSubcenter,
-            fromUpkendra: t.fromUpkendra || t.fromSubcenter,
-            toSubcenter: t.toUpkendra || t.toSubcenter,
-            toUpkendra: t.toUpkendra || t.toSubcenter,
-            fromVillages: Array.isArray(t.previousVillages) ? t.previousVillages : (Array.isArray(t.fromVillages) ? t.fromVillages : []),
-            toVillages: Array.isArray(t.newVillages) ? t.newVillages : (Array.isArray(t.toVillages) ? t.toVillages : []),
-            newBsCode: t.bsCode || t.newBsCode || t.oldBsCode || '',
-            reason: t.reason || 'प्रशासकीय बदली',
-            orderNumber: t.orderNo || t.orderNumber || ''
-          }));
+          mTransfersData = list.map(t => {
+            const rawDt = t.dateFormatted || t.transferDate || t.date || t.timestamp || '';
+            const normDt = (window.StaticClientHelpers && window.StaticClientHelpers.normalizeTransferDateInput && rawDt)
+              ? window.StaticClientHelpers.normalizeTransferDateInput(rawDt)
+              : null;
+            const formattedDt = t.dateFormatted || (normDt ? normDt.dateFormatted : (rawDt ? String(rawDt).slice(0, 10) : ''));
+            return {
+              id: t.id,
+              date: t.date || t.timestamp || t.transferDate || null,
+              transferDate: formattedDt,
+              dateFormatted: formattedDt,
+              employeeId: t.employeeId || '',
+              employeeName: t.employeeName,
+              designation: t.designation || '',
+              fromSubcenter: t.fromUpkendra || t.fromSubcenter,
+              fromUpkendra: t.fromUpkendra || t.fromSubcenter,
+              toSubcenter: t.toUpkendra || t.toSubcenter,
+              toUpkendra: t.toUpkendra || t.toSubcenter,
+              fromVillages: Array.isArray(t.previousVillages) ? t.previousVillages : (Array.isArray(t.fromVillages) ? t.fromVillages : []),
+              toVillages: Array.isArray(t.newVillages) ? t.newVillages : (Array.isArray(t.toVillages) ? t.toVillages : []),
+              oldBsCode: t.oldBsCode || '',
+              newBsCode: t.bsCode || t.newBsCode || t.oldBsCode || '',
+              reason: t.reason || 'प्रशासकीय बदली',
+              orderNumber: t.orderNo || t.orderNumber || '',
+              orderNo: t.orderNo || t.orderNumber || ''
+            };
+          });
+          clientTransfers = [...mTransfersData];
+          if (typeof filterRegEmps === 'function') {
+            const regUpS = document.getElementById('regUpkendraSelect');
+            if (regUpS) filterRegEmps(regUpS);
+          }
           checkDone();
         })
         .withFailureHandler(err => {
@@ -15875,17 +15985,19 @@
     }
 
     function populateMasterFilters() {
-      const upkendras = [...new Set([
+      const isOutPhc = (u) => window.StaticClientHelpers && window.StaticClientHelpers.isOutOfPhcUpkendra ? window.StaticClientHelpers.isOutOfPhcUpkendra(u) : String(u || '').includes('प्रा.आ.केंद्राबाहेर');
+      const upkendrasWithOut = [...new Set([
         ...mSubcentersData.map(s => s.name),
         ...mEmployeesData.map(e => e.upkendra),
         ...mVillagesData.map(v => v.upkendra)
       ])].filter(Boolean);
+      const activeUpkendras = upkendrasWithOut.filter(u => !isOutPhc(u));
 
       const empFilter = document.getElementById('mEmpUpkendraFilter');
       if (empFilter) {
         const cur = empFilter.value;
         empFilter.innerHTML = '<option value="All">-- सर्व उपकेंद्र --</option>';
-        upkendras.forEach(u => empFilter.add(new Option(u, u)));
+        upkendrasWithOut.forEach(u => empFilter.add(new Option(u, u)));
         if (cur) empFilter.value = cur;
       }
 
@@ -15893,7 +16005,7 @@
       if (vilFilter) {
         const cur = vilFilter.value;
         vilFilter.innerHTML = '<option value="All">-- सर्व उपकेंद्र --</option>';
-        upkendras.forEach(u => vilFilter.add(new Option(u, u)));
+        activeUpkendras.forEach(u => vilFilter.add(new Option(u, u)));
         if (cur) vilFilter.value = cur;
       }
 
@@ -15901,7 +16013,7 @@
       if (empFormUp) {
         const cur = empFormUp.value;
         empFormUp.innerHTML = '';
-        upkendras.forEach(u => empFormUp.add(new Option(u, u)));
+        activeUpkendras.forEach(u => empFormUp.add(new Option(u, u)));
         if (cur) empFormUp.value = cur;
       }
 
@@ -15909,15 +16021,15 @@
       if (vilFormUp) {
         const cur = vilFormUp.value;
         vilFormUp.innerHTML = '';
-        upkendras.forEach(u => vilFormUp.add(new Option(u, u)));
+        activeUpkendras.forEach(u => vilFormUp.add(new Option(u, u)));
         if (cur) vilFormUp.value = cur;
       }
 
       const tfTargetUp = document.getElementById('tfTargetUpkendra');
       if (tfTargetUp) {
         const cur = tfTargetUp.value;
-        tfTargetUp.innerHTML = '<option value="">-- नवीन उपकेंद्र निवडा --</option>';
-        upkendras.forEach(u => tfTargetUp.add(new Option(u, u)));
+        tfTargetUp.innerHTML = '<option value="All">-- सर्व उपकेंद्रातील गावे दाखवा --</option>';
+        activeUpkendras.forEach(u => tfTargetUp.add(new Option(u, u)));
         if (cur) tfTargetUp.value = cur;
       }
     }
@@ -15962,13 +16074,26 @@
         else if (cat === 'ASHA') catBadge = '<span class="badge-role badge-asha">आशा स्वयंसेविका (ASHA)</span>';
         else catBadge = `<span class="badge-role badge-mo">${emp.designation || 'वैद्यकीय अधिकारी'}</span>`;
 
+        const isOutPhc = (window.StaticClientHelpers && window.StaticClientHelpers.isOutOfPhcUpkendra)
+          ? window.StaticClientHelpers.isOutOfPhcUpkendra(emp.upkendra)
+          : String(emp.upkendra || '').includes('प्रा.आ.केंद्राबाहेर');
+        const trInfo = (window.StaticClientHelpers && window.StaticClientHelpers.getEmployeeTransferInfo)
+          ? window.StaticClientHelpers.getEmployeeTransferInfo(mTransfersData, emp.name, '')
+          : { hasTransfer: false };
+        const upkHtml = isOutPhc
+          ? `<span style="background:#fed7d7; color:#9b2c2c; padding:3px 8px; border-radius:6px; font-weight:700; font-size:11.5px; display:inline-block;">${emp.upkendra}</span>`
+          : `<b>${emp.upkendra}</b>`;
+        const trNoteHtml = trInfo.hasTransfer
+          ? `<div style="font-size:11px; color:${isOutPhc ? '#c53030' : '#718096'}; font-weight:${isOutPhc ? '600' : '400'}; margin-top:2px;">📅 बदली दि.: ${trInfo.dateFormatted || '-'} (${trInfo.fromUpkendra || '-'} वरून)</div>`
+          : (emp.transferredFrom ? `<div style="font-size:11px; color:#718096;">(बदली: ${emp.transferredFrom} वरून)</div>` : '');
+
         html += `
-          <tr>
+          <tr style="${isOutPhc ? 'background:#fff5f5;' : ''}">
             <td>${i + 1}</td>
-            <td><b>${emp.upkendra}</b></td>
+            <td>${upkHtml}</td>
             <td class="text-left font-semibold" style="color:#2d3748;">
               ${emp.name}
-              ${emp.transferredFrom ? `<div style="font-size:11px; color:#718096;">(बदली: ${emp.transferredFrom} वरून)</div>` : ''}
+              ${trNoteHtml}
             </td>
             <td>${catBadge}</td>
             <td><span class="badge-bundle">${emp.bsCode || '-'}</span></td>
@@ -16160,18 +16285,26 @@
 
       let html = '';
       filtered.forEach((t, i) => {
+        const isOutPhc = (window.StaticClientHelpers && window.StaticClientHelpers.isOutOfPhcUpkendra)
+          ? window.StaticClientHelpers.isOutOfPhcUpkendra(t.toSubcenter)
+          : String(t.toSubcenter || '').includes('प्रा.आ.केंद्राबाहेर');
         const fromVils = (t.fromVillages && t.fromVillages.length) ? t.fromVillages.join(', ') : '-';
-        const toVils = (t.toVillages && t.toVillages.length) ? t.toVillages.map(v => `<span class="village-chip">${v}</span>`).join('') : '-';
+        const toVils = isOutPhc
+          ? '<span style="color:#9b2c2c; font-size:11.5px; font-weight:600;">कार्यक्षेत्र रिक्त (बाहेर बदली)</span>'
+          : ((t.toVillages && t.toVillages.length) ? t.toVillages.map(v => `<span class="village-chip">${v}</span>`).join('') : '-');
+        const toBadge = isOutPhc
+          ? `<span style="background:#fed7d7; color:#9b2c2c; padding:3px 8px; border-radius:6px; font-weight:700; font-size:12px;">${t.toSubcenter}</span>`
+          : `<b style="color:#38a169;">${t.toSubcenter}</b>`;
 
         html += `
-          <tr>
+          <tr style="${isOutPhc ? 'background:#fff5f5;' : ''}">
             <td>${i + 1}</td>
-            <td style="font-weight:600; color:#4a5568;">${t.transferDate || '-'}</td>
+            <td style="font-weight:700; color:#2b6cb0;">${t.transferDate || '-'}</td>
             <td class="text-left font-semibold" style="color:#2b6cb0;">${t.employeeName}</td>
             <td><span class="badge-role badge-anm" style="font-size:11px;">${t.designation || '-'}</span></td>
             <td><b style="color:#e53e3e;">${t.fromSubcenter}</b></td>
             <td class="text-left" style="font-size:12px; color:#718096;">${fromVils}</td>
-            <td><b style="color:#38a169;">${t.toSubcenter}</b></td>
+            <td>${toBadge}</td>
             <td class="text-left">${toVils}</td>
             <td><span class="badge-bundle">${t.newBsCode || t.oldBsCode || '-'}</span></td>
             <td class="text-left" style="font-size:12px;">
@@ -16192,6 +16325,39 @@
     // 5. EMPLOYEE TRANSFER & VILLAGE ASSIGNMENT MODAL
     // ==========================================
     let tfSelectedVillageSet = new Set();
+    let tfCurrentTransferType = 'INTERNAL';
+
+    function onTransferTypeChanged(type) {
+      tfCurrentTransferType = (type === 'OUT_OF_PHC') ? 'OUT_OF_PHC' : 'INTERNAL';
+      const internalSec = document.getElementById('tfInternalSection');
+      const outSec = document.getElementById('tfOutOfPhcSection');
+      const lblInt = document.getElementById('lblTfTypeInternal');
+      const lblOut = document.getElementById('lblTfTypeOutOfPhc');
+      const rInt = document.getElementById('tfTypeInternal');
+      const rOut = document.getElementById('tfTypeOutOfPhc');
+      const reasonSel = document.getElementById('tfReason');
+      const btn = document.getElementById('btnExecuteTransfer');
+
+      if (tfCurrentTransferType === 'OUT_OF_PHC') {
+        if (internalSec) internalSec.style.display = 'none';
+        if (outSec) outSec.style.display = 'block';
+        if (rOut) rOut.checked = true;
+        if (lblOut) { lblOut.style.border = '2px solid #e53e3e'; lblOut.style.background = '#fff5f5'; lblOut.style.color = '#9b2c2c'; }
+        if (lblInt) { lblInt.style.border = '1.5px solid #cbd5e0'; lblInt.style.background = '#fff'; lblInt.style.color = '#4a5568'; }
+        if (reasonSel) reasonSel.value = 'प्रा.आ.केंद्राबाहेर बदली (Transfer Out of PHC)';
+        if (btn) { btn.style.background = '#c53030'; btn.textContent = '📤 प्रा.आ.केंद्राबाहेर बदली नोंदवा'; }
+      } else {
+        if (internalSec) internalSec.style.display = 'block';
+        if (outSec) outSec.style.display = 'none';
+        if (rInt) rInt.checked = true;
+        if (lblInt) { lblInt.style.border = '2px solid #3182ce'; lblInt.style.background = '#ebf8ff'; lblInt.style.color = '#2b6cb0'; }
+        if (lblOut) { lblOut.style.border = '1.5px solid #cbd5e0'; lblOut.style.background = '#fff'; lblOut.style.color = '#4a5568'; }
+        if (reasonSel && reasonSel.value === 'प्रा.आ.केंद्राबाहेर बदली (Transfer Out of PHC)') {
+          reasonSel.value = 'प्रशासकीय बदली व कार्यक्षेत्र गाव वाटप';
+        }
+        if (btn) { btn.style.background = '#2b6cb0'; btn.textContent = '✅ बदली व गाव वाटप आदेश लागू करा'; }
+      }
+    }
 
     function openTransferModal(preselectedEmpId) {
       const modal = document.getElementById('transferEmployeeModal');
@@ -16200,14 +16366,25 @@
       const msg = document.getElementById('tfStatusMsg');
       const searchInput = document.getElementById('tfVillageQuickSearch');
       const targetUpkendraSelect = document.getElementById('tfTargetUpkendra');
+      const destInput = document.getElementById('tfOutOfPhcDest');
+      const dateInput = document.getElementById('tfTransferDate');
+      const isOutPhc = (u) => window.StaticClientHelpers && window.StaticClientHelpers.isOutOfPhcUpkendra ? window.StaticClientHelpers.isOutOfPhcUpkendra(u) : String(u || '').includes('प्रा.आ.केंद्राबाहेर');
+
       if (msg) msg.style.display = 'none';
       if (searchInput) searchInput.value = '';
+      if (destInput) destInput.value = '';
+      if (dateInput) {
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        dateInput.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      }
       tfSelectedVillageSet.clear();
+      onTransferTypeChanged('INTERNAL');
 
-      // Populate subcenters in target dropdown
+      // Populate active subcenters in target dropdown (exclude Out-of-PHC pseudo label)
       if (targetUpkendraSelect) {
         let scOpts = '<option value="All">-- सर्व उपकेंद्रातील गावे दाखवा --</option>';
-        mSubcentersData.forEach(sc => {
+        mSubcentersData.filter(sc => !isOutPhc(sc.name)).forEach(sc => {
           scOpts += `<option value="${sc.name}">${sc.name}</option>`;
         });
         targetUpkendraSelect.innerHTML = scOpts;
@@ -16259,10 +16436,8 @@
       document.getElementById('tfNewBsCode').value = emp.bsCode || '';
       if (box) box.style.display = 'block';
 
-      // Initialize selected villages set with other villages or current villages
       tfSelectedVillageSet.clear();
 
-      // Pick default target upkendra (different from current if available)
       const targetSelect = document.getElementById('tfTargetUpkendra');
       const otherSc = mSubcentersData.find(s => s.name !== emp.upkendra);
       if (otherSc && targetSelect) {
@@ -16279,7 +16454,6 @@
       if (!container) return;
 
       if (!preserveSelection) {
-        // Collect currently checked checkboxes into set
         document.querySelectorAll('#tfVillagesContainer input[name="tfVillage"]:checked').forEach(cb => {
           tfSelectedVillageSet.add(cb.value);
         });
@@ -16333,7 +16507,6 @@
       if (cb.checked) {
         tfSelectedVillageSet.add(cb.value);
         cb.closest('.village-checkbox-chip')?.classList.add('active');
-        // If current target upkendra is All, auto-sync target upkendra
         const targetSelect = document.getElementById('tfTargetUpkendra');
         if (targetSelect && targetSelect.value === 'All' && cb.dataset.subcenter) {
           targetSelect.value = cb.dataset.subcenter;
@@ -16378,43 +16551,60 @@
 
     function submitTransferEmployee(btn) {
       const empId = document.getElementById('tfEmpSelect').value;
+      const isOutPhc = tfCurrentTransferType === 'OUT_OF_PHC' || Boolean(document.getElementById('tfTypeOutOfPhc')?.checked);
+      const transferDate = (document.getElementById('tfTransferDate')?.value || '').trim();
+      const destinationName = (document.getElementById('tfOutOfPhcDest')?.value || '').trim();
       let targetUpkendra = document.getElementById('tfTargetUpkendra').value;
       const newBsCode = document.getElementById('tfNewBsCode').value.trim();
       const reason = document.getElementById('tfReason').value;
       const orderNumber = document.getElementById('tfOrderNo').value.trim();
 
-      // Collect all selected villages from set
-      document.querySelectorAll('#tfVillagesContainer input[name="tfVillage"]:checked').forEach(cb => {
-        tfSelectedVillageSet.add(cb.value);
-      });
-      const selectedVillages = Array.from(tfSelectedVillageSet);
-
       if (!empId) {
         alert('कृपया बदली करावयाचा कर्मचारी निवडा.');
         return;
       }
-      if (!selectedVillages.length) {
-        alert('कृपया या कर्मचाऱ्याला नेमून द्यावयाचे किमान एक गाव निवडा.');
+      if (!transferDate) {
+        alert('कृपया बदली दिनांक (Transfer Date) निवडा.');
+        document.getElementById('tfTransferDate')?.focus();
         return;
       }
 
-      // If targetUpkendra is 'All', determine target upkendra from first chosen village
-      if (!targetUpkendra || targetUpkendra === 'All') {
-        const firstVil = mVillagesData.find(v => v.name === selectedVillages[0]);
-        if (firstVil && (firstVil.upkendra || firstVil.subcenter)) {
-          targetUpkendra = firstVil.upkendra || firstVil.subcenter;
-        } else {
-          targetUpkendra = 'भादा';
-        }
-      }
-
-      const emp = mEmployeesData.find(e => e.id === empId);
-      if (emp && emp.upkendra === targetUpkendra && (emp.appliedVillages || []).sort().join(',') === selectedVillages.sort().join(',')) {
-        if (!confirm(`कर्मचाऱ्याकडे आधीच हेच उपकेंद्र व गावे नेमलेली आहेत. तरीही माहिती अपडेट करून बदली नोंद जतन करायची आहे का?`)) {
+      let selectedVillages = [];
+      if (isOutPhc) {
+        const H = window.StaticClientHelpers;
+        targetUpkendra = (H && typeof H.buildOutOfPhcLabel === 'function')
+          ? H.buildOutOfPhcLabel(destinationName)
+          : (destinationName ? `प्रा.आ.केंद्राबाहेर बदली (${destinationName})` : 'प्रा.आ.केंद्राबाहेर बदली');
+        const empObj = mEmployeesData.find(e => e.id === empId);
+        if (!confirm(`${empObj ? empObj.name : 'कर्मचारी'} यांची "${targetUpkendra}" नोंद दि. ${transferDate} पासून करायची आहे का?\n\nत्यांचे पूर्वीचे सर्व काम त्यांच्या जुन्या उपकेंद्रात कायम दिसेल व नोंदवहीच्या शेवटी बदली दिनांक जोडला जाईल.`)) {
           return;
         }
+      } else {
+        document.querySelectorAll('#tfVillagesContainer input[name="tfVillage"]:checked').forEach(cb => {
+          tfSelectedVillageSet.add(cb.value);
+        });
+        selectedVillages = Array.from(tfSelectedVillageSet);
+        if (!selectedVillages.length) {
+          alert('कृपया या कर्मचाऱ्याला नेमून द्यावयाचे किमान एक गाव निवडा.');
+          return;
+        }
+        if (!targetUpkendra || targetUpkendra === 'All') {
+          const firstVil = mVillagesData.find(v => v.name === selectedVillages[0]);
+          if (firstVil && (firstVil.upkendra || firstVil.subcenter)) {
+            targetUpkendra = firstVil.upkendra || firstVil.subcenter;
+          } else {
+            targetUpkendra = 'भादा';
+          }
+        }
+        const emp = mEmployeesData.find(e => e.id === empId);
+        if (emp && emp.upkendra === targetUpkendra && (emp.appliedVillages || []).sort().join(',') === selectedVillages.sort().join(',')) {
+          if (!confirm(`कर्मचाऱ्याकडे आधीच हेच उपकेंद्र व गावे नेमलेली आहेत. तरीही माहिती अपडेट करून बदली नोंद जतन करायची आहे का?`)) {
+            return;
+          }
+        }
       }
 
+      const defaultBtnLabel = isOutPhc ? '📤 प्रा.आ.केंद्राबाहेर बदली नोंदवा' : '✅ बदली व गाव वाटप आदेश लागू करा';
       if (btn) {
         btn.disabled = true;
         btn.textContent = 'बदली प्रक्रिया सुरू आहे... ⏳';
@@ -16432,7 +16622,7 @@
         .withSuccessHandler(res => {
           if (btn) {
             btn.disabled = false;
-            btn.textContent = '✅ बदली व गाव वाटप आदेश लागू करा (Execute Transfer)';
+            btn.textContent = defaultBtnLabel;
           }
           if (res && res.success) {
             if (msg) {
@@ -16440,7 +16630,6 @@
               msg.style.color = '#22543d';
               msg.textContent = `✅ ${res.message}`;
             }
-            // Refresh master data & legacy masterData
             loadMasterManagementData(true);
             if (typeof initMasterDataUI === 'function') {
               google.script.run.withSuccessHandler(initMasterDataUI).getMasterData();
@@ -16460,7 +16649,7 @@
         .withFailureHandler(err => {
           if (btn) {
             btn.disabled = false;
-            btn.textContent = '✅ बदली व गाव वाटप आदेश लागू करा (Execute Transfer)';
+            btn.textContent = defaultBtnLabel;
           }
           if (msg) {
             msg.style.background = '#fff5f5';
@@ -16470,6 +16659,9 @@
         })
         .transferEmployee({
           employeeId: empId,
+          transferType: isOutPhc ? 'OUT_OF_PHC' : 'INTERNAL',
+          transferDate: transferDate,
+          destinationName: destinationName,
           toSubcenter: targetUpkendra,
           appliedVillages: selectedVillages,
           newBsCode: newBsCode,

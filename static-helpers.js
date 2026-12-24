@@ -1736,7 +1736,191 @@
     };
   }
 
-  function transferEmployee({ employees, villages, subcenters, transfers }, empIdOrPayload, targetUpkendra, newVillages, newBsCode, reason, orderNo) {
+  const OUT_OF_PHC_LABEL = 'प्रा.आ.केंद्राबाहेर बदली';
+
+  function isOutOfPhcUpkendra(val) {
+    const s = String(val || '').trim();
+    if (!s) return false;
+    const low = s.toLowerCase();
+    return s.includes('प्रा.आ.केंद्राबाहेर') || low.includes('out of phc') || low.includes('outofphc') || low.includes('out_of_phc');
+  }
+
+  function buildOutOfPhcLabel(destinationName) {
+    const dest = cleanStr(destinationName)
+      .replace(/^प्रा\.आ\.केंद्राबाहेर\s*बदली\s*/i, '')
+      .replace(/^\((.*)\)$/, '$1')
+      .trim();
+    return dest ? `${OUT_OF_PHC_LABEL} (${dest})` : OUT_OF_PHC_LABEL;
+  }
+
+  function normalizeTransferDateInput(dateInput) {
+    const parsed = parseDateSafe(dateInput);
+    const d = (parsed && !isNaN(parsed.getTime())) ? parsed : new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const dateIso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T12:00:00.000Z`;
+    return {
+      date: d,
+      iso: dateIso,
+      dateFormatted: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+    };
+  }
+
+  function normEmpKey(s) {
+    return String(s || '').replace(/\s+/g, '').toLowerCase().trim();
+  }
+
+  function escapeHtmlLocal(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function getEmployeeTransferInfo(transfers, employeeName, subcenter) {
+    const list = Array.isArray(transfers) ? transfers : [];
+    const targetName = normEmpKey(employeeName);
+    if (!targetName) return { hasTransfer: false, allTransfers: [], relevantTransfer: null, dateFormatted: '' };
+
+    const matching = list.filter(t => t && normEmpKey(t.employeeName) === targetName);
+    if (!matching.length) {
+      return { hasTransfer: false, allTransfers: [], relevantTransfer: null, dateFormatted: '' };
+    }
+
+    const sorted = [...matching].sort((a, b) => {
+      const da = parseDateSafe(a.date || a.timestamp || a.transferDate || a.dateFormatted);
+      const db = parseDateSafe(b.date || b.timestamp || b.transferDate || b.dateFormatted);
+      return (da ? da.getTime() : 0) - (db ? db.getTime() : 0);
+    });
+
+    const normSc = normEmpKey(subcenter);
+    const outgoingFromSc = normSc && normSc !== 'all' && normSc !== 'सर्व' && normSc !== 'सर्वउपकेंद्र'
+      ? [...sorted].reverse().find(t => normEmpKey(t.fromUpkendra || t.fromSubcenter || t.old_upkendra) === normSc)
+      : null;
+    const latest = sorted[sorted.length - 1];
+    const rel = outgoingFromSc || latest;
+    const toUp = rel.toUpkendra || rel.toSubcenter || rel.new_upkendra || '';
+    const fromUp = rel.fromUpkendra || rel.fromSubcenter || rel.old_upkendra || '';
+    const df = rel.dateFormatted || (rel.date || rel.timestamp || rel.transferDate ? normalizeTransferDateInput(rel.date || rel.timestamp || rel.transferDate).dateFormatted : '');
+
+    return {
+      hasTransfer: true,
+      allTransfers: sorted.map(t => {
+        const tTo = t.toUpkendra || t.toSubcenter || t.new_upkendra || '';
+        const tFrom = t.fromUpkendra || t.fromSubcenter || t.old_upkendra || '';
+        const tDf = t.dateFormatted || (t.date || t.timestamp || t.transferDate ? normalizeTransferDateInput(t.date || t.timestamp || t.transferDate).dateFormatted : '');
+        return {
+          ...t,
+          fromUpkendra: tFrom,
+          toUpkendra: tTo,
+          dateFormatted: tDf,
+          isOutOfPhc: isOutOfPhcUpkendra(tTo)
+        };
+      }),
+      relevantTransfer: rel,
+      outgoingFromSubcenter: outgoingFromSc,
+      fromUpkendra: fromUp,
+      toUpkendra: toUp,
+      dateFormatted: df,
+      isOutOfPhc: isOutOfPhcUpkendra(toUp),
+      orderNo: rel.orderNo || rel.orderNumber || rel.order_no || '',
+      reason: rel.reason || ''
+    };
+  }
+
+  function buildTransferRegisterFooterHtml(transfers, employeeName, subcenter) {
+    const info = getEmployeeTransferInfo(transfers, employeeName, subcenter);
+    if (!info.hasTransfer) return '';
+
+    const tList = info.outgoingFromSubcenter ? [info.outgoingFromSubcenter] : info.allTransfers;
+    const lines = tList.map(t => {
+      const toUp = t.toUpkendra || t.toSubcenter || t.new_upkendra || '';
+      const fromUp = t.fromUpkendra || t.fromSubcenter || t.old_upkendra || '';
+      const df = t.dateFormatted || (t.date || t.timestamp || t.transferDate ? normalizeTransferDateInput(t.date || t.timestamp || t.transferDate).dateFormatted : '-');
+      const outPhc = isOutOfPhcUpkendra(toUp);
+      const badge = outPhc
+        ? `<span style="background:#fed7d7; color:#9b2c2c; padding:1px 7px; border-radius:4px; font-weight:700;">${escapeHtmlLocal(toUp)}</span>`
+        : `<span style="background:#bee3f8; color:#2b6cb0; padding:1px 7px; border-radius:4px; font-weight:700;">${escapeHtmlLocal(fromUp)} → ${escapeHtmlLocal(toUp)}</span>`;
+      const orderPart = (t.orderNo || t.orderNumber || t.order_no) ? ` | आदेश क्र.: <b>${escapeHtmlLocal(t.orderNo || t.orderNumber || t.order_no)}</b>` : '';
+      const reasonPart = t.reason ? ` | कारण: ${escapeHtmlLocal(t.reason)}` : '';
+      return `<div style="margin-top:2px;">📅 <b>बदली दिनांक: ${escapeHtmlLocal(df)}</b> &nbsp; ${badge}${orderPart}${reasonPart}</div>`;
+    }).join('');
+
+    return `<tr style="background:#fffaf0; border-top:2px solid #ed8936;">
+      <td colspan="6" style="text-align:left; padding:8px 10px; font-size:12px; color:#744210;">
+        <div style="font-weight:700; color:#c05621; margin-bottom:2px;">🔄 बदली नोंद व दिनांक (Transfer Date)</div>
+        ${lines}
+      </td>
+    </tr>`;
+  }
+
+  function getEmployeesForRegisterSubcenter(employees, bsDataEntry, transfers, subcenter) {
+    const empList = Array.isArray(employees) ? employees : [];
+    const bsList = Array.isArray(bsDataEntry) ? bsDataEntry : [];
+    const trList = Array.isArray(transfers) ? transfers : [];
+    const rawSc = String(subcenter || '').trim();
+    const isAllSc = !rawSc || rawSc === 'All' || rawSc === 'सर्व' || rawSc === 'सर्व उपकेंद्र';
+    const normSc = normEmpKey(rawSc);
+
+    const byKey = new Map();
+    const ensure = (name, upk) => {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) return null;
+      const k = normEmpKey(cleanName);
+      if (!byKey.has(k)) {
+        const info = getEmployeeTransferInfo(trList, cleanName, isAllSc ? '' : rawSc);
+        let label = cleanName;
+        if (info.hasTransfer) {
+          if (info.outgoingFromSubcenter && !isAllSc) {
+            label = info.isOutOfPhc
+              ? `${cleanName} (${OUT_OF_PHC_LABEL}${info.dateFormatted ? ' - दि. ' + info.dateFormatted : ''})`
+              : `${cleanName} (बदली: ${info.toUpkendra}${info.dateFormatted ? ' - दि. ' + info.dateFormatted : ''})`;
+          } else if (info.isOutOfPhc) {
+            label = `${cleanName} (${OUT_OF_PHC_LABEL}${info.dateFormatted ? ' - दि. ' + info.dateFormatted : ''})`;
+          }
+        }
+        byKey.set(k, {
+          employeeName: cleanName,
+          upkendra: upk || '',
+          isTransferredOut: info.hasTransfer && info.isOutOfPhc,
+          isTransferredFromHere: Boolean(info.outgoingFromSubcenter),
+          transferDateFormatted: info.dateFormatted || '',
+          toUpkendra: info.toUpkendra || '',
+          label
+        });
+      }
+      return byKey.get(k);
+    };
+
+    // 1. Current active employees (in selected subcenter, or all)
+    empList.forEach(e => {
+      if (!e || !e.employeeName) return;
+      if (isAllSc || normEmpKey(e.upkendra) === normSc) {
+        ensure(e.employeeName, e.upkendra);
+      }
+    });
+
+    // 2. Any employee with historical BS work in this subcenter (keeps previous work accessible!)
+    bsList.forEach(row => {
+      if (!Array.isArray(row) || !row[3]) return;
+      if (isAllSc || normEmpKey(row[2]) === normSc) {
+        ensure(row[3], row[2]);
+      }
+    });
+
+    // 3. Any employee transferred FROM this subcenter (even if 0 BS entries in current snapshot)
+    trList.forEach(t => {
+      if (!t || !t.employeeName) return;
+      const fromSc = t.fromUpkendra || t.fromSubcenter || t.old_upkendra || '';
+      if (isAllSc || normEmpKey(fromSc) === normSc) {
+        ensure(t.employeeName, fromSc);
+      }
+    });
+
+    return Array.from(byKey.values());
+  }
+
+  function transferEmployee({ employees, villages, subcenters, transfers }, empIdOrPayload, targetUpkendra, newVillages, newBsCode, reason, orderNo, transferType, transferDate, destinationName) {
     let empId = empIdOrPayload;
     if (empIdOrPayload && typeof empIdOrPayload === 'object' && !Array.isArray(empIdOrPayload)) {
       empId = empIdOrPayload.employeeId || empIdOrPayload.id;
@@ -1745,6 +1929,9 @@
       newBsCode = empIdOrPayload.newBsCode || empIdOrPayload.bsCode || '';
       reason = empIdOrPayload.reason || '';
       orderNo = empIdOrPayload.orderNumber || empIdOrPayload.orderNo || '';
+      transferType = empIdOrPayload.transferType || '';
+      transferDate = empIdOrPayload.transferDate || empIdOrPayload.date || '';
+      destinationName = empIdOrPayload.destinationName || empIdOrPayload.outOfPhcDestination || '';
     }
 
     const empList = Array.isArray(employees) ? employees : [];
@@ -1757,16 +1944,28 @@
     const fromUpkendra = emp.upkendra;
     const oldBsCode = emp.bsCode || '';
     const previousVillages = [...(emp.villageList || [])];
-    const cleanTargetUpk = cleanStr(targetUpkendra) || fromUpkendra;
-    const cleanNewVillages = Array.isArray(newVillages)
-      ? newVillages.map(v => cleanStr(v)).filter(Boolean)
-      : String(newVillages || '').split(',').map(v => v.trim()).filter(Boolean);
+    const isOutPhc = String(transferType || '').toUpperCase() === 'OUT_OF_PHC' || isOutOfPhcUpkendra(targetUpkendra);
+    const cleanTargetUpk = isOutPhc
+      ? buildOutOfPhcLabel(destinationName || (isOutOfPhcUpkendra(targetUpkendra) ? targetUpkendra : ''))
+      : (cleanStr(targetUpkendra) || fromUpkendra);
+    const cleanNewVillages = isOutPhc
+      ? []
+      : (Array.isArray(newVillages)
+        ? newVillages.map(v => cleanStr(v)).filter(Boolean)
+        : String(newVillages || '').split(',').map(v => v.trim()).filter(Boolean));
 
+    const affectedVillages = [];
     previousVillages.forEach(vn => {
       const vr = vilList.find(v => cleanStr(v.villageName || v.name) === cleanStr(vn));
       if (vr && Array.isArray(vr.assignedEmployees)) {
+        const beforeLen = vr.assignedEmployees.length;
         vr.assignedEmployees = vr.assignedEmployees.filter(ae => !String(ae).includes(emp.employeeName));
-        if (vr.ashaName === emp.employeeName) vr.ashaName = '';
+        let changed = vr.assignedEmployees.length !== beforeLen;
+        if (vr.ashaName && (vr.ashaName === emp.employeeName || String(vr.ashaName).startsWith(emp.employeeName))) {
+          vr.ashaName = '';
+          changed = true;
+        }
+        if (changed) affectedVillages.push(vr);
       }
     });
 
@@ -1774,21 +1973,32 @@
     emp.villageList = cleanNewVillages;
     if (cleanStr(newBsCode)) emp.bsCode = cleanStr(newBsCode);
 
-    cleanNewVillages.forEach(vn => {
-      const vr = vilList.find(v => cleanStr(v.villageName || v.name) === cleanStr(vn));
-      if (vr) {
-        if (!Array.isArray(vr.assignedEmployees)) vr.assignedEmployees = [];
-        const label = `${emp.employeeName} (${emp.category || deriveEmpCategory(emp.designation)})`;
-        if (!vr.assignedEmployees.includes(label)) vr.assignedEmployees.push(label);
-        if (emp.category === 'ASHA' && !vr.ashaName) vr.ashaName = emp.employeeName;
-      }
-    });
+    if (!isOutPhc) {
+      cleanNewVillages.forEach(vn => {
+        const vr = vilList.find(v => cleanStr(v.villageName || v.name) === cleanStr(vn));
+        if (vr) {
+          if (!Array.isArray(vr.assignedEmployees)) vr.assignedEmployees = [];
+          const label = `${emp.employeeName} (${emp.category || deriveEmpCategory(emp.designation)})`;
+          if (!vr.assignedEmployees.includes(label)) {
+            vr.assignedEmployees.push(label);
+            if (!affectedVillages.includes(vr)) affectedVillages.push(vr);
+          }
+          if (emp.category === 'ASHA' && !vr.ashaName) {
+            vr.ashaName = emp.employeeName;
+            if (!affectedVillages.includes(vr)) affectedVillages.push(vr);
+          }
+        }
+      });
+    }
 
+    const dt = normalizeTransferDateInput(transferDate);
     const now = new Date();
+    const defaultReason = isOutPhc ? 'प्रा.आ.केंद्राबाहेर बदली (Transfer Out of PHC)' : 'प्रशासकीय बदली (Administrative Transfer)';
     const transferRecord = {
       id: `TR_${Date.now()}`,
-      date: now.toISOString(),
-      dateFormatted: formatDateDisplay(now),
+      date: dt.iso,
+      timestamp: dt.iso,
+      dateFormatted: dt.dateFormatted,
       employeeId: emp.id,
       employeeName: emp.employeeName,
       designation: emp.designation,
@@ -1798,7 +2008,7 @@
       newVillages: cleanNewVillages,
       oldBsCode,
       bsCode: emp.bsCode || '',
-      reason: reason || 'प्रशासकीय बदली (Administrative Transfer)',
+      reason: reason || defaultReason,
       orderNo: orderNo || `ORD_${now.getFullYear()}_${trList.length + 1}`
     };
     trList.unshift(transferRecord);
@@ -1808,8 +2018,12 @@
       employee: emp,
       transferLog: transferRecord,
       transferRecord,
+      affectedVillages,
+      isOutOfPhc: isOutPhc,
       masterData: syncMasterDataFromEmployees(empList),
-      message: `${emp.employeeName} यांची ${fromUpkendra} मधून ${cleanTargetUpk} येथे यशस्वी बदली झाली!`
+      message: isOutPhc
+        ? `${emp.employeeName} यांची ${fromUpkendra} मधून ${cleanTargetUpk} नोंद यशस्वी झाली (दि. ${dt.dateFormatted})! त्यांचे पूर्वीचे काम ${fromUpkendra} उपकेंद्रात कायम राहील.`
+        : `${emp.employeeName} यांची ${fromUpkendra} मधून ${cleanTargetUpk} येथे यशस्वी बदली झाली (दि. ${dt.dateFormatted})!`
     };
   }
 
@@ -3389,6 +3603,13 @@
     saveEmployee,
     deleteEmployee,
     updateEmployeeVillages,
+    OUT_OF_PHC_LABEL,
+    isOutOfPhcUpkendra,
+    buildOutOfPhcLabel,
+    normalizeTransferDateInput,
+    getEmployeeTransferInfo,
+    buildTransferRegisterFooterHtml,
+    getEmployeesForRegisterSubcenter,
     transferEmployee,
     importMasterDataCsv,
     importBsDataEntryCsv,

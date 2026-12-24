@@ -2093,7 +2093,7 @@ export function syncMasterData() {
 }
 
 // Transfer an employee to another village / subcenter and update all linked records
-export function transferEmployee(empIdOrObj, targetUpkendra, newVillages, newBsCode, reason, orderNo) {
+export function transferEmployee(empIdOrObj, targetUpkendra, newVillages, newBsCode, reason, orderNo, transferType, transferDate, destinationName) {
   let empId = empIdOrObj;
   if (typeof empIdOrObj === 'object' && empIdOrObj !== null) {
     empId = empIdOrObj.employeeId || empIdOrObj.id;
@@ -2102,6 +2102,9 @@ export function transferEmployee(empIdOrObj, targetUpkendra, newVillages, newBsC
     newBsCode = empIdOrObj.newBsCode || empIdOrObj.bsCode;
     reason = empIdOrObj.reason;
     orderNo = empIdOrObj.orderNumber || empIdOrObj.orderNo;
+    transferType = empIdOrObj.transferType || '';
+    transferDate = empIdOrObj.transferDate || empIdOrObj.date || '';
+    destinationName = empIdOrObj.destinationName || empIdOrObj.outOfPhcDestination || '';
   }
 
   // Normalize newVillages to array
@@ -2116,22 +2119,51 @@ export function transferEmployee(empIdOrObj, targetUpkendra, newVillages, newBsC
   if (!emp) return { success: false, message: `कर्मचारी '${empId}' सापडला नाही.` };
 
   const prevUpkendra = emp.upkendra || "भादा";
+  const oldBsCode = emp.bsCode || "";
   const prevVillages = [...(emp.villageList || [])];
-  const now = new Date();
-  const pad = n => String(n).padStart(2, '0');
-  const dateFormatted = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
 
-  // If targetUpkendra is not specified, automatically deduce it from the first selected target village
-  if (!targetUpkendra && newVillages.length > 0) {
-    const vMatch = villagesMaster.find(v => v.villageName === newVillages[0]);
-    if (vMatch && vMatch.subcenter) {
-      targetUpkendra = vMatch.subcenter;
-    } else {
-      targetUpkendra = prevUpkendra;
+  const isOutPhcLabel = (val) => {
+    const s = String(val || '').trim();
+    const low = s.toLowerCase();
+    return s.includes('प्रा.आ.केंद्राबाहेर') || low.includes('out of phc') || low.includes('outofphc') || low.includes('out_of_phc');
+  };
+  const isOutOfPhc = String(transferType || '').toUpperCase() === 'OUT_OF_PHC' || isOutPhcLabel(targetUpkendra);
+
+  const pad = n => String(n).padStart(2, '0');
+  let tfDateObj = new Date();
+  if (transferDate) {
+    const mIso = String(transferDate).trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    const mDmy = String(transferDate).trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (mIso) tfDateObj = new Date(parseInt(mIso[1]), parseInt(mIso[2]) - 1, parseInt(mIso[3]), 12, 0, 0);
+    else if (mDmy) tfDateObj = new Date(parseInt(mDmy[3]), parseInt(mDmy[2]) - 1, parseInt(mDmy[1]), 12, 0, 0);
+    else {
+      const p = new Date(transferDate);
+      if (!isNaN(p.getTime())) tfDateObj = p;
     }
   }
-  if (!targetUpkendra) {
-    targetUpkendra = prevUpkendra;
+  const transferDateIso = `${tfDateObj.getFullYear()}-${pad(tfDateObj.getMonth() + 1)}-${pad(tfDateObj.getDate())}T12:00:00.000Z`;
+  const dateFormatted = `${pad(tfDateObj.getDate())}/${pad(tfDateObj.getMonth() + 1)}/${tfDateObj.getFullYear()}`;
+
+  if (isOutOfPhc) {
+    const rawDest = String(destinationName || (isOutPhcLabel(targetUpkendra) ? targetUpkendra : ''))
+      .replace(/^प्रा\.आ\.केंद्राबाहेर\s*बदली\s*/i, '')
+      .replace(/^\((.*)\)$/, '$1')
+      .trim();
+    targetUpkendra = rawDest ? `प्रा.आ.केंद्राबाहेर बदली (${rawDest})` : 'प्रा.आ.केंद्राबाहेर बदली';
+    newVillages = [];
+  } else {
+    // If targetUpkendra is not specified, automatically deduce it from the first selected target village
+    if (!targetUpkendra && newVillages.length > 0) {
+      const vMatch = villagesMaster.find(v => v.villageName === newVillages[0]);
+      if (vMatch && vMatch.subcenter) {
+        targetUpkendra = vMatch.subcenter;
+      } else {
+        targetUpkendra = prevUpkendra;
+      }
+    }
+    if (!targetUpkendra) {
+      targetUpkendra = prevUpkendra;
+    }
   }
 
   // 1. UPDATE EMPLOYEE MASTER
@@ -2142,79 +2174,93 @@ export function transferEmployee(empIdOrObj, targetUpkendra, newVillages, newBsC
   }
 
   // 2. UPDATE LINKED RECORDS IN villagesMaster
-  // Remove employee from previously assigned villages if they are no longer assigned
+  const affectedVillages = [];
   prevVillages.forEach(pVilName => {
     if (!newVillages.includes(pVilName)) {
       const vRec = villagesMaster.find(v => v.villageName === pVilName);
       if (vRec) {
+        let changed = false;
         if (Array.isArray(vRec.assignedEmployees)) {
+          const beforeLen = vRec.assignedEmployees.length;
           vRec.assignedEmployees = vRec.assignedEmployees.filter(en => {
             if (en === emp.employeeName) return false;
             if (en.startsWith(emp.employeeName + ' ') || en.startsWith(emp.employeeName + '(')) return false;
             return true;
           });
+          if (vRec.assignedEmployees.length !== beforeLen) changed = true;
         }
         if (vRec.ashaName && (vRec.ashaName === emp.employeeName || vRec.ashaName.startsWith(emp.employeeName))) {
           vRec.ashaName = "";
+          changed = true;
         }
+        if (changed) affectedVillages.push(vRec);
       }
     }
   });
 
-  // Add employee to new villages in villagesMaster
-  newVillages.forEach(nVilName => {
-    let vRec = villagesMaster.find(v => v.villageName === nVilName);
-    if (vRec) {
-      if (!Array.isArray(vRec.assignedEmployees)) {
-        vRec.assignedEmployees = [];
+  if (!isOutOfPhc) {
+    newVillages.forEach(nVilName => {
+      let vRec = villagesMaster.find(v => v.villageName === nVilName);
+      if (vRec) {
+        if (!Array.isArray(vRec.assignedEmployees)) {
+          vRec.assignedEmployees = [];
+        }
+        let changed = false;
+        if (!vRec.assignedEmployees.includes(emp.employeeName)) {
+          vRec.assignedEmployees.push(emp.employeeName);
+          changed = true;
+        }
+        if (emp.category === 'ASHA' || (emp.designation && emp.designation.includes('आशा'))) {
+          if (vRec.ashaName !== emp.employeeName) {
+            vRec.ashaName = emp.employeeName;
+            changed = true;
+          }
+        }
+        if (changed && !affectedVillages.includes(vRec)) affectedVillages.push(vRec);
+      } else {
+        const created = {
+          id: `VIL_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+          villageName: nVilName,
+          subcenter: emp.upkendra,
+          population: 0,
+          houses: 0,
+          annualSmearTarget: 0,
+          ashaName: (emp.category === 'ASHA' ? emp.employeeName : ''),
+          assignedEmployees: [emp.employeeName]
+        };
+        villagesMaster.push(created);
+        affectedVillages.push(created);
       }
-      if (!vRec.assignedEmployees.includes(emp.employeeName)) {
-        vRec.assignedEmployees.push(emp.employeeName);
-      }
-      // If the employee is an ASHA worker, update ashaName for this village
-      if (emp.category === 'ASHA' || (emp.designation && emp.designation.includes('आशा'))) {
-        vRec.ashaName = emp.employeeName;
-      }
-    } else {
-      // If village is new to the master, add it to villagesMaster
-      villagesMaster.push({
-        id: `VIL_${Date.now()}_${Math.floor(Math.random()*1000)}`,
-        villageName: nVilName,
-        subcenter: emp.upkendra,
-        population: 0,
-        houses: 0,
-        annualSmearTarget: 0,
-        ashaName: (emp.category === 'ASHA' ? emp.employeeName : ''),
-        assignedEmployees: [emp.employeeName]
-      });
-    }
-  });
+    });
 
-  // 3. UPDATE LINKED RECORDS IN subcenterMaster
-  // Ensure target subcenter has the new villages
-  if (emp.upkendra) {
-    let sc = subcenterMaster.find(s => s.name === emp.upkendra);
-    if (sc) {
-      if (!Array.isArray(sc.villages)) sc.villages = [];
-      newVillages.forEach(vName => {
-        if (!sc.villages.includes(vName)) sc.villages.push(vName);
-      });
+    // 3. UPDATE LINKED RECORDS IN subcenterMaster
+    if (emp.upkendra) {
+      let sc = subcenterMaster.find(s => s.name === emp.upkendra);
+      if (sc) {
+        if (!Array.isArray(sc.villages)) sc.villages = [];
+        newVillages.forEach(vName => {
+          if (!sc.villages.includes(vName)) sc.villages.push(vName);
+        });
+      }
     }
   }
 
-  // 4. RECORD AUDIT LOG IN transferHistory
+  // 4. RECORD AUDIT LOG IN transferHistory (strictly schema-compatible fields)
   const logEntry = {
     id: `TR_${Date.now()}`,
-    timestamp: now.toISOString(),
+    date: transferDateIso,
+    timestamp: transferDateIso,
     dateFormatted,
+    employeeId: emp.id,
     employeeName: emp.employeeName,
     designation: emp.designation,
     fromUpkendra: prevUpkendra,
     toUpkendra: emp.upkendra,
     previousVillages: prevVillages,
     newVillages: [...(emp.villageList || [])],
+    oldBsCode,
     bsCode: emp.bsCode,
-    reason: reason || "प्रशासकीय बदली व कार्यक्षेत्र गाव वाटप",
+    reason: reason || (isOutOfPhc ? "प्रा.आ.केंद्राबाहेर बदली (Transfer Out of PHC)" : "प्रशासकीय बदली व कार्यक्षेत्र गाव वाटप"),
     orderNo: orderNo || `PHC/बदली/${Date.now().toString().slice(-4)}`,
     transferredBy: "वैद्यकीय अधिकारी, प्रा.आ.केंद्र भादा"
   };
@@ -2226,13 +2272,18 @@ export function transferEmployee(empIdOrObj, targetUpkendra, newVillages, newBsC
 
   return {
     success: true,
-    message: `${emp.employeeName} (${emp.designation}) यांची नवीन गाव(वे) [${emp.villageList.join(', ') || 'गावे नाही'}] व उपकेंद्र ${emp.upkendra} येथे नियुक्ती यशस्वीरित्या झाली असून सर्व संबंधित रेकॉर्ड्स अद्ययावत केले आहेत!`,
+    message: isOutOfPhc
+      ? `${emp.employeeName} (${emp.designation}) यांची ${prevUpkendra} मधून ${emp.upkendra} नोंद यशस्वीरित्या झाली (दि. ${dateFormatted})! पूर्वीचे काम ${prevUpkendra} उपकेंद्रात कायम राहील.`
+      : `${emp.employeeName} (${emp.designation}) यांची नवीन गाव(वे) [${emp.villageList.join(', ') || 'गावे नाही'}] व उपकेंद्र ${emp.upkendra} येथे नियुक्ती यशस्वीरित्या झाली असून सर्व संबंधित रेकॉर्ड्स अद्ययावत केले आहेत!`,
     employee: emp,
     transferLog: logEntry,
+    transferRecord: logEntry,
+    affectedVillages,
+    isOutOfPhc,
     linkedRecordsUpdated: {
       employeeMaster: true,
       villagesMaster: true,
-      subcenterMaster: true,
+      subcenterMaster: !isOutOfPhc,
       masterData: true,
       transferHistory: true
     }

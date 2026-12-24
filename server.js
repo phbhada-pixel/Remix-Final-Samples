@@ -2359,11 +2359,16 @@ app.post('/api/rpc', async (req, res) => {
       }
 
       case 'transferEmployee': {
-        const [empId, targetUpkendra, newVillages, newBsCode, reason, orderNo] = args;
-        result = transferEmployee(empId, targetUpkendra, newVillages, newBsCode, reason, orderNo);
+        result = transferEmployee(...args);
         if (result.success) {
           if (result.employee) await syncEmployeeMasterToSupabase(result.employee);
-          if (result.transferRecord) await syncTransferHistoryToSupabase(result.transferRecord);
+          if (Array.isArray(result.affectedVillages)) {
+            for (const vil of result.affectedVillages) {
+              await syncVillagesMasterToSupabase(vil);
+            }
+          }
+          const trRecord = result.transferRecord || result.transferLog;
+          if (trRecord) await syncTransferHistoryToSupabase(trRecord);
         }
         break;
       }
