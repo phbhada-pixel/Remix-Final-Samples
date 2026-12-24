@@ -21702,17 +21702,28 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const st = document.getElementById('nwbdcpSrcFilterStatus')?.value || 'ALL';
       const q = (document.getElementById('nwbdcpSrcSearchInput')?.value || '').toLowerCase().trim();
 
+      const normVal = v => String(v || '').trim();
+      const normStatus = v => {
+        const s = String(v || '').trim().toLowerCase();
+        if (!s || s === 'active' || s === 'सक्रिय') return 'Active';
+        if (s === 'inactive' || s === 'अकार्यक्षम') return 'Inactive';
+        return String(v || '').trim();
+      };
+
       let list = [...nwbdcpWaterSourcesList];
-      if (sc !== 'ALL') list = list.filter(s => s.subcenter === sc);
-      if (vil !== 'ALL') list = list.filter(s => s.village === vil);
-      if (type !== 'ALL') list = list.filter(s => s.sourceType === type);
-      if (own !== 'ALL') list = list.filter(s => s.ownership === own);
-      if (st !== 'ALL') list = list.filter(s => s.status === st);
+      if (sc !== 'ALL') list = list.filter(s => normVal(s.subcenter) === normVal(sc));
+      if (vil !== 'ALL') list = list.filter(s => normVal(s.village) === normVal(vil));
+      if (type !== 'ALL') list = list.filter(s => normVal(s.sourceType) === normVal(type));
+      if (own !== 'ALL') list = list.filter(s => normVal(s.ownership) === normVal(own));
+      if (st !== 'ALL') list = list.filter(s => normStatus(s.status) === st);
       if (q) {
         list = list.filter(s => 
+          (s.sourceCode && s.sourceCode.toLowerCase().includes(q)) ||
+          (s.sourceId && s.sourceId.toLowerCase().includes(q)) ||
           (s.sourceName && s.sourceName.toLowerCase().includes(q)) ||
           (s.village && s.village.toLowerCase().includes(q)) ||
-          (s.subcenter && s.subcenter.toLowerCase().includes(q))
+          (s.subcenter && s.subcenter.toLowerCase().includes(q)) ||
+          (s.location && s.location.toLowerCase().includes(q))
         );
       }
 

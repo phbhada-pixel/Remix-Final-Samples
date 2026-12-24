@@ -2503,8 +2503,11 @@ app.get('/api/nwbdcp/master-data', (req, res) => {
 });
 
 // 2. Water Sources Register Endpoints
-app.get('/api/nwbdcp/water-sources', (req, res) => {
+app.get('/api/nwbdcp/water-sources', async (req, res) => {
   try {
+    if (nwbdcpWaterSources.length === 0 && isSupabaseConfigured()) {
+      await syncAllDataFromSupabase();
+    }
     const sources = getWaterSources(req.query);
     res.json({ success: true, sources });
   } catch (err) {
