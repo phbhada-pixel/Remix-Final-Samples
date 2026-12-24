@@ -2046,9 +2046,37 @@
     </tr>`;
   }
 
-  function getEmployeesForRegisterSubcenter(employees, bsDataEntry, transfers, subcenter) {
+  function formatRegisterYearLabel(selectedYear) {
+    const raw = toAsciiDigits(String(selectedYear == null ? '' : selectedYear)).trim();
+    if (!raw || raw.toLowerCase() === 'all' || raw === 'सर्व' || raw === 'सर्व वर्षे') {
+      return 'सर्व वर्षे';
+    }
+    const y = parseInt(raw, 10);
+    return (!isNaN(y) && y >= 2000 && y <= 2100) ? `सन ${toDevanagariDigits(y)}` : 'सर्व वर्षे';
+  }
+
+  function filterRegisterRowsByYear(rows, selectedYear) {
+    const list = Array.isArray(rows) ? rows : [];
+    const raw = toAsciiDigits(String(selectedYear == null ? '' : selectedYear)).trim();
+    const isAll = !raw || raw.toLowerCase() === 'all' || raw === 'सर्व' || raw === 'सर्व वर्षे';
+    const targetYear = isAll ? null : parseInt(raw, 10);
+    return list.filter(row => {
+      if (!Array.isArray(row)) return false;
+      const d = parseDateSafe(row[1]);
+      if (!d || isNaN(d.getTime())) return false;
+      if (targetYear !== null && !isNaN(targetYear)) {
+        return d.getFullYear() === targetYear;
+      }
+      return true;
+    });
+  }
+
+  function getEmployeesForRegisterSubcenter(employees, bsDataEntry, transfers, subcenter, selectedYear) {
     const empList = Array.isArray(employees) ? employees : [];
-    const bsList = Array.isArray(bsDataEntry) ? bsDataEntry : [];
+    const rawBsList = Array.isArray(bsDataEntry) ? bsDataEntry : [];
+    const bsList = (selectedYear != null && String(selectedYear).trim() !== '')
+      ? filterRegisterRowsByYear(rawBsList, selectedYear)
+      : rawBsList;
     const trList = Array.isArray(transfers) ? transfers : [];
     const rawSc = String(subcenter || '').trim();
     const isAllSc = !rawSc || rawSc === 'All' || rawSc === 'सर्व' || rawSc === 'सर्व उपकेंद्र';
@@ -3806,6 +3834,8 @@
     normalizeTransferDateInput,
     getEmployeeTransferInfo,
     buildTransferRegisterFooterHtml,
+    formatRegisterYearLabel,
+    filterRegisterRowsByYear,
     getEmployeesForRegisterSubcenter,
     transferEmployee,
     importMasterDataCsv,

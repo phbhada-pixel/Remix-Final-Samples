@@ -2081,12 +2081,28 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
 }
 
 // 3. कर्मचारी नोंदवही (Employee Register)
-export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
+export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee, selectedYear) {
   try {
     if (typeof backfillBsDataEmployeeNames === 'function') {
       backfillBsDataEmployeeNames();
     }
-    const currentYear = new Date().getFullYear();
+    const toAsciiYear = (v) => {
+      const dev = ['०','१','२','३','४','५','६','७','८','९'];
+      return String(v == null ? '' : v).replace(/[०-९]/g, d => {
+        const i = dev.indexOf(d);
+        return i >= 0 ? String(i) : d;
+      }).trim();
+    };
+    const toDevYear = (v) => {
+      const dev = ['०','१','२','३','४','५','६','७','८','९'];
+      return String(v == null ? '' : v).replace(/[0-9]/g, d => dev[parseInt(d, 10)] || d);
+    };
+    const rawYear = toAsciiYear(selectedYear);
+    const isAllYears = rawYear.toLowerCase() === 'all' || rawYear === 'सर्व' || rawYear === 'सर्व वर्षे';
+    const parsedYear = (!isAllYears && rawYear) ? parseInt(rawYear, 10) : (!isAllYears ? new Date().getFullYear() : null);
+    const targetYear = (parsedYear && !isNaN(parsedYear)) ? parsedYear : null;
+    const yearLabel = targetYear ? `सन ${toDevYear(targetYear)}` : 'सर्व वर्षे';
+
     const clean = s => String(s || '').replace(/\s+/g, '').toLowerCase().trim();
     const isAllSubcenter = !filterUpkendra || filterUpkendra === 'All' || filterUpkendra === 'सर्व' || filterUpkendra === 'सर्व उपकेंद्र';
     const isAllEmployee = !filterEmployee || filterEmployee === 'All' || filterEmployee === 'सर्व' || filterEmployee === 'सर्व कर्मचारी';
@@ -2102,6 +2118,7 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
       if (!Array.isArray(row)) return false;
       const rowDate = parseDateSafe(row[1]);
       if (!rowDate || isNaN(rowDate.getTime())) return false;
+      if (targetYear !== null && rowDate.getFullYear() !== targetYear) return false;
 
       if (!isAllEmployee) {
         const nameMatch = clean(row[3]) === clean(filterEmployee) || cleanStr(row[3]) === cleanStr(filterEmployee);
@@ -2117,7 +2134,7 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
     });
 
     if (filtered.length === 0) {
-      return { success: false, message: 'निवडलेल्या उपकेंद्र/कर्मचाऱ्यासाठी कोणताही रक्त नमुना संकलन डेटा सापडला नाही.' };
+      return { success: false, message: `निवडलेल्या वर्ष/उपकेंद्र/कर्मचाऱ्यासाठी (${yearLabel}) कोणताही रक्त नमुना संकलन डेटा सापडला नाही.` };
     }
 
     const isOutOfPhcLocal = (val) => {
@@ -2202,7 +2219,7 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
 
       Object.values(postings).forEach((post, pIdx) => {
         let rows = '';
-        post.entries.sort((a,b) => new Date(a[1]) - new Date(b[1])).forEach((r, idx) => {
+        post.entries.sort((a,b) => (parseDateSafe(a[1])?.getTime() || 0) - (parseDateSafe(b[1])?.getTime() || 0)).forEach((r, idx) => {
           const c = parseInt(r[9]) || 0;
           rows += `
             <tr>
@@ -2273,7 +2290,7 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
         Object.keys(emps).sort().forEach(empKey => {
           const group = emps[empKey];
           let rows = '';
-          group.entries.sort((a,b) => new Date(a[1]) - new Date(b[1])).forEach((r, idx) => {
+          group.entries.sort((a,b) => (parseDateSafe(a[1])?.getTime() || 0) - (parseDateSafe(b[1])?.getTime() || 0)).forEach((r, idx) => {
             const c = parseInt(r[9]) || 0;
             rows += `
               <tr>
@@ -2321,9 +2338,9 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
     const bodyHtml = `
       <div class="header-box">
         <h1 class="main-title">प्राथमिक आरोग्य केंद्र भादा, ता. औसा जि. लातूर</h1>
-        <h2 class="sub-title">कर्मचारीनिहाय रक्त नमुना संकलन नोंदवही - सन ${currentYear}</h2>
+        <h2 class="sub-title">कर्मचारीनिहाय रक्त नमुना संकलन नोंदवही - ${yearLabel}</h2>
         <div style="font-size:13px; margin-top:5px; color:#718096;">
-          फिल्टर: उपकेंद्र - <b>${filterUpkendra || 'सर्व'}</b> | कर्मचारी - <b>${filterEmployee || 'सर्व'}</b>
+          फिल्टर: वर्ष - <b>${yearLabel}</b> | उपकेंद्र - <b>${filterUpkendra || 'सर्व'}</b> | कर्मचारी - <b>${filterEmployee || 'सर्व'}</b>
         </div>
       </div>
       ${contentHtml}
@@ -2333,12 +2350,12 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee) {
       </div>`;
 
     const reportId = `register_${Date.now()}`;
-    const reportHtml = wrapReportPage(`कर्मचारी नोंदवही - ${currentYear}`, bodyHtml);
+    const reportHtml = wrapReportPage(`कर्मचारी नोंदवही - ${yearLabel}`, bodyHtml);
     generatedReports.set(reportId, reportHtml);
 
     return {
       success: true,
-      message: `कर्मचारी नोंदवही यशस्वीरित्या तयार झाली! (${filtered.length} नोंदी)`,
+      message: `कर्मचारी नोंदवही (${yearLabel}) यशस्वीरित्या तयार झाली! (${filtered.length} नोंदी)`,
       url: `/api/reports/${reportId}`
     };
   } catch (e) {

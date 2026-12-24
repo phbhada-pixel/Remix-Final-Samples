@@ -1915,8 +1915,8 @@ app.post('/api/rpc', async (req, res) => {
       }
 
       case 'generateEmployeeRegisterWebApp': {
-        const [upkendra, employee] = args;
-        result = generateEmployeeRegisterWebApp(upkendra, employee);
+        const [upkendra, employee, selectedYear] = args;
+        result = generateEmployeeRegisterWebApp(upkendra, employee, selectedYear);
         break;
       }
 

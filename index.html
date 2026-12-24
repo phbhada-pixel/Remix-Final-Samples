@@ -3061,16 +3061,27 @@
           }
 
           case 'generateEmployeeRegisterWebApp': {
-            const [filterUpkendra, filterEmployee] = args;
-            const currentYear = new Date().getFullYear();
+            const [filterUpkendra, filterEmployee, selectedYear] = args;
+            const H = window.StaticClientHelpers;
+            const rawYear = String(selectedYear == null ? '' : selectedYear).trim();
+            const isAllYears = rawYear.toLowerCase() === 'all' || rawYear === 'सर्व' || rawYear === 'सर्व वर्षे';
+            const yearParam = isAllYears ? 'All' : (rawYear || String(new Date().getFullYear()));
+            const yearLabel = (H && typeof H.formatRegisterYearLabel === 'function')
+              ? H.formatRegisterYearLabel(yearParam)
+              : (isAllYears ? 'सर्व वर्षे' : ('सन ' + yearParam));
             const clean = s => String(s || '').replace(/\s+/g, '').toLowerCase().trim();
             const isAllSc = !filterUpkendra || filterUpkendra === 'All' || filterUpkendra === 'सर्व' || filterUpkendra === 'सर्व उपकेंद्र';
             const isAllEmp = !filterEmployee || filterEmployee === 'All' || filterEmployee === 'सर्व' || filterEmployee === 'सर्व कर्मचारी';
-            const H = window.StaticClientHelpers;
 
-            const filtered = clientBsData.filter(row => {
-              const rowDate = new Date(row[1]);
-              if (isNaN(rowDate.getTime())) return false;
+            const yearScopedBs = (H && typeof H.filterRegisterRowsByYear === 'function')
+              ? H.filterRegisterRowsByYear(clientBsData, yearParam)
+              : clientBsData.filter(row => {
+                  const d = new Date(row[1]);
+                  if (isNaN(d.getTime())) return false;
+                  return isAllYears || d.getFullYear() === parseInt(yearParam, 10);
+                });
+
+            const filtered = yearScopedBs.filter(row => {
               if (!isAllEmp) {
                 const nameMatch = clean(row[3]) === clean(filterEmployee) || cleanStrLocal(row[3]) === cleanStrLocal(filterEmployee);
                 if (!nameMatch) return false;
@@ -3085,7 +3096,7 @@
               return {
                 result: {
                   success: false,
-                  message: 'निवडलेल्या उपकेंद्र/कर्मचाऱ्यासाठी कोणताही डेटा सापडला नाही.'
+                  message: 'निवडलेल्या वर्ष/उपकेंद्र/कर्मचाऱ्यासाठी (' + yearLabel + ') कोणताही डेटा सापडला नाही.'
                 }
               };
             }
@@ -3134,8 +3145,8 @@
 
             const bodyHtml = '<div class="header-box">' +
               '<h1 class="main-title">प्राथमिक आरोग्य केंद्र भादा, ता. औसा जि. लातूर</h1>' +
-              '<h2 class="sub-title">कर्मचारीनिहाय रक्त नमुना संकलन नोंदवही - सन ' + currentYear + '</h2>' +
-              '<div style="font-size:13px; margin-top:4px; color:#718096;">फिल्टर: उपकेंद्र - <b>' + (filterUpkendra || 'सर्व') + '</b> | कर्मचारी - <b>' + (filterEmployee || 'सर्व') + '</b></div>' +
+              '<h2 class="sub-title">कर्मचारीनिहाय रक्त नमुना संकलन नोंदवही - ' + yearLabel + '</h2>' +
+              '<div style="font-size:13px; margin-top:4px; color:#718096;">फिल्टर: वर्ष - <b>' + yearLabel + '</b> | उपकेंद्र - <b>' + (filterUpkendra || 'सर्व') + '</b> | कर्मचारी - <b>' + (filterEmployee || 'सर्व') + '</b></div>' +
               '</div>' +
               contentHtml +
               '<div class="footer-sign"><b>वैद्यकीय अधिकारी</b><br>प्राथमिक आरोग्य केंद्र भादा, ता. औसा जि. लातूर</div>';
@@ -3143,8 +3154,8 @@
             return {
               result: {
                 success: true,
-                message: 'कर्मचारी नोंदवही यशस्वीरित्या तयार झाली! (' + filtered.length + ' नोंदी)',
-                html: wrapReportPageLocal('कर्मचारी नोंदवही - ' + currentYear, bodyHtml)
+                message: 'कर्मचारी नोंदवही (' + yearLabel + ') यशस्वीरित्या तयार झाली! (' + filtered.length + ' नोंदी)',
+                html: wrapReportPageLocal('कर्मचारी नोंदवही - ' + yearLabel, bodyHtml)
               }
             };
           }
@@ -8988,7 +8999,7 @@
             </div>
             <div id="reportStatus" style="margin-top:15px; font-weight:bold; display:none; text-align:center;"></div>
           </div>
-          <div id="cardRegister" class="report-card" style="border-left: 5px solid #38a169;"><h3 style="color:#2f855a; margin-top:0;">📗 कर्मचारी नोंदवही</h3><div class="filter-row"><div class="form-group"><label>उपकेंद्र</label><select id="regUpkendraSelect" onchange="filterRegEmps(this)"><option value="All">-- सर्व --</option></select></div><div class="form-group"><label>कर्मचारी</label><select id="regEmpSelect"><option value="All">-- सर्व --</option></select></div></div><button class="report-btn" style="background:#38a169;" onclick="generateEmployeeReg(this)">नोंदवही (PDF) तयार करा</button><div id="empRegStatus" style="margin-top:15px; font-weight:bold; display:none; text-align:center;"></div></div>
+          <div id="cardRegister" class="report-card" style="border-left: 5px solid #38a169;"><h3 style="color:#2f855a; margin-top:0;">📗 कर्मचारी नोंदवही</h3><div class="filter-row" style="display:grid; grid-template-columns:minmax(110px, 145px) 1fr 1fr; gap:12px;"><div class="form-group"><label for="regYearSelect">वर्ष निवडा</label><select id="regYearSelect" onchange="filterRegEmps(document.getElementById('regUpkendraSelect'))"><option value="2026">२०२६</option><option value="2025">२०२५</option><option value="All">सर्व वर्षे</option></select></div><div class="form-group"><label for="regUpkendraSelect">उपकेंद्र</label><select id="regUpkendraSelect" onchange="filterRegEmps(this)"><option value="All">-- सर्व --</option></select></div><div class="form-group"><label for="regEmpSelect">कर्मचारी</label><select id="regEmpSelect"><option value="All">-- सर्व --</option></select></div></div><button class="report-btn" style="background:#38a169;" onclick="generateEmployeeReg(this)">नोंदवही (PDF) तयार करा</button><div id="empRegStatus" style="margin-top:15px; font-weight:bold; display:none; text-align:center;"></div></div>
           <div id="cardNotice" class="report-card" style="border-left: 5px solid #e53e3e;"><h3 style="color:#c53030; margin-top:0;">⚠️ कारणे दाखवा नोटीस</h3><div class="form-group"><label>महिना निवडा</label><select id="noticeMonthSelect" onchange="loadDefaulters(this.value)"><option value="">लोड होत आहे...</option></select></div><div id="defaulterLoader" style="display:none; color:#c53030; font-weight:bold; text-align:center;">शोधत आहे... ⏳</div><div id="defaulterListContainer" class="checkbox-list"></div><button class="report-btn" style="background:#c53030;" onclick="generateNotices(this)">निवडलेल्यांची नोटीस (PDF)</button><div id="noticeStatus" style="margin-top:15px; font-weight:bold; display:none; text-align:center;"></div></div>
           <div id="cardLowPerf" class="report-card" style="border-left: 5px solid #805ad5;"><h3 style="color:#6b46c1; margin-top:0;">📉 कमी कामगिरी अहवाल</h3><div class="form-group"><label>महिना निवडा</label><select id="lowPerfMonthSelect"><option value="">लोड होत आहे...</option></select></div><button class="report-btn" style="background:#805ad5;" onclick="generateLowPerformanceReport(this)">अहवाल (PDF) तयार करा</button><div id="lowPerfStatus" style="margin-top:15px; font-weight:bold; display:none; text-align:center;"></div>
           </div>
@@ -12351,6 +12362,17 @@
         });
         rYear.value = availYears.map(String).includes(curYear) ? curYear : String(availYears[0] || 2026);
         onReportYearChange(rYear.value, false);
+
+        const regYear = document.getElementById('regYearSelect');
+        if (regYear) {
+          const curRegYear = regYear.value || '2026';
+          regYear.innerHTML = '';
+          availYears.forEach(y => {
+            regYear.add(new Option(toDev(y), String(y)));
+          });
+          regYear.add(new Option('सर्व वर्षे', 'All'));
+          regYear.value = (curRegYear === 'All' || availYears.map(String).includes(curRegYear)) ? curRegYear : String(availYears[0] || 2026);
+        }
       } else if (rSelect) {
         const cur = cleanMonthString(rSelect.value);
         rSelect.innerHTML = '<option value="">-- महिना निवडा --</option>';
@@ -14705,11 +14727,13 @@
       if (!empS) return;
       const prevEmp = empS.value;
       const scVal = (el && el.value) ? el.value : 'All';
+      const regYearEl = document.getElementById('regYearSelect');
+      const regYearVal = regYearEl ? regYearEl.value : '2026';
       empS.innerHTML = '<option value="All">-- सर्व --</option>';
       const allTransfers = (Array.isArray(mTransfersData) && mTransfersData.length) ? mTransfersData : (Array.isArray(clientTransfers) ? clientTransfers : []);
       const H = window.StaticClientHelpers;
       if (H && typeof H.getEmployeesForRegisterSubcenter === 'function') {
-        const entries = H.getEmployeesForRegisterSubcenter(masterData, clientBsData, allTransfers, scVal);
+        const entries = H.getEmployeesForRegisterSubcenter(masterData, clientBsData, allTransfers, scVal, regYearVal);
         entries.forEach(item => {
           empS.add(new Option(item.label || item.employeeName, item.employeeName));
         });
@@ -14952,7 +14976,7 @@
 
     function generateDailyLetter(btn) { const dateVal = document.getElementById('dailyReportDate').value; if (!dateVal) { alert("तारीख निवडा."); return; } btn.disabled = true; btn.textContent = "प्रोसेसिंग सुरू आहे... ⏳"; const statusDiv = document.getElementById('dailyReportStatus'); statusDiv.style.display = 'block'; statusDiv.innerHTML = "कृपया प्रतीक्षा करा..."; statusDiv.style.color = "#dd6b20"; google.script.run.withSuccessHandler(res => showDownload(res, statusDiv, btn, "पत्राची PDF तयार करा")).generateDailyMalariaReportWebApp(dateVal); }
     function generateReport(btn) { const month = document.getElementById('reportMonthSelect').value; if (!month) { alert("महिना निवडा."); return; } btn.disabled = true; btn.textContent = "प्रोसेसिंग सुरू आहे... ⏳"; const statusDiv = document.getElementById('reportStatus'); statusDiv.style.display = 'block'; statusDiv.innerHTML = "कृपया प्रतीक्षा करा..."; statusDiv.style.color = "#3182ce"; google.script.run.withSuccessHandler(res => showDownload(res, statusDiv, btn, "मासिक रिपोर्ट जनरेट करा")).generateMonthlyReportWebApp(month); }
-    function generateEmployeeReg(btn) { const upkendra = document.getElementById('regUpkendraSelect').value; const employee = document.getElementById('regEmpSelect').value; btn.disabled = true; btn.textContent = "प्रोसेसिंग सुरू आहे... ⏳"; const statusDiv = document.getElementById('empRegStatus'); statusDiv.style.display = 'block'; statusDiv.innerHTML = "कृपया प्रतीक्षा करा..."; statusDiv.style.color = "#38a169"; google.script.run.withSuccessHandler(res => showDownload(res, statusDiv, btn, "नोंदवही (PDF) तयार करा")).generateEmployeeRegisterWebApp(upkendra, employee); }
+    function generateEmployeeReg(btn) { const year = document.getElementById('regYearSelect') ? document.getElementById('regYearSelect').value : '2026'; const upkendra = document.getElementById('regUpkendraSelect').value; const employee = document.getElementById('regEmpSelect').value; btn.disabled = true; btn.textContent = "प्रोसेसिंग सुरू आहे... ⏳"; const statusDiv = document.getElementById('empRegStatus'); statusDiv.style.display = 'block'; statusDiv.innerHTML = "कृपया प्रतीक्षा करा..."; statusDiv.style.color = "#38a169"; google.script.run.withSuccessHandler(res => showDownload(res, statusDiv, btn, "नोंदवही (PDF) तयार करा")).generateEmployeeRegisterWebApp(upkendra, employee, year); }
     function generateNotices(btn) { const month = document.getElementById('noticeMonthSelect').value; if (!month) { alert("महिना निवडा."); return; } const cbs = document.querySelectorAll('.defaulter-cb:checked'); if (cbs.length === 0) { alert("किमान एक कर्मचारी निवडा."); return; } const selectedEmpNames = Array.from(cbs).map(cb => cb.value); btn.disabled = true; btn.textContent = "प्रोसेसिंग सुरू आहे... ⏳"; const statusDiv = document.getElementById('noticeStatus'); statusDiv.style.display = 'block'; statusDiv.innerHTML = "कृपया प्रतीक्षा करा..."; statusDiv.style.color = "#e53e3e"; google.script.run.withSuccessHandler(res => showDownload(res, statusDiv, btn, "निवडलेल्यांची नोटीस (PDF)")).generateEmployeeNoticesWebApp(month, selectedEmpNames); }
     function generateLowPerformanceReport(btn) { const month = document.getElementById('lowPerfMonthSelect').value; if (!month) { alert("महिना निवडा."); return; } btn.disabled = true; btn.textContent = "प्रोसेसिंग सुरू आहे... ⏳"; const statusDiv = document.getElementById('lowPerfStatus'); statusDiv.style.display = 'block'; statusDiv.innerHTML = "कृपया प्रतीक्षा करा..."; statusDiv.style.color = "#805ad5"; google.script.run.withSuccessHandler(res => showDownload(res, statusDiv, btn, "अहवाल (PDF) तयार करा")).generateLowPerformanceReportWebApp(month); }
 

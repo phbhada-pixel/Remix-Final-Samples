@@ -542,4 +542,31 @@ test('2025 monthly report helpers isolate years, compute live OPD summaries, and
   assert.ok(align2025.message.includes('सप्टेंबर २०२५'));
 });
 
+test('Employee Register year filtering isolates 2025, 2026, and All years cleanly', () => {
+  assert.equal(H.formatRegisterYearLabel('2025'), 'सन २०२५');
+  assert.equal(H.formatRegisterYearLabel('2026'), 'सन २०२६');
+  assert.equal(H.formatRegisterYearLabel('All'), 'सर्व वर्षे');
+  assert.equal(H.formatRegisterYearLabel('२०२५'), 'सन २०२५');
+
+  const rows = [
+    ['BS_20250410_54S1_1', '2025-04-10', 'भादा', 'श्री जुने कर्मचारी', 'MPW', '54S1', 'B1', 1, 12, 12],
+    ['BS_20251222_54S1_2', new Date(2025, 11, 22, 12), 'भादा', 'श्री पाटील', 'MPW', '54S1', 'B2', 13, 22, 10],
+    ['BS_20260305_54S1_3', '2026-03-05', 'भादा', 'श्री पाटील', 'MPW', '54S1', 'B3', 1, 15, 15]
+  ];
+
+  assert.equal(H.filterRegisterRowsByYear(rows, '2025').length, 2);
+  assert.equal(H.filterRegisterRowsByYear(rows, '२०२५').length, 2);
+  assert.equal(H.filterRegisterRowsByYear(rows, '2026').length, 1);
+  assert.equal(H.filterRegisterRowsByYear(rows, 'All').length, 3);
+
+  const emps2025 = H.getEmployeesForRegisterSubcenter([], rows, [], 'भादा', '2025');
+  assert.ok(emps2025.some(e => e.employeeName === 'श्री जुने कर्मचारी'));
+  assert.ok(emps2025.some(e => e.employeeName === 'श्री पाटील'));
+
+  const emps2026 = H.getEmployeesForRegisterSubcenter([], rows, [], 'भादा', '2026');
+  assert.equal(emps2026.some(e => e.employeeName === 'श्री जुने कर्मचारी'), false);
+  assert.ok(emps2026.some(e => e.employeeName === 'श्री पाटील'));
+});
+
+
 
