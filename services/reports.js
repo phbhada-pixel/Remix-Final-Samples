@@ -1,4 +1,4 @@
-import { masterData, employeeMaster, backfillBsDataEmployeeNames, bsDataEntry, villageDetails, villagesMaster, monthMaster, subcenterMaster, generatedReports, getOpdBsVillagewiseSummary, dengueChikungunyaEntries, transferHistory } from '../data/store.js';
+import { masterData, employeeMaster, backfillBsDataEmployeeNames, bsDataEntry, villageDetails, villagesMaster, monthMaster, subcenterMaster, generatedReports, getOpdBsVillagewiseSummary, dengueChikungunyaEntries, transferHistory, resolveMonthEntry } from '../data/store.js';
 
 function formatDateDisplay(d) {
   if (!d) return '';
@@ -308,19 +308,10 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
     const rawMonthInput = typeof selectedMonthDisplay === 'object'
       ? `${selectedMonthDisplay.month || selectedMonthDisplay.name || ''} ${selectedMonthDisplay.year || '२०२६'}`.trim()
       : String(selectedMonthDisplay).trim();
-    const normMonthKey = s => String(s || '').replace(/[0-9०-९\s\-_]/g, '').trim().toLowerCase();
-    const monthObj = monthMaster.find(m =>
-      cleanStr(m.name) === cleanStr(rawMonthInput) ||
-      (normMonthKey(rawMonthInput) && normMonthKey(m.name) === normMonthKey(rawMonthInput))
-    );
-    if (!monthObj) return { success: false, message: `महिना '${rawMonthInput}' सापडला नाही.` };
+    const resolvedMonth = resolveMonthEntry(rawMonthInput);
+    if (!resolvedMonth) return { success: false, message: `महिना '${rawMonthInput}' सापडला नाही.` };
 
-    const mIdx = monthMaster.indexOf(monthObj);
-    const priorMonths = monthMaster.slice(0, mIdx);
-
-    const startDate = monthObj.f1Start;
-    const endDate = monthObj.f2End;
-    const yearStart = monthMaster[0].f1Start;
+    const { monthObj, priorMonths, startDate, endDate, yearStart } = resolvedMonth;
 
     // D47: Selected Month
     const D47 = monthObj.name;
@@ -331,28 +322,28 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
     const D2 = monthObj.progNewOpd != null && parseInt(monthObj.progNewOpd) > 0 ? parseInt(monthObj.progNewOpd) : (priorOpd + D1); // नवीन बाह्यरुग्ण प्रगत (स्वयं-गणना: मागील बेरीज + चालू महिना)
 
     // Dynamic OPD BS from villagewise entries (villageDetails & bsDataEntry)
-    const opdSummary = getOpdBsVillagewiseSummary(selectedMonthDisplay);
+    const opdSummary = getOpdBsVillagewiseSummary(monthObj.name);
 
     // Filter BS Data for current month and YTD
     const monthBsRows = bsDataEntry.filter(r => {
-      const d = new Date(r[1]);
-      return d >= startDate && d <= endDate;
+      const d = parseDateSafe(r[1]);
+      return d && d >= startDate && d <= endDate;
     });
 
     const ytdBsRows = bsDataEntry.filter(r => {
-      const d = new Date(r[1]);
-      return d >= yearStart && d <= endDate;
+      const d = parseDateSafe(r[1]);
+      return d && d >= yearStart && d <= endDate;
     });
 
     // Filter Village Details for current month and YTD
     const monthVillageRows = villageDetails.filter(v => {
-      const d = new Date(v[2]);
-      return d >= startDate && d <= endDate;
+      const d = parseDateSafe(v[2]);
+      return d && d >= startDate && d <= endDate;
     });
 
     const ytdVillageRows = villageDetails.filter(v => {
-      const d = new Date(v[2]);
-      return d >= yearStart && d <= endDate;
+      const d = parseDateSafe(v[2]);
+      return d && d >= yearStart && d <= endDate;
     });
 
     // Helper to check if an entry is OPD / Passive (अप्रत्यक्ष सर्वेक्षण: बाह्य रुग्ण विभाग)
@@ -529,64 +520,63 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
     let ashaM = 0, ashaF = 0, ashaTotal = 0;
     let passiveM = 0, passiveF = 0, passiveTotal = 0;
 
-    if (monthVillageRows.length > 0) {
-      monthVillageRows.forEach(v => {
-        const meta = resolveVillageRowMeta(v, monthBsRows);
-        if (meta.total <= 0) return;
+    const monthVilBsIds = new Set();
+    monthVillageRows.forEach(v => {
+      const meta = resolveVillageRowMeta(v, monthBsRows);
+      if (meta.total <= 0) return;
+      if (v[0]) monthVilBsIds.add(v[0]);
 
-        if (meta.cat === 'MPW_FN1') { mpwFn1M += meta.mCount; mpwFn1F += meta.fCount; mpwFn1Total += meta.total; }
-        else if (meta.cat === 'MPW_FN2') { mpwFn2M += meta.mCount; mpwFn2F += meta.fCount; mpwFn2Total += meta.total; }
-        else if (meta.cat === 'ANM') { anmM += meta.mCount; anmF += meta.fCount; anmTotal += meta.total; }
-        else if (meta.cat === 'ASHA') { ashaM += meta.mCount; ashaF += meta.fCount; ashaTotal += meta.total; }
-        else { passiveM += meta.mCount; passiveF += meta.fCount; passiveTotal += meta.total; }
-      });
-    } else {
-      // Fallback to monthBsRows only if monthVillageRows is empty
-      monthBsRows.forEach(r => {
-        const cat = getStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
-        const total = parseInt(r[9]) || 0;
-        if (total <= 0) return;
-        const mCount = Math.floor(total * 0.52);
-        const fCount = total - mCount;
+      if (meta.cat === 'MPW_FN1') { mpwFn1M += meta.mCount; mpwFn1F += meta.fCount; mpwFn1Total += meta.total; }
+      else if (meta.cat === 'MPW_FN2') { mpwFn2M += meta.mCount; mpwFn2F += meta.fCount; mpwFn2Total += meta.total; }
+      else if (meta.cat === 'ANM') { anmM += meta.mCount; anmF += meta.fCount; anmTotal += meta.total; }
+      else if (meta.cat === 'ASHA') { ashaM += meta.mCount; ashaF += meta.fCount; ashaTotal += meta.total; }
+      else { passiveM += meta.mCount; passiveF += meta.fCount; passiveTotal += meta.total; }
+    });
+    monthBsRows.forEach(r => {
+      if (r[0] && monthVilBsIds.has(r[0])) return;
+      const cat = getStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
+      const total = parseInt(r[9]) || 0;
+      if (total <= 0) return;
+      const mCount = Math.floor(total * 0.52);
+      const fCount = total - mCount;
 
-        if (cat === 'MPW_FN1') { mpwFn1M += mCount; mpwFn1F += fCount; mpwFn1Total += total; }
-        else if (cat === 'MPW_FN2') { mpwFn2M += mCount; mpwFn2F += fCount; mpwFn2Total += total; }
-        else if (cat === 'ANM') { anmM += mCount; anmF += fCount; anmTotal += total; }
-        else if (cat === 'ASHA') { ashaM += mCount; ashaF += fCount; ashaTotal += total; }
-        else { passiveM += mCount; passiveF += fCount; passiveTotal += total; }
-      });
-    }
+      if (cat === 'MPW_FN1') { mpwFn1M += mCount; mpwFn1F += fCount; mpwFn1Total += total; }
+      else if (cat === 'MPW_FN2') { mpwFn2M += mCount; mpwFn2F += fCount; mpwFn2Total += total; }
+      else if (cat === 'ANM') { anmM += mCount; anmF += fCount; anmTotal += total; }
+      else if (cat === 'ASHA') { ashaM += mCount; ashaF += fCount; ashaTotal += total; }
+      else { passiveM += mCount; passiveF += fCount; passiveTotal += total; }
+    });
 
-    // YTD Accumulators directly from villageDetails (Single Source of Truth)
+    // YTD Accumulators combining villageDetails and any BS rows missing villageDetails (no double-counting)
     let ytdMpwFn1Total = 0, ytdMpwFn2Total = 0, ytdAnmTotal = 0, ytdAshaTotal = 0, ytdPassiveTotal = 0;
     let ytdActiveM = 0, ytdActiveF = 0, ytdPassiveM = 0, ytdPassiveF = 0;
 
-    if (ytdVillageRows.length > 0) {
-      ytdVillageRows.forEach(v => {
-        const meta = resolveVillageRowMeta(v, ytdBsRows);
-        if (meta.total <= 0) return;
+    const ytdVilBsIds = new Set();
+    ytdVillageRows.forEach(v => {
+      const meta = resolveVillageRowMeta(v, ytdBsRows);
+      if (meta.total <= 0) return;
+      if (v[0]) ytdVilBsIds.add(v[0]);
 
-        if (meta.cat === 'MPW_FN1') { ytdMpwFn1Total += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
-        else if (meta.cat === 'MPW_FN2') { ytdMpwFn2Total += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
-        else if (meta.cat === 'ANM') { ytdAnmTotal += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
-        else if (meta.cat === 'ASHA') { ytdAshaTotal += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
-        else { ytdPassiveTotal += meta.total; ytdPassiveM += meta.mCount; ytdPassiveF += meta.fCount; }
-      });
-    } else {
-      ytdBsRows.forEach(r => {
-        const cat = getYtdStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
-        const total = parseInt(r[9]) || 0;
-        if (total <= 0) return;
-        const mCount = Math.floor(total * 0.52);
-        const fCount = total - mCount;
+      if (meta.cat === 'MPW_FN1') { ytdMpwFn1Total += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
+      else if (meta.cat === 'MPW_FN2') { ytdMpwFn2Total += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
+      else if (meta.cat === 'ANM') { ytdAnmTotal += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
+      else if (meta.cat === 'ASHA') { ytdAshaTotal += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
+      else { ytdPassiveTotal += meta.total; ytdPassiveM += meta.mCount; ytdPassiveF += meta.fCount; }
+    });
+    ytdBsRows.forEach(r => {
+      if (r[0] && ytdVilBsIds.has(r[0])) return;
+      const cat = getYtdStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
+      const total = parseInt(r[9]) || 0;
+      if (total <= 0) return;
+      const mCount = Math.floor(total * 0.52);
+      const fCount = total - mCount;
 
-        if (cat === 'MPW_FN1') { ytdMpwFn1Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
-        else if (cat === 'MPW_FN2') { ytdMpwFn2Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
-        else if (cat === 'ANM') { ytdAnmTotal += total; ytdActiveM += mCount; ytdActiveF += fCount; }
-        else if (cat === 'ASHA') { ytdAshaTotal += total; ytdActiveM += mCount; ytdActiveF += fCount; }
-        else { ytdPassiveTotal += total; ytdPassiveM += mCount; ytdPassiveF += fCount; }
-      });
-    }
+      if (cat === 'MPW_FN1') { ytdMpwFn1Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
+      else if (cat === 'MPW_FN2') { ytdMpwFn2Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
+      else if (cat === 'ANM') { ytdAnmTotal += total; ytdActiveM += mCount; ytdActiveF += fCount; }
+      else if (cat === 'ASHA') { ytdAshaTotal += total; ytdActiveM += mCount; ytdActiveF += fCount; }
+      else { ytdPassiveTotal += total; ytdPassiveM += mCount; ytdPassiveF += fCount; }
+    });
 
     // Metric Variables according to user template:
     const D3 = passiveTotal; // तापाचे रुग्ण / घेतलेले रक्त नमुने बाह्यरुग्ण (अप्रत्यक्ष) मासिक

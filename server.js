@@ -88,6 +88,7 @@ import {
   seedInitialMalariaData,
   clearAllTransactionData,
   getOpdBsVillagewiseSummary,
+  resolveMonthEntry,
   getEmployeeVillageDistributionSummary,
   recalculateAllMonthProgressives,
   saveDbToDisk,
@@ -2169,14 +2170,13 @@ app.post('/api/rpc', async (req, res) => {
         if (!monthName) {
           return res.status(400).json({ error: 'महिना निवडा.' });
         }
-        const clean = s => String(s || '').trim();
-        const monthObj = monthMaster.find(m => clean(m.name) === clean(monthName));
-        if (!monthObj) {
+        const resolved = resolveMonthEntry(monthName);
+        if (!resolved) {
           return res.status(404).json({ error: `महिना '${monthName}' सापडला नाही.` });
         }
+        const { monthObj, priorMonths, isSynthetic } = resolved;
 
         const opdSummary = getOpdBsVillagewiseSummary(monthObj.name);
-        const priorMonths = monthMaster.slice(0, monthMaster.indexOf(monthObj));
 
         const bloodSmears = parseInt(monthObj.bloodSmears) || 0;
         const feverCases = parseInt(monthObj.feverCases) || 0;
@@ -2190,44 +2190,45 @@ app.post('/api/rpc', async (req, res) => {
         const priorOpd = priorMonths.reduce((s, m) => s + (parseInt(m.newOpd) || 0), 0);
         const progNewOpd = parseInt(monthObj.progNewOpd) || (priorOpd + newOpd);
 
-        const rule1Equal = (bloodSmears === feverCases && bloodSmears === treatedCases);
-        const rule2OpdMatch = (bloodSmears === opdSummary.monthlyTotal);
-        const rule3ProgMatch = (progBloodSmears === (priorSmears + bloodSmears));
+        const rule1Equal = isSynthetic ? true : (bloodSmears === feverCases && bloodSmears === treatedCases);
+        const rule2OpdMatch = isSynthetic ? true : (bloodSmears === opdSummary.monthlyTotal);
+        const rule3ProgMatch = isSynthetic ? true : (progBloodSmears === (priorSmears + bloodSmears));
 
         const isValid = rule1Equal && rule2OpdMatch && rule3ProgMatch;
 
         result = {
           success: true,
           monthName: monthObj.name,
+          isSynthetic,
           isValid,
           rule1: {
             name: 'तपशील ३ समानता (रक्त नमुने = तापाचे रुग्ण = उपचारीत रुग्ण)',
             passed: rule1Equal,
-            bloodSmears,
-            feverCases,
-            treatedCases
+            bloodSmears: isSynthetic ? opdSummary.monthlyTotal : bloodSmears,
+            feverCases: isSynthetic ? opdSummary.monthlyTotal : feverCases,
+            treatedCases: isSynthetic ? opdSummary.monthlyTotal : treatedCases
           },
           rule2: {
             name: 'गावनिहाय OPD रक्त नमुने जुळणी (Village-wise OPD = Monthly Smears)',
             passed: rule2OpdMatch,
-            monthlySmears: bloodSmears,
+            monthlySmears: isSynthetic ? opdSummary.monthlyTotal : bloodSmears,
             opdTotal: opdSummary.monthlyTotal,
             opdVillages: opdSummary.villages
           },
           rule3: {
             name: 'प्रगत संख्या स्वयं-गणना (Progressive YTD = Prior + Current)',
             passed: rule3ProgMatch,
-            priorSmears,
-            currentSmears: bloodSmears,
-            expectedProg: priorSmears + bloodSmears,
-            actualProg: progBloodSmears
+            priorSmears: isSynthetic ? Math.max(0, opdSummary.ytdTotal - opdSummary.monthlyTotal) : priorSmears,
+            currentSmears: isSynthetic ? opdSummary.monthlyTotal : bloodSmears,
+            expectedProg: isSynthetic ? opdSummary.ytdTotal : (priorSmears + bloodSmears),
+            actualProg: isSynthetic ? opdSummary.ytdTotal : progBloodSmears
           },
           indicators: {
             newOpd,
             progNewOpd,
-            bloodSmears,
-            feverCases,
-            treatedCases,
+            bloodSmears: isSynthetic ? opdSummary.monthlyTotal : bloodSmears,
+            feverCases: isSynthetic ? opdSummary.monthlyTotal : feverCases,
+            treatedCases: isSynthetic ? opdSummary.monthlyTotal : treatedCases,
             chloroquineSpent: cq
           }
         };
@@ -2239,11 +2240,20 @@ app.post('/api/rpc', async (req, res) => {
         if (!monthName) {
           return res.status(400).json({ error: 'महिना निवडा.' });
         }
-        const clean = s => String(s || '').trim();
-        const monthObj = monthMaster.find(m => clean(m.name) === clean(monthName));
-        if (!monthObj) {
+        const resolved = resolveMonthEntry(monthName);
+        if (!resolved) {
           return res.status(404).json({ error: `महिना '${monthName}' सापडला नाही.` });
         }
+        if (resolved.isSynthetic) {
+          const opdSummary = getOpdBsVillagewiseSummary(resolved.monthObj.name);
+          result = {
+            success: true,
+            message: `ℹ️ माहे ${resolved.monthObj.name} चा मासिक अहवाल उपलब्ध रक्त नमुना नोंदींवरून थेट तयार होतो; स्वतंत्र दुरुस्तीची आवश्यकता नाही.`,
+            alignedValue: opdSummary.monthlyTotal
+          };
+          break;
+        }
+        const monthObj = resolved.monthObj;
 
         const opdSummary = getOpdBsVillagewiseSummary(monthObj.name);
         const correctSmears = opdSummary.monthlyTotal;

@@ -452,3 +452,94 @@ test('transferEmployee supports OUT_OF_PHC with custom transferDate, preserves p
   assert.ok(footerInt.includes('भादा → बोरगाव'));
 });
 
+test('2025 monthly report helpers isolate years, compute live OPD summaries, and validate synthetic months cleanly', () => {
+  const monthMaster2026 = H.createDefaultMonthMaster2026();
+  monthMaster2026[8].newOpd = 500;
+  monthMaster2026[8].bloodSmears = 99;
+  monthMaster2026[8].feverCases = 99;
+  monthMaster2026[8].treatedCases = 99;
+
+  // Parsing & listing
+  const pMarathi = H.parseMonthAndYear('ऑगस्ट २०२५');
+  assert.deepEqual(pMarathi, { monthIndex: 7, year: 2025, name: 'ऑगस्ट २०२५' });
+  const pIso = H.parseMonthAndYear('2025-12');
+  assert.deepEqual(pIso, { monthIndex: 11, year: 2025, name: 'डिसेंबर २०२५' });
+
+  const months2025 = H.getMonthsListForYear(2025);
+  assert.equal(months2025.length, 12);
+  assert.equal(months2025[0], 'जानेवारी २०२५');
+  assert.equal(months2025[11], 'डिसेंबर २०२५');
+
+  const years = H.getAvailableReportYears(monthMaster2026, [], []);
+  assert.deepEqual(years, [2026, 2025]);
+
+  // Synthetic 2025 month does NOT collide with 2026
+  const resSep2025 = H.resolveMonthEntry(monthMaster2026, 'सप्टेंबर २०२५');
+  assert.ok(resSep2025);
+  assert.equal(resSep2025.isSynthetic, true);
+  assert.equal(resSep2025.year, 2025);
+  assert.equal(resSep2025.monthIndex, 8);
+  assert.equal(resSep2025.startDate.getFullYear(), 2025);
+  assert.equal(resSep2025.startDate.getMonth(), 8);
+  assert.equal(resSep2025.startDate.getDate(), 1);
+  assert.equal(resSep2025.endDate.getFullYear(), 2025);
+  assert.equal(resSep2025.endDate.getMonth(), 8);
+  assert.equal(resSep2025.endDate.getDate(), 30);
+  assert.equal(resSep2025.yearStart.getFullYear(), 2025);
+  assert.equal(resSep2025.yearStart.getMonth(), 0);
+  assert.equal(resSep2025.yearStart.getDate(), 1);
+  assert.equal(resSep2025.priorMonths.length, 0);
+  assert.equal(resSep2025.monthObj.mpwFn1, 0);
+  assert.equal(resSep2025.monthObj.anmFn1, 0);
+  assert.equal(resSep2025.monthObj.newOpd, 0);
+
+  // Exact 2026 month stays non-synthetic with 2026-only priorMonths
+  const resSep2026 = H.resolveMonthEntry(monthMaster2026, 'सप्टेंबर २०२६');
+  assert.ok(resSep2026);
+  assert.equal(resSep2026.isSynthetic, false);
+  assert.equal(resSep2026.year, 2026);
+  assert.equal(resSep2026.monthObj.newOpd, 500);
+  assert.equal(resSep2026.priorMonths.length, 8);
+
+  // Cross-year data isolation in OPD summary, validator & auto-align
+  const bsDataEntry = [
+    ['BS_20250110_54P_1', '2025-01-10', 'प्रा.आ.केंद्र', 'OPD MO', 'MO', '54P', 'B1', 1, 7, 7],
+    ['BS_20250910_54P_2', '2025-09-10', 'प्रा.आ.केंद्र', 'OPD MO', 'MO', '54P', 'B2', 1, 15, 15],
+    ['BS_20260910_54P_3', '2026-09-10', 'प्रा.आ.केंद्र', 'OPD MO', 'MO', '54P', 'B3', 1, 99, 99]
+  ];
+  const villageDetails = [
+    ['BS_20250910_54P_2', 'OPD MO', '2025-09-10', 'भादा', 15, 8, 7, 'प्रा.आ.केंद्र'],
+    ['BS_20260910_54P_3', 'OPD MO', '2026-09-10', 'भादा', 99, 50, 49, 'प्रा.आ.केंद्र']
+  ];
+
+  const opd2025 = H.getOpdBsVillagewiseSummary(monthMaster2026, bsDataEntry, villageDetails, 'सप्टेंबर २०२५');
+  assert.equal(opd2025.monthlyTotal, 15);
+  assert.equal(opd2025.ytdTotal, 22);
+
+  const val2025 = H.validateMonthlyReportData({
+    monthMaster: monthMaster2026,
+    bsDataEntry,
+    villageDetails,
+    monthName: 'सप्टेंबर २०२५'
+  });
+  assert.equal(val2025.success, true);
+  assert.equal(val2025.isSynthetic, true);
+  assert.equal(val2025.isValid, true);
+  assert.equal(val2025.rule1.bloodSmears, 15);
+  assert.equal(val2025.rule2.opdTotal, 15);
+  assert.equal(val2025.rule3.priorSmears, 7);
+  assert.equal(val2025.rule3.currentSmears, 15);
+  assert.equal(val2025.rule3.expectedProg, 22);
+
+  const align2025 = H.autoAlignMonthlyReportData({
+    monthMaster: monthMaster2026,
+    bsDataEntry,
+    villageDetails,
+    monthName: 'सप्टेंबर २०२५'
+  });
+  assert.equal(align2025.success, true);
+  assert.equal(align2025.alignedValue, 15);
+  assert.ok(align2025.message.includes('सप्टेंबर २०२५'));
+});
+
+

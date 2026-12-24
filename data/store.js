@@ -2673,14 +2673,130 @@ export const monthMaster = MONTH_SPECS_2026.map((m, idx) => ({
   progChloroquineSpent: 0
 }));
 
+export function resolveMonthEntry(selectedMonthDisplay) {
+  const MARATHI_MONTHS = [
+    'जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून',
+    'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'
+  ];
+  const ENG_KEYS = {
+    jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
+    may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11
+  };
+  const toAscii = s => String(s || '').replace(/[०-९]/g, d => String('०१२३४५६७८९'.indexOf(d)));
+  const toDev = v => String(v == null ? '' : v).replace(/[0-9]/g, d => '०१२३४५६७८९'[parseInt(d, 10)] || d);
+  const parseDateObj = (val) => {
+    if (!val) return null;
+    if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+    const str = String(val).trim();
+    const mIso = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (mIso) return new Date(parseInt(mIso[1], 10), parseInt(mIso[2], 10) - 1, parseInt(mIso[3], 10), 12, 0, 0);
+    const mDmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (mDmy) return new Date(parseInt(mDmy[3], 10), parseInt(mDmy[2], 10) - 1, parseInt(mDmy[1], 10), 12, 0, 0);
+    const d = new Date(str);
+    return isNaN(d.getTime()) ? null : d;
+  };
+  const parseLabel = (inp) => {
+    if (!inp) return null;
+    if (typeof inp === 'object' && !(inp instanceof Date)) {
+      const yNum = parseInt(toAscii(inp.year), 10);
+      return parseLabel(`${inp.month || inp.name || ''} ${!isNaN(yNum) ? yNum : ''}`.trim());
+    }
+    const raw = toAscii(String(inp).trim());
+    if (!raw) return null;
+    const isoM = raw.match(/^(20\d{2})[-/](\d{1,2})$/);
+    if (isoM) {
+      const yr = parseInt(isoM[1], 10);
+      const mi = parseInt(isoM[2], 10) - 1;
+      if (mi >= 0 && mi <= 11) return { monthIndex: mi, year: yr, name: `${MARATHI_MONTHS[mi]} ${toDev(yr)}` };
+    }
+    const ym = raw.match(/\b(20\d{2})\b/);
+    const year = ym ? parseInt(ym[1], 10) : 2026;
+    let monthIndex = MARATHI_MONTHS.findIndex(mn => raw.includes(mn));
+    if (monthIndex === -1) {
+      const low = raw.toLowerCase();
+      for (const [k, idx] of Object.entries(ENG_KEYS)) {
+        if (low.includes(k)) { monthIndex = idx; break; }
+      }
+    }
+    if (monthIndex === -1) return null;
+    return { monthIndex, year, name: `${MARATHI_MONTHS[monthIndex]} ${toDev(year)}` };
+  };
+  const normExact = s => toAscii(String(s || '')).replace(/\s+/g, '').toLowerCase().trim();
+  const parsed = parseLabel(selectedMonthDisplay);
+
+  let matched = monthMaster.find(m => m && normExact(m.name) === normExact(selectedMonthDisplay));
+  if (!matched && parsed) {
+    matched = monthMaster.find(m => {
+      const pm = parseLabel(m && m.name);
+      return pm && pm.year === parsed.year && pm.monthIndex === parsed.monthIndex;
+    });
+  }
+
+  if (matched) {
+    const pm = parseLabel(matched.name) || parsed || { year: 2026, monthIndex: 0, name: matched.name };
+    const sRaw = parseDateObj(matched.f1Start) || new Date(pm.year, pm.monthIndex, 1);
+    const eRaw = parseDateObj(matched.f2End) || new Date(pm.year, pm.monthIndex + 1, 0);
+    const startDate = new Date(sRaw.getFullYear(), sRaw.getMonth(), sRaw.getDate(), 0, 0, 0, 0);
+    const endDate = new Date(eRaw.getFullYear(), eRaw.getMonth(), eRaw.getDate(), 23, 59, 59, 999);
+    const yearStart = new Date(pm.year, 0, 1, 0, 0, 0, 0);
+    const priorMonths = monthMaster.filter(m => {
+      const p = parseLabel(m && m.name);
+      return p && p.year === pm.year && p.monthIndex < pm.monthIndex;
+    }).sort((a, b) => (parseLabel(a.name)?.monthIndex || 0) - (parseLabel(b.name)?.monthIndex || 0));
+    return { monthObj: matched, year: pm.year, monthIndex: pm.monthIndex, startDate, endDate, yearStart, priorMonths, isSynthetic: false };
+  }
+
+  if (!parsed) return null;
+  const { year, monthIndex, name } = parsed;
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+  const f1EndDay = monthIndex === 1 ? (isLeap ? 15 : 14) : 15;
+  const startDate = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+  const f1End = new Date(year, monthIndex, f1EndDay, 23, 59, 59, 999);
+  const f2Start = new Date(year, monthIndex, f1EndDay + 1, 0, 0, 0, 0);
+  const endDate = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+  const yearStart = new Date(year, 0, 1, 0, 0, 0, 0);
+  const synthetic = {
+    name,
+    sortOrder: monthIndex + 1,
+    f1Start: startDate,
+    f1End,
+    f2Start,
+    f2End: endDate,
+    newOpd: 0, progNewOpd: 0,
+    mpwFn1: 0, mpwFn2: 0, mpwHomeVisits: 0, progMpwFn1: 0, progMpwFn2: 0,
+    anmFn1: 0, anmFn2: 0, anmHomeVisits: 0, progAnmFn1: 0, progAnmFn2: 0,
+    ashaHomeVisits: 0,
+    feverCases: 0, progFeverCases: 0,
+    bloodSmears: 0, progBloodSmears: 0,
+    treatedCases: 0, progTreatedCases: 0,
+    chloroquineSpent: 0, progChloroquineSpent: 0,
+    isSynthetic: true
+  };
+  const priorMonths = monthMaster.filter(m => {
+    const p = parseLabel(m && m.name);
+    return p && p.year === year && p.monthIndex < monthIndex;
+  }).sort((a, b) => (parseLabel(a.name)?.monthIndex || 0) - (parseLabel(b.name)?.monthIndex || 0));
+  return { monthObj: synthetic, year, monthIndex, startDate, endDate, yearStart, priorMonths, isSynthetic: true };
+}
+
 export function getOpdBsVillagewiseSummary(monthName) {
-  const clean = s => String(s || '').trim();
-  let mIdx = monthMaster.findIndex(m => clean(m.name) === clean(monthName));
-  if (mIdx === -1) mIdx = new Date().getMonth();
-  const monthObj = monthMaster[mIdx];
-  const startDate = monthObj.f1Start;
-  const endDate = monthObj.f2End;
-  const yearStart = monthMaster[0].f1Start;
+  const resolved = resolveMonthEntry(monthName) || resolveMonthEntry(monthMaster[new Date().getMonth()]?.name || monthMaster[0]?.name);
+  const monthObj = resolved.monthObj;
+  const startDate = resolved.startDate;
+  const endDate = resolved.endDate;
+  const yearStart = resolved.yearStart;
+  const parseRowDate = (val) => {
+    if (!val) return null;
+    if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+    const str = String(val).trim();
+    const mIso = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (mIso) return new Date(parseInt(mIso[1], 10), parseInt(mIso[2], 10) - 1, parseInt(mIso[3], 10), 12, 0, 0);
+    const mDmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (mDmy) return new Date(parseInt(mDmy[3], 10), parseInt(mDmy[2], 10) - 1, parseInt(mDmy[1], 10), 12, 0, 0);
+    const d = new Date(str);
+    return isNaN(d.getTime()) ? null : d;
+  };
 
   function isOpdEntry(upkendra, employeeName, designation, bsCode) {
     const code = String(bsCode || '').toUpperCase().trim();
@@ -2699,24 +2815,24 @@ export function getOpdBsVillagewiseSummary(monthName) {
 
   // Filter villageDetails for current month and YTD
   const monthVillageRows = villageDetails.filter(v => {
-    const d = new Date(v[2]);
-    return d >= startDate && d <= endDate;
+    const d = parseRowDate(v[2]);
+    return d && d >= startDate && d <= endDate;
   });
 
   const ytdVillageRows = villageDetails.filter(v => {
-    const d = new Date(v[2]);
-    return d >= yearStart && d <= endDate;
+    const d = parseRowDate(v[2]);
+    return d && d >= yearStart && d <= endDate;
   });
 
   // Filter bsDataEntry for current month and YTD
   const monthBsRows = bsDataEntry.filter(r => {
-    const d = new Date(r[1]);
-    return d >= startDate && d <= endDate;
+    const d = parseRowDate(r[1]);
+    return d && d >= startDate && d <= endDate;
   });
 
   const ytdBsRows = bsDataEntry.filter(r => {
-    const d = new Date(r[1]);
-    return d >= yearStart && d <= endDate;
+    const d = parseRowDate(r[1]);
+    return d && d >= yearStart && d <= endDate;
   });
 
   function extractBsCodeFromId(uniqueId) {
@@ -2813,7 +2929,7 @@ export function getOpdBsVillagewiseSummary(monthName) {
   let ytdTotal = 0;
   let ytdMale = 0;
   let ytdFemale = 0;
-  let foundYtdOpdInVillageDetails = false;
+  const ytdVillageIds = new Set();
 
   ytdVillageRows.forEach(v => {
     const bsRow = ytdBsRows.find(r => r[0] === v[0]);
@@ -2830,7 +2946,7 @@ export function getOpdBsVillagewiseSummary(monthName) {
     const count = parseInt(v[4]) || (vM + vF);
     if (count <= 0) return;
 
-    foundYtdOpdInVillageDetails = true;
+    if (v[0]) ytdVillageIds.add(v[0]);
     let male = vM;
     let female = vF;
     if (male + female !== count) {
@@ -2848,18 +2964,17 @@ export function getOpdBsVillagewiseSummary(monthName) {
     ytdFemale += female;
   });
 
-  if (!foundYtdOpdInVillageDetails) {
-    ytdBsRows.forEach(r => {
-      if (!isOpdEntry(r[2], r[3], r[4], r[5])) return;
-      const count = parseInt(r[9]) || 0;
-      if (count <= 0) return;
-      const male = Math.floor(count * 0.52);
-      const female = count - male;
-      ytdTotal += count;
-      ytdMale += male;
-      ytdFemale += female;
-    });
-  }
+  ytdBsRows.forEach(r => {
+    if (r[0] && ytdVillageIds.has(r[0])) return;
+    if (!isOpdEntry(r[2], r[3], r[4], r[5])) return;
+    const count = parseInt(r[9]) || 0;
+    if (count <= 0) return;
+    const male = Math.floor(count * 0.52);
+    const female = count - male;
+    ytdTotal += count;
+    ytdMale += male;
+    ytdFemale += female;
+  });
 
   const priorTotal = Math.max(0, ytdTotal - monthlyTotal);
 

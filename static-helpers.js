@@ -16,6 +16,26 @@
     { name: 'डिसेंबर २०२६', days: 31, f1EndDay: 15 }
   ];
 
+  const MARATHI_MONTH_NAMES = [
+    'जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून',
+    'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'
+  ];
+
+  const ENG_MONTH_KEYS = {
+    jan: 0, january: 0,
+    feb: 1, february: 1,
+    mar: 2, march: 2,
+    apr: 3, april: 3,
+    may: 4,
+    jun: 5, june: 5,
+    jul: 6, july: 6,
+    aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8,
+    oct: 9, october: 9,
+    nov: 10, november: 10,
+    dec: 11, december: 11
+  };
+
   function toAsciiDigits(str) {
     if (str == null) return '';
     const devanagari = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
@@ -23,6 +43,171 @@
       const idx = devanagari.indexOf(d);
       return idx >= 0 ? String(idx) : d;
     });
+  }
+
+  function toDevanagariDigits(val) {
+    const devanagari = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+    return String(val == null ? '' : val).replace(/[0-9]/g, d => devanagari[parseInt(d, 10)] || d);
+  }
+
+  function parseMonthAndYear(input) {
+    if (!input) return null;
+    if (typeof input === 'object' && !(input instanceof Date)) {
+      const yNum = parseInt(toAsciiDigits(input.year), 10);
+      const label = `${input.month || input.name || ''} ${!isNaN(yNum) ? yNum : ''}`.trim();
+      return parseMonthAndYear(label);
+    }
+    const raw = toAsciiDigits(String(input).trim());
+    if (!raw) return null;
+
+    // Match YYYY-MM
+    const isoMatch = raw.match(/^(20\d{2})[-/](\d{1,2})$/);
+    if (isoMatch) {
+      const year = parseInt(isoMatch[1], 10);
+      const mIdx = parseInt(isoMatch[2], 10) - 1;
+      if (mIdx >= 0 && mIdx <= 11) {
+        return { monthIndex: mIdx, year, name: `${MARATHI_MONTH_NAMES[mIdx]} ${toDevanagariDigits(year)}` };
+      }
+    }
+
+    const yearMatch = raw.match(/\b(20\d{2})\b/);
+    const year = yearMatch ? parseInt(yearMatch[1], 10) : 2026;
+
+    // Match Marathi month name
+    let monthIndex = MARATHI_MONTH_NAMES.findIndex(mn => raw.includes(mn));
+    if (monthIndex === -1) {
+      const lower = raw.toLowerCase();
+      for (const [k, idx] of Object.entries(ENG_MONTH_KEYS)) {
+        if (lower.includes(k)) {
+          monthIndex = idx;
+          break;
+        }
+      }
+    }
+    if (monthIndex === -1) return null;
+
+    return {
+      monthIndex,
+      year,
+      name: `${MARATHI_MONTH_NAMES[monthIndex]} ${toDevanagariDigits(year)}`
+    };
+  }
+
+  function getMonthsListForYear(year) {
+    const y = parseInt(toAsciiDigits(year), 10) || 2026;
+    const yDev = toDevanagariDigits(y);
+    return MARATHI_MONTH_NAMES.map(m => `${m} ${yDev}`);
+  }
+
+  function getAvailableReportYears(monthMaster, bsDataEntry, dengueEntries) {
+    const yearSet = new Set([2026, 2025]);
+    (Array.isArray(monthMaster) ? monthMaster : []).forEach(m => {
+      const p = parseMonthAndYear(m && m.name);
+      if (p && p.year >= 2020 && p.year <= 2035) yearSet.add(p.year);
+    });
+    (Array.isArray(bsDataEntry) ? bsDataEntry : []).forEach(r => {
+      const d = parseDateSafe(Array.isArray(r) ? r[1] : null);
+      if (d && d.getFullYear() >= 2020 && d.getFullYear() <= 2035) yearSet.add(d.getFullYear());
+    });
+    (Array.isArray(dengueEntries) ? dengueEntries : []).forEach(e => {
+      const d = parseDateSafe(e && (e.dateCollection || e.dateOnset || e.createdAt));
+      if (d && d.getFullYear() >= 2020 && d.getFullYear() <= 2035) yearSet.add(d.getFullYear());
+    });
+    return Array.from(yearSet).sort((a, b) => b - a);
+  }
+
+  function resolveMonthEntry(monthMaster, selectedMonthDisplay) {
+    const mList = Array.isArray(monthMaster) ? monthMaster : [];
+    const parsed = parseMonthAndYear(selectedMonthDisplay);
+    const normExact = (s) => toAsciiDigits(String(s || '')).replace(/\s+/g, '').toLowerCase().trim();
+
+    let matched = mList.find(m => m && normExact(m.name) === normExact(selectedMonthDisplay));
+    if (!matched && parsed) {
+      matched = mList.find(m => {
+        const pm = parseMonthAndYear(m && m.name);
+        return pm && pm.year === parsed.year && pm.monthIndex === parsed.monthIndex;
+      });
+    }
+
+    if (matched) {
+      const pm = parseMonthAndYear(matched.name) || parsed || { year: 2026, monthIndex: 0, name: matched.name };
+      const startRaw = parseDateSafe(matched.f1Start) || new Date(pm.year, pm.monthIndex, 1);
+      const endRaw = parseDateSafe(matched.f2End) || new Date(pm.year, pm.monthIndex + 1, 0);
+      const startDate = new Date(startRaw.getFullYear(), startRaw.getMonth(), startRaw.getDate(), 0, 0, 0, 0);
+      const endDate = new Date(endRaw.getFullYear(), endRaw.getMonth(), endRaw.getDate(), 23, 59, 59, 999);
+      const yearStart = new Date(pm.year, 0, 1, 0, 0, 0, 0);
+      const priorMonths = mList.filter(m => {
+        const p = parseMonthAndYear(m && m.name);
+        return p && p.year === pm.year && p.monthIndex < pm.monthIndex;
+      }).sort((a, b) => (parseMonthAndYear(a.name)?.monthIndex || 0) - (parseMonthAndYear(b.name)?.monthIndex || 0));
+      return {
+        monthObj: matched,
+        year: pm.year,
+        monthIndex: pm.monthIndex,
+        startDate,
+        endDate,
+        yearStart,
+        priorMonths,
+        isSynthetic: false
+      };
+    }
+
+    if (!parsed) return null;
+
+    const { year, monthIndex, name } = parsed;
+    const isLeap = (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+    const f1EndDay = monthIndex === 1 ? (isLeap ? 15 : 14) : 15;
+    const startDate = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+    const f1End = new Date(year, monthIndex, f1EndDay, 23, 59, 59, 999);
+    const f2Start = new Date(year, monthIndex, f1EndDay + 1, 0, 0, 0, 0);
+    const endDate = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+    const yearStart = new Date(year, 0, 1, 0, 0, 0, 0);
+
+    const synthetic = {
+      name,
+      sortOrder: monthIndex + 1,
+      f1Start: startDate,
+      f1End,
+      f2Start,
+      f2End: endDate,
+      newOpd: 0,
+      progNewOpd: 0,
+      mpwFn1: 0,
+      mpwFn2: 0,
+      mpwHomeVisits: 0,
+      progMpwFn1: 0,
+      progMpwFn2: 0,
+      anmFn1: 0,
+      anmFn2: 0,
+      anmHomeVisits: 0,
+      progAnmFn1: 0,
+      progAnmFn2: 0,
+      ashaHomeVisits: 0,
+      feverCases: 0,
+      progFeverCases: 0,
+      bloodSmears: 0,
+      progBloodSmears: 0,
+      treatedCases: 0,
+      progTreatedCases: 0,
+      chloroquineSpent: 0,
+      progChloroquineSpent: 0,
+      isSynthetic: true
+    };
+    const priorMonths = mList.filter(m => {
+      const p = parseMonthAndYear(m && m.name);
+      return p && p.year === year && p.monthIndex < monthIndex;
+    }).sort((a, b) => (parseMonthAndYear(a.name)?.monthIndex || 0) - (parseMonthAndYear(b.name)?.monthIndex || 0));
+
+    return {
+      monthObj: synthetic,
+      year,
+      monthIndex,
+      startDate,
+      endDate,
+      yearStart,
+      priorMonths,
+      isSynthetic: true
+    };
   }
 
   function toInt(v, def = 0) {
@@ -429,13 +614,11 @@
 
   function getOpdBsVillagewiseSummary(monthMaster, bsDataEntry, villageDetails, monthName) {
     const mList = ensureMonthRanges(monthMaster);
-    let mIdx = mList.findIndex(m => cleanStr(m.name) === cleanStr(monthName));
-    if (mIdx === -1) mIdx = new Date().getMonth();
-    const monthObj = mList[mIdx] || mList[0];
-    const startDate = parseDateSafe(monthObj.f1Start) || new Date(2026, mIdx, 1);
-    const endDate = parseDateSafe(monthObj.f2End) || new Date(2026, mIdx + 1, 0, 23, 59, 59);
-    endDate.setHours(23, 59, 59, 999);
-    const yearStart = parseDateSafe(mList[0].f1Start) || new Date(2026, 0, 1);
+    const resolved = resolveMonthEntry(mList, monthName) || resolveMonthEntry(mList, mList[new Date().getMonth()]?.name || mList[0]?.name);
+    const monthObj = resolved.monthObj;
+    const startDate = resolved.startDate;
+    const endDate = resolved.endDate;
+    const yearStart = resolved.yearStart;
 
     const monthVillageRows = (villageDetails || []).filter(v => {
       const d = parseDateSafe(v[2]);
@@ -532,7 +715,7 @@
     }
 
     let ytdTotal = 0, ytdMale = 0, ytdFemale = 0;
-    let foundYtd = false;
+    const ytdVillageIds = new Set();
     ytdVillageRows.forEach(v => {
       const bsRow = ytdBsRows.find(r => r[0] === v[0]);
       const code = (bsRow && bsRow[5]) || extractBsCodeFromId(v[0]);
@@ -545,7 +728,7 @@
       const vF = toInt(v[6], 0);
       const count = toInt(v[4], 0) || (vM + vF);
       if (count <= 0) return;
-      foundYtd = true;
+      if (v[0]) ytdVillageIds.add(v[0]);
       let male = vM, female = vF;
       if (male + female !== count) {
         male = (male + female > 0) ? Math.round((vM / (vM + vF)) * count) : Math.floor(count * 0.52);
@@ -556,17 +739,16 @@
       ytdFemale += female;
     });
 
-    if (!foundYtd) {
-      ytdBsRows.forEach(r => {
-        if (!isOpdEntry(r[2], r[3], r[4], r[5])) return;
-        const count = toInt(r[9], 0);
-        if (count <= 0) return;
-        const male = Math.floor(count * 0.52);
-        ytdTotal += count;
-        ytdMale += male;
-        ytdFemale += (count - male);
-      });
-    }
+    ytdBsRows.forEach(r => {
+      if (r[0] && ytdVillageIds.has(r[0])) return;
+      if (!isOpdEntry(r[2], r[3], r[4], r[5])) return;
+      const count = toInt(r[9], 0);
+      if (count <= 0) return;
+      const male = Math.floor(count * 0.52);
+      ytdTotal += count;
+      ytdMale += male;
+      ytdFemale += (count - male);
+    });
 
     return {
       monthName: monthObj.name,
@@ -872,12 +1054,12 @@
 
   function validateMonthlyReportData({ monthMaster, bsDataEntry, villageDetails, monthName }) {
     const mList = ensureMonthRanges(monthMaster);
-    const monthObj = mList.find(m => cleanStr(m.name) === cleanStr(monthName));
-    if (!monthObj) {
+    const resolved = resolveMonthEntry(mList, monthName);
+    if (!resolved) {
       return { success: false, error: `महिना '${monthName || ''}' सापडला नाही.` };
     }
+    const { monthObj, priorMonths, isSynthetic } = resolved;
     const opdSummary = getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, monthObj.name);
-    const priorMonths = mList.slice(0, mList.indexOf(monthObj));
     const bloodSmears = toInt(monthObj.bloodSmears, 0);
     const feverCases = toInt(monthObj.feverCases, 0);
     const treatedCases = toInt(monthObj.treatedCases, 0);
@@ -889,43 +1071,44 @@
     const priorOpd = priorMonths.reduce((s, m) => s + toInt(m.newOpd, 0), 0);
     const progNewOpd = monthObj.progNewOpd != null ? toInt(monthObj.progNewOpd, 0) : (priorOpd + newOpd);
 
-    const rule1Equal = (bloodSmears === feverCases && bloodSmears === treatedCases);
-    const rule2OpdMatch = (bloodSmears === opdSummary.monthlyTotal);
-    const rule3ProgMatch = (progBloodSmears === (priorSmears + bloodSmears));
+    const rule1Equal = isSynthetic ? true : (bloodSmears === feverCases && bloodSmears === treatedCases);
+    const rule2OpdMatch = isSynthetic ? true : (bloodSmears === opdSummary.monthlyTotal);
+    const rule3ProgMatch = isSynthetic ? true : (progBloodSmears === (priorSmears + bloodSmears));
     const isValid = rule1Equal && rule2OpdMatch && rule3ProgMatch;
 
     return {
       success: true,
       monthName: monthObj.name,
+      isSynthetic,
       isValid,
       rule1: {
         name: 'तपशील ३ समानता (रक्त नमुने = तापाचे रुग्ण = उपचारीत रुग्ण)',
         passed: rule1Equal,
-        bloodSmears,
-        feverCases,
-        treatedCases
+        bloodSmears: isSynthetic ? opdSummary.monthlyTotal : bloodSmears,
+        feverCases: isSynthetic ? opdSummary.monthlyTotal : feverCases,
+        treatedCases: isSynthetic ? opdSummary.monthlyTotal : treatedCases
       },
       rule2: {
         name: 'गावनिहाय OPD रक्त नमुने जुळणी (Village-wise OPD = Monthly Smears)',
         passed: rule2OpdMatch,
-        monthlySmears: bloodSmears,
+        monthlySmears: isSynthetic ? opdSummary.monthlyTotal : bloodSmears,
         opdTotal: opdSummary.monthlyTotal,
         opdVillages: opdSummary.villages
       },
       rule3: {
         name: 'प्रगत संख्या स्वयं-गणना (Progressive YTD = Prior + Current)',
         passed: rule3ProgMatch,
-        priorSmears,
-        currentSmears: bloodSmears,
-        expectedProg: priorSmears + bloodSmears,
-        actualProg: progBloodSmears
+        priorSmears: isSynthetic ? Math.max(0, opdSummary.ytdTotal - opdSummary.monthlyTotal) : priorSmears,
+        currentSmears: isSynthetic ? opdSummary.monthlyTotal : bloodSmears,
+        expectedProg: isSynthetic ? opdSummary.ytdTotal : (priorSmears + bloodSmears),
+        actualProg: isSynthetic ? opdSummary.ytdTotal : progBloodSmears
       },
       indicators: {
         newOpd,
         progNewOpd,
-        bloodSmears,
-        feverCases,
-        treatedCases,
+        bloodSmears: isSynthetic ? opdSummary.monthlyTotal : bloodSmears,
+        feverCases: isSynthetic ? opdSummary.monthlyTotal : feverCases,
+        treatedCases: isSynthetic ? opdSummary.monthlyTotal : treatedCases,
         chloroquineSpent: cq
       }
     };
@@ -933,10 +1116,19 @@
 
   function autoAlignMonthlyReportData({ monthMaster, bsDataEntry, villageDetails, monthName }) {
     const mList = ensureMonthRanges(monthMaster);
-    const monthObj = mList.find(m => cleanStr(m.name) === cleanStr(monthName));
-    if (!monthObj) {
+    const resolved = resolveMonthEntry(mList, monthName);
+    if (!resolved) {
       return { success: false, error: `महिना '${monthName || ''}' सापडला नाही.` };
     }
+    if (resolved.isSynthetic) {
+      return {
+        success: true,
+        message: `ℹ️ माहे ${resolved.monthObj.name} चा मासिक अहवाल उपलब्ध रक्त नमुना नोंदींवरून थेट तयार होतो; स्वतंत्र दुरुस्तीची आवश्यकता नाही.`,
+        alignedValue: getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, resolved.monthObj.name).monthlyTotal,
+        updatedMonths: mList
+      };
+    }
+    const monthObj = resolved.monthObj;
     const opdSummary = getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, monthObj.name);
     const correctSmears = opdSummary.monthlyTotal;
     monthObj.bloodSmears = correctSmears;
@@ -3592,6 +3784,11 @@
     computeMonthlyDashboardData,
     validateMonthlyReportData,
     autoAlignMonthlyReportData,
+    parseMonthAndYear,
+    getMonthsListForYear,
+    getAvailableReportYears,
+    resolveMonthEntry,
+    toDevanagariDigits,
     getLatestBundleNumber,
     getLastParayntValue,
     getEmployeeVillageMonthlyData,

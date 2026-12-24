@@ -955,17 +955,18 @@
   }
 
   if (!selectedMonthDisplay) return { success: false, message: 'कृपया महिना निवडा.' };
-  const monthObj = monthMaster.find(m => cleanStr(m.name) === cleanStr(selectedMonthDisplay));
-  if (!monthObj) return { success: false, message: `महिना '${selectedMonthDisplay}' सापडला नाही.` };
+  const resolvedMonth = (window.StaticClientHelpers && typeof window.StaticClientHelpers.resolveMonthEntry === 'function')
+    ? window.StaticClientHelpers.resolveMonthEntry(monthMaster, selectedMonthDisplay)
+    : null;
+  if (!resolvedMonth) return { success: false, message: `महिना '${selectedMonthDisplay}' सापडला नाही.` };
 
-  const mIdx = monthMaster.findIndex(m => cleanStr(m.name) === cleanStr(selectedMonthDisplay));
-  const priorMonths = monthMaster.slice(0, mIdx);
+  const monthObj = resolvedMonth.monthObj;
+  const priorMonths = resolvedMonth.priorMonths || [];
+  const startDate = resolvedMonth.startDate;
+  const endDate = resolvedMonth.endDate;
+  const yearStart = resolvedMonth.yearStart;
 
-  const startDate = parseDateSafe(monthObj.f1Start);
-  const endDate = parseDateSafe(monthObj.f2End);
-  const yearStart = parseDateSafe(monthMaster[0].f1Start);
-
-  const D47 = selectedMonthDisplay;
+  const D47 = monthObj.name || selectedMonthDisplay;
 
   // OPD calculations (मासिक व प्रगत)
   const D1 = monthObj.newOpd != null ? parseInt(monthObj.newOpd) : 0;
@@ -1132,6 +1133,31 @@
     else { passiveM += mCount; passiveF += fCount; passiveTotal += total; }
   });
 
+  // Include orphan villageDetails rows (e.g. historical 2025-12-11) whose parent bsDataEntry row is missing
+  const monthBsIds = new Set(monthBsRows.map(r => r[0]).filter(Boolean));
+  const codeFromBsId = (id) => {
+    const parts = String(id || '').split('_');
+    return parts.length >= 3 ? parts[2] : '';
+  };
+  monthVillageRows.forEach(v => {
+    if (v[0] && monthBsIds.has(v[0])) return;
+    const rawM = parseInt(v[5]) || 0;
+    const rawF = parseInt(v[6]) || 0;
+    const total = parseInt(v[4]) || (rawM + rawF);
+    if (total <= 0) return;
+    let mCount = rawM, fCount = rawF;
+    if (mCount + fCount !== total) {
+      mCount = (mCount + fCount > 0) ? Math.round((rawM / (rawM + rawF)) * total) : Math.floor(total * 0.52);
+      fCount = total - mCount;
+    }
+    const cat = getStaffCategory(v[1], '', v[7] || '', v[3] || '', codeFromBsId(v[0]), v[2]);
+    if (cat === 'MPW_FN1') { mpwFn1M += mCount; mpwFn1F += fCount; mpwFn1Total += total; }
+    else if (cat === 'MPW_FN2') { mpwFn2M += mCount; mpwFn2F += fCount; mpwFn2Total += total; }
+    else if (cat === 'ANM') { anmM += mCount; anmF += fCount; anmTotal += total; }
+    else if (cat === 'ASHA') { ashaM += mCount; ashaF += fCount; ashaTotal += total; }
+    else { passiveM += mCount; passiveF += fCount; passiveTotal += total; }
+  });
+
   let ytdMpwFn1Total = 0, ytdMpwFn2Total = 0, ytdAnmTotal = 0, ytdAshaTotal = 0, ytdPassiveTotal = 0;
   let ytdActiveM = 0, ytdActiveF = 0, ytdPassiveM = 0, ytdPassiveF = 0;
 
@@ -1169,6 +1195,26 @@
       fCount = total - mCount;
     }
 
+    if (cat === 'MPW_FN1') { ytdMpwFn1Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
+    else if (cat === 'MPW_FN2') { ytdMpwFn2Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
+    else if (cat === 'ANM') { ytdAnmTotal += total; ytdActiveM += mCount; ytdActiveF += fCount; }
+    else if (cat === 'ASHA') { ytdAshaTotal += total; ytdActiveM += mCount; ytdActiveF += fCount; }
+    else { ytdPassiveTotal += total; ytdPassiveM += mCount; ytdPassiveF += fCount; }
+  });
+
+  const ytdBsIds = new Set(ytdBsRows.map(r => r[0]).filter(Boolean));
+  ytdVillageRows.forEach(v => {
+    if (v[0] && ytdBsIds.has(v[0])) return;
+    const rawM = parseInt(v[5]) || 0;
+    const rawF = parseInt(v[6]) || 0;
+    const total = parseInt(v[4]) || (rawM + rawF);
+    if (total <= 0) return;
+    let mCount = rawM, fCount = rawF;
+    if (mCount + fCount !== total) {
+      mCount = (mCount + fCount > 0) ? Math.round((rawM / (rawM + rawF)) * total) : Math.floor(total * 0.52);
+      fCount = total - mCount;
+    }
+    const cat = getYtdStaffCategory(v[1], '', v[7] || '', v[3] || '', codeFromBsId(v[0]), v[2]);
     if (cat === 'MPW_FN1') { ytdMpwFn1Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
     else if (cat === 'MPW_FN2') { ytdMpwFn2Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
     else if (cat === 'ANM') { ytdAnmTotal += total; ytdActiveM += mCount; ytdActiveF += fCount; }
@@ -8895,11 +8941,20 @@
               </span>
             </div>
             
-            <div class="form-group">
-              <label>महिना निवडा</label>
-              <select id="reportMonthSelect" onchange="runReportValidationForMonth(this.value)">
-                <option value="">लोड होत आहे...</option>
-              </select>
+            <div class="filter-row" style="display:grid; grid-template-columns:minmax(110px, 140px) 1fr; gap:12px;">
+              <div class="form-group">
+                <label for="reportYearSelect">वर्ष निवडा</label>
+                <select id="reportYearSelect" onchange="onReportYearChange(this.value)">
+                  <option value="2026">२०२६</option>
+                  <option value="2025">२०२५</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="reportMonthSelect">महिना निवडा</label>
+                <select id="reportMonthSelect" onchange="runReportValidationForMonth(this.value)">
+                  <option value="">लोड होत आहे...</option>
+                </select>
+              </div>
             </div>
 
             <!-- अहवाल डेटा पडताळणी कार्ड -->
@@ -12206,6 +12261,48 @@
       return s;
     }
 
+    function getReportMonthsForYear(yearVal) {
+      const y = parseInt(String(yearVal || '2026'), 10) || 2026;
+      if (window.StaticClientHelpers && typeof window.StaticClientHelpers.getMonthsListForYear === 'function') {
+        return window.StaticClientHelpers.getMonthsListForYear(y);
+      }
+      const baseNames = ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून", "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"];
+      const dev = ['०','१','२','३','४','५','६','७','८','९'];
+      const yDev = String(y).replace(/[0-9]/g, d => dev[parseInt(d, 10)] || d);
+      return baseNames.map(m => `${m} ${yDev}`);
+    }
+
+    function onReportYearChange(yearVal, skipValidation) {
+      const rSelect = document.getElementById('reportMonthSelect');
+      if (!rSelect) return;
+      const y = parseInt(String(yearVal || '2026'), 10) || 2026;
+      const prevVal = cleanMonthString(rSelect.value);
+      let prevMonthIdx = -1;
+      if (prevVal && window.StaticClientHelpers && typeof window.StaticClientHelpers.parseMonthAndYear === 'function') {
+        const parsedPrev = window.StaticClientHelpers.parseMonthAndYear(prevVal);
+        if (parsedPrev) prevMonthIdx = parsedPrev.monthIndex;
+      }
+
+      const yearMonths = getReportMonthsForYear(y);
+      rSelect.innerHTML = '<option value="">-- महिना निवडा --</option>';
+      yearMonths.forEach(m => {
+        rSelect.add(new Option(m, m));
+      });
+
+      if (prevVal && yearMonths.includes(prevVal)) {
+        rSelect.value = prevVal;
+      } else if (prevMonthIdx >= 0 && yearMonths[prevMonthIdx]) {
+        rSelect.value = yearMonths[prevMonthIdx];
+      } else {
+        const defaultIdx = new Date().getMonth();
+        rSelect.value = yearMonths[defaultIdx] || yearMonths[0] || '';
+      }
+
+      if (!skipValidation && rSelect.value && typeof runReportValidationForMonth === 'function') {
+        runReportValidationForMonth(rSelect.value);
+      }
+    }
+
     function populateAllMonthDropdowns(months) {
       let list = fallbackMonths;
       if (Array.isArray(months) && months.length > 0) {
@@ -12215,6 +12312,7 @@
       appMonthsList = list;
       const defaultMonth = getDefaultMonthName();
       
+      const rYear = document.getElementById('reportYearSelect');
       const rSelect = document.getElementById('reportMonthSelect'); 
       const nSelect = document.getElementById('noticeMonthSelect'); 
       const lSelect = document.getElementById('lowPerfMonthSelect'); 
@@ -12222,7 +12320,7 @@
       const mrdSelect = document.getElementById('mrdMonthSelect');
       const vbsSelect = document.getElementById('villageBsMonthSelect');
 
-      [rSelect, nSelect, lSelect, iSelect, mrdSelect, vbsSelect].forEach(sel => {
+      [nSelect, lSelect, iSelect, mrdSelect, vbsSelect].forEach(sel => {
         if (!sel) return;
         const cur = cleanMonthString(sel.value);
         sel.innerHTML = (sel.id === 'indicatorMonthSelect' || sel.id === 'mrdMonthSelect') ? '' : '<option value="">-- महिना निवडा --</option>';
@@ -12239,8 +12337,31 @@
         }
       });
 
-      if (rSelect && rSelect.value && typeof runReportValidationForMonth === 'function') {
-        runReportValidationForMonth(rSelect.value);
+      if (rYear) {
+        const curYear = rYear.value || '2026';
+        const availYears = (window.StaticClientHelpers && typeof window.StaticClientHelpers.getAvailableReportYears === 'function')
+          ? window.StaticClientHelpers.getAvailableReportYears(list.map(n => ({ name: n })))
+          : [2026, 2025];
+        const toDev = (window.StaticClientHelpers && typeof window.StaticClientHelpers.toDevanagariDigits === 'function')
+          ? window.StaticClientHelpers.toDevanagariDigits
+          : (v => String(v));
+        rYear.innerHTML = '';
+        availYears.forEach(y => {
+          rYear.add(new Option(toDev(y), String(y)));
+        });
+        rYear.value = availYears.map(String).includes(curYear) ? curYear : String(availYears[0] || 2026);
+        onReportYearChange(rYear.value, false);
+      } else if (rSelect) {
+        const cur = cleanMonthString(rSelect.value);
+        rSelect.innerHTML = '<option value="">-- महिना निवडा --</option>';
+        list.forEach(m => {
+          const clean = cleanMonthString(m);
+          if (clean) rSelect.add(new Option(clean, clean));
+        });
+        rSelect.value = (cur && list.includes(cur)) ? cur : (list.includes(defaultMonth) ? defaultMonth : (list[0] || ''));
+        if (rSelect.value && typeof runReportValidationForMonth === 'function') {
+          runReportValidationForMonth(rSelect.value);
+        }
       }
       monthsLoaded = true;
     }
@@ -14711,6 +14832,14 @@
           </button>
         </div>
       `;
+
+      if (res.isSynthetic) {
+        html += `
+          <div style="background:#ebf8ff; border:1px solid #90cdf4; color:#2b6cb0; font-size:12px; font-weight:600; padding:8px 12px; border-radius:6px;">
+            ℹ️ माहे ${res.monthName}: उपलब्ध रक्त नमुना नोंदींवरून थेट मासिक अहवाल तयार होईल (स्वतंत्र दुरुस्तीची आवश्यकता नाही).
+          </div>
+        `;
+      }
 
       // Check 1: तपशील ३ समानता (रक्त नमुने = तापाचे रुग्ण = उपचारीत रुग्ण)
       html += `
