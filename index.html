@@ -6819,14 +6819,14 @@
           <!-- Mandatory Notice Callout -->
           <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:10px; padding:10px 16px; margin-bottom:16px; display:flex; align-items:center; gap:10px; font-size:12.5px; color:#92400e; font-weight:700;">
             <span style="font-size:18px;">⚠️</span>
-            <span>सूचना: अहवाल निकाल 'अहवाल अपडेट पूर्ण' म्हणून सेव्ह होण्यासाठी <b>१. तपासणी निकाल</b>, <b>२. अहवाल प्राप्ती दिनांक</b> आणि <b>३. प्रयोगशाळा अहवालाची मूळ प्रत अपलोड</b> असणे बंधनकारक आहे.</span>
+            <span>सूचना: <b>अहवाल प्राप्ती दिनांक</b> व <b>प्रयोगशाळा अहवालाची प्रत</b> निवडलेल्या सर्व नमुन्यांसाठी सामाईक (Common) राहील; परंतु प्रत्येक नमुन्याचा निकाल (<b>योग्य / अयोग्य</b>) खालील तक्त्यात <b>स्वतंत्रपणे</b> निवडा.</span>
           </div>
 
-          <!-- Batch Result Update Bar -->
+          <!-- Common Report Date, Reference, Remarks & Copy Upload Bar -->
           <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:18px 20px;">
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:14px; align-items:end; margin-bottom:16px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; align-items:end; margin-bottom:16px;">
               <div>
-                <label style="font-weight:800; font-size:12.5px; color:#1e293b; margin-bottom:4px; display:block;">अहवाल प्राप्ती दिनांक (Report Date) <span style="color:#dc2626;">*</span>:</label>
+                <label style="font-weight:800; font-size:12.5px; color:#1e293b; margin-bottom:4px; display:block;">सामाईक अहवाल प्राप्ती दिनांक (Common Date) <span style="color:#dc2626;">*</span>:</label>
                 <input type="date" id="nwbdcpLabReportDate" class="mui-form-control" style="font-weight:700; height:40px;">
               </div>
               <div>
@@ -6834,24 +6834,16 @@
                 <input type="text" id="nwbdcpLabRefNo" placeholder="उदा. L/2026/104" class="mui-form-control" style="height:40px;">
               </div>
               <div>
-                <label style="font-weight:800; font-size:12.5px; color:#1e293b; margin-bottom:4px; display:block;">तपासणी निकाल (Test Result) <span style="color:#dc2626;">*</span>:</label>
-                <select id="nwbdcpLabResultSelect" class="filter-select" style="width:100%; font-weight:800; height:40px;">
-                  <option value="पिण्यास योग्य" style="color:#166534; font-weight:800;">🟢 पिण्यास योग्य (Safe)</option>
-                  <option value="पिण्यास अयोग्य" style="color:#991b1b; font-weight:800;">🔴 पिण्यास अयोग्य (Unfit / Contaminated)</option>
-                  <option value="अहवाल अप्राप्त">🟡 अहवाल अप्राप्त (Awaited)</option>
-                </select>
-              </div>
-              <div>
                 <label style="font-weight:800; font-size:12.5px; color:#1e293b; margin-bottom:4px; display:block;">शेरा / टिप्पणी (Remarks):</label>
                 <input type="text" id="nwbdcpLabRemarks" placeholder="शेरा..." class="mui-form-control" style="height:40px;">
               </div>
             </div>
 
-            <!-- Mandatory Laboratory Report Copy File Upload Box -->
-            <div style="background:#ffffff; border:1.5px dashed #0284c7; border-radius:10px; padding:14px 18px; margin-bottom:16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
+            <!-- Mandatory Common Laboratory Report Copy File Upload Box -->
+            <div style="background:#ffffff; border:1.5px dashed #0284c7; border-radius:10px; padding:14px 18px; margin-bottom:4px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
               <div style="flex:1; min-width:260px;">
                 <label style="font-weight:800; font-size:13px; color:#0369a1; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
-                  <span>📎 प्रयोगशाळा अहवालाची प्रत (Report Copy) <span style="color:#dc2626;">* (अनिवार्य)</span>:</span>
+                  <span>📎 सामाईक प्रयोगशाळा अहवालाची प्रत (Common Report Copy) <span style="color:#dc2626;">* (अनिवार्य)</span>:</span>
                 </label>
                 <div style="font-size:11.5px; color:#64748b; margin-bottom:8px;">
                   मान्य फाईल प्रकार: <b>PDF, JPG, JPEG, PNG, WEBP</b> (कमाल मर्यादा: १५ MB). सर्व फाईल्स फक्त <b>Google Drive (nhpbhada@gmail.com)</b> वर जतन होतात (डेटाबेस लिंक: Supabase).
@@ -6879,9 +6871,12 @@
                 <button type="button" onclick="clearNwbdcpSelectedReportFile()" style="background:#fee2e2; border:none; color:#dc2626; border-radius:50%; width:26px; height:26px; font-weight:bold; cursor:pointer; font-size:13px;" title="निवडलेली फाईल काढा">✕</button>
               </div>
 
-              <div>
+              <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+                <div id="nwbdcpLabSelectedSummary" style="font-size:12px; font-weight:700; color:#334155;">
+                  निवडलेले नमुने: 0
+                </div>
                 <button type="button" onclick="submitNwbdcpBatchLabResults()" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; font-weight:800; height:42px; padding:0 22px; font-size:14px; box-shadow:0 4px 10px rgba(2,132,199,0.25);">
-                  💾 निकाल व अहवाल प्रत सेव्ह करा
+                  💾 वैयक्तिक निकाल व सामाईक प्रत सेव्ह करा
                 </button>
               </div>
             </div>
@@ -6936,7 +6931,7 @@
                   <th>उपकेंद्र</th>
                   <th>गाव</th>
                   <th>जलस्त्रोताचे नाव (Source)</th>
-                  <th>निकाल (Result)</th>
+                  <th style="min-width:170px;">स्वतंत्र निकाल (योग्य / अयोग्य)</th>
                   <th>अहवाल दिनांक</th>
                   <th style="text-align:center;">अहवालाची प्रत (Report Copy)</th>
                   <th>निकाल स्थिती (Status)</th>
@@ -22796,6 +22791,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     // LAB RESULTS & CONTAMINATED RE-TEST CONTROLLER (WITH MANDATORY REPORT COPY UPLOAD)
     // =========================================================================
     let checkedLabSamples = new Set();
+    let labIndividualResults = new Map();
+    let visibleLabSampleIds = [];
     let selectedLabReportFileObj = null;
 
     function nwbdcpFormatDateForDisplay(dateStr) {
@@ -23012,20 +23009,23 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const tbody = document.getElementById('nwbdcpLabResultsTableBody');
       if (!tbody) return;
 
+      visibleLabSampleIds = list.map(d => d.sampleId);
+
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:30px; color:#64748b;">निवडलेल्या पाठवणी दिनांकासाठी कोणतेही नमुने सापडले नाहीत.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" style="text-align:center; padding:30px; color:#64748b;">निवडलेल्या पाठवणी दिनांकासाठी कोणतेही नमुने सापडले नाहीत.</td></tr>`;
+        updateNwbdcpLabSelectedSummary();
         return;
       }
 
       tbody.innerHTML = list.map((d, idx) => {
         const isChecked = checkedLabSamples.has(d.sampleId);
+        const savedResult = (d.result === 'पिण्यास योग्य' || d.result === 'पिण्यास अयोग्य') ? d.result : '';
+        const selectedResult = labIndividualResults.has(d.sampleId) ? labIndividualResults.get(d.sampleId) : savedResult;
+        const isSuitableSelected = selectedResult === 'पिण्यास योग्य';
+        const isUnsuitableSelected = selectedResult === 'पिण्यास अयोग्य';
         const isUnfit = d.result === 'पिण्यास अयोग्य';
         const hasReportCopy = Boolean(d.reportFileUrl);
         const isComplete = d.status === 'अहवाल अपडेट पूर्ण' || (d.result && d.result !== 'अहवाल अप्राप्त' && d.result !== 'Pending' && d.reportReceivedDate && hasReportCopy);
-
-        let resultBadgeStyle = 'mui-chip-warning';
-        if (d.result === 'पिण्यास योग्य') resultBadgeStyle = 'mui-chip-success';
-        else if (isUnfit) resultBadgeStyle = 'mui-chip-danger';
 
         let statusBadge = '<span class="mui-chip mui-chip-secondary">🔴 अहवाल अप्राप्त</span>';
         if (isComplete) {
@@ -23044,10 +23044,20 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           </span>
         `;
 
+        const rowBg = isChecked
+          ? (isUnsuitableSelected ? '#fef2f2' : (isSuitableSelected ? '#f0fdf4' : '#f0f9ff'))
+          : '';
         const permanentSr = d.dispatchSrNo || (idx + 1);
 
+        const fitBtnStyle = isSuitableSelected
+          ? 'background:#16a34a; color:#ffffff; border:1.5px solid #15803d; font-weight:800;'
+          : 'background:#ffffff; color:#166534; border:1.5px solid #bbf7d0; font-weight:700;';
+        const unfitBtnStyle = isUnsuitableSelected
+          ? 'background:#dc2626; color:#ffffff; border:1.5px solid #b91c1c; font-weight:800;'
+          : 'background:#ffffff; color:#991b1b; border:1.5px solid #fecaca; font-weight:700;';
+
         return `
-          <tr style="${isChecked ? 'background:#f0f9ff;' : ''}">
+          <tr data-sample-row="${d.sampleId}" style="${rowBg ? 'background:' + rowBg + ';' : ''}">
             <td style="text-align:center;">
               <input type="checkbox" value="${d.sampleId}" ${isChecked ? 'checked' : ''} onchange="onNwbdcpLabCheckboxChange('${d.sampleId}', this.checked)">
             </td>
@@ -23060,7 +23070,16 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
               <span style="font-family:monospace; font-size:11px; background:#e0f2fe; color:#0369a1; padding:2px 5px; border-radius:4px; margin-right:5px; border:1px solid #bae6fd;">${d.sourceCode || d.sourceId || ''}</span>
               ${d.sourceName}
             </td>
-            <td><span class="mui-chip ${resultBadgeStyle}">${d.result || d.status}</span></td>
+            <td style="white-space:nowrap;">
+              <div style="display:inline-flex; gap:5px; align-items:center;" role="group" aria-label="नमुना ${d.sampleId} निकाल">
+                <button type="button" onclick="setNwbdcpIndividualResult('${d.sampleId}', 'पिण्यास योग्य')" style="${fitBtnStyle} padding:4px 9px; border-radius:6px; font-size:11.5px; cursor:pointer; transition:all 0.12s;">
+                  🟢 योग्य
+                </button>
+                <button type="button" onclick="setNwbdcpIndividualResult('${d.sampleId}', 'पिण्यास अयोग्य')" style="${unfitBtnStyle} padding:4px 9px; border-radius:6px; font-size:11.5px; cursor:pointer; transition:all 0.12s;">
+                  🔴 अयोग्य
+                </button>
+              </div>
+            </td>
             <td>${nwbdcpFormatDateForDisplay(d.reportReceivedDate) || '--'}</td>
             <td style="text-align:center;">${reportCopyCell}</td>
             <td>${statusBadge}</td>
@@ -23080,43 +23099,97 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           </tr>
         `;
       }).join('');
+
+      updateNwbdcpLabSelectedSummary();
+    }
+
+    function updateNwbdcpLabSelectedSummary() {
+      const el = document.getElementById('nwbdcpLabSelectedSummary');
+      if (!el) return;
+      const ids = Array.from(checkedLabSamples);
+      let fit = 0, unfit = 0, missing = 0;
+      ids.forEach(id => {
+        const saved = nwbdcpDispatchedSamplesList.find(d => d.sampleId === id);
+        const val = labIndividualResults.has(id) ? labIndividualResults.get(id) : (saved && (saved.result === 'पिण्यास योग्य' || saved.result === 'पिण्यास अयोग्य') ? saved.result : '');
+        if (val === 'पिण्यास योग्य') fit++;
+        else if (val === 'पिण्यास अयोग्य') unfit++;
+        else missing++;
+      });
+      if (ids.length === 0) {
+        el.innerHTML = 'निवडलेले नमुने: <b>0</b> (तक्त्यात योग्य / अयोग्य निवडा)';
+      } else {
+        const missText = missing > 0 ? ` | <span style="color:#dc2626;">बाकी: ${missing}</span>` : '';
+        el.innerHTML = `निवडलेले: <b>${ids.length}</b> (<span style="color:#166534;">योग्य: ${fit}</span> | <span style="color:#991b1b;">अयोग्य: ${unfit}</span>${missText})`;
+      }
+      const headerCb = document.getElementById('nwbdcpLabHeaderCheckbox');
+      if (headerCb) {
+        headerCb.checked = visibleLabSampleIds.length > 0 && visibleLabSampleIds.every(id => checkedLabSamples.has(id));
+      }
+    }
+
+    function setNwbdcpIndividualResult(sampleId, resultValue) {
+      labIndividualResults.set(sampleId, resultValue);
+      checkedLabSamples.add(sampleId);
+      renderNwbdcpLabResultsTable();
     }
 
     function onNwbdcpLabCheckboxChange(sampleId, isChecked) {
-      if (isChecked) checkedLabSamples.add(sampleId);
-      else checkedLabSamples.delete(sampleId);
+      if (isChecked) {
+        checkedLabSamples.add(sampleId);
+      } else {
+        checkedLabSamples.delete(sampleId);
+      }
+      updateNwbdcpLabSelectedSummary();
+      const row = document.querySelector(`tr[data-sample-row="${sampleId}"]`);
+      if (row) {
+        const saved = nwbdcpDispatchedSamplesList.find(d => d.sampleId === sampleId);
+        const val = labIndividualResults.has(sampleId) ? labIndividualResults.get(sampleId) : (saved && (saved.result === 'पिण्यास योग्य' || saved.result === 'पिण्यास अयोग्य') ? saved.result : '');
+        row.style.background = isChecked ? (val === 'पिण्यास अयोग्य' ? '#fef2f2' : (val === 'पिण्यास योग्य' ? '#f0fdf4' : '#f0f9ff')) : '';
+      }
     }
 
     function toggleAllNwbdcpLabCheckboxes(isChecked) {
-      nwbdcpDispatchedSamplesList.forEach(d => {
-        if (isChecked) checkedLabSamples.add(d.sampleId);
-        else checkedLabSamples.delete(d.sampleId);
+      visibleLabSampleIds.forEach(sId => {
+        if (isChecked) checkedLabSamples.add(sId);
+        else checkedLabSamples.delete(sId);
       });
       renderNwbdcpLabResultsTable();
     }
 
     async function submitNwbdcpBatchLabResults() {
       if (checkedLabSamples.size === 0) {
-        alert('⚠️ कृपया निकाल सेव्ह करण्यासाठी तक्त्यामध्ये नमुने निवडा (Checkboxes).');
+        alert('⚠️ कृपया निकाल सेव्ह करण्यासाठी तक्त्यामध्ये प्रत्येक नमुन्याचा स्वतंत्र निकाल (योग्य / अयोग्य) निवडा.');
         return;
       }
 
       const reportReceivedDate = document.getElementById('nwbdcpLabReportDate').value;
       const labRefNo = document.getElementById('nwbdcpLabRefNo').value;
-      const labResult = document.getElementById('nwbdcpLabResultSelect').value;
       const labRemarks = document.getElementById('nwbdcpLabRemarks').value;
 
-      if (!labResult || labResult === 'अहवाल अप्राप्त') {
-        alert('⚠️ कृपया प्रयोगशाळा नमुना तपासणी निकाल (पिण्यास योग्य / अयोग्य) निवडा.');
-        return;
-      }
-
       if (!reportReceivedDate) {
-        alert('⚠️ कृपया अहवाल प्राप्ती दिनांक प्रविष्ट करा.');
+        alert('⚠️ कृपया सामाईक अहवाल प्राप्ती दिनांक प्रविष्ट करा.');
         return;
       }
 
       const selectedSampleIds = Array.from(checkedLabSamples);
+      const individualResults = {};
+      const missingResultSamples = [];
+
+      selectedSampleIds.forEach(sId => {
+        const sampleObj = nwbdcpDispatchedSamplesList.find(d => d.sampleId === sId);
+        const savedRes = (sampleObj && (sampleObj.result === 'पिण्यास योग्य' || sampleObj.result === 'पिण्यास अयोग्य')) ? sampleObj.result : '';
+        const chosenRes = labIndividualResults.has(sId) ? labIndividualResults.get(sId) : savedRes;
+        if (chosenRes === 'पिण्यास योग्य' || chosenRes === 'पिण्यास अयोग्य') {
+          individualResults[sId] = chosenRes;
+        } else {
+          missingResultSamples.push(sId);
+        }
+      });
+
+      if (missingResultSamples.length > 0) {
+        alert(`⚠️ कृपया निवडलेल्या प्रत्येक नमुन्याचा स्वतंत्र निकाल (योग्य / अयोग्य) निवडा.\nनिकाल बाकी नमुने: ${missingResultSamples.slice(0, 5).join(', ')}`);
+        return;
+      }
 
       // MANDATORY VALIDATION: If no new report copy file selected, ensure every selected sample already has a report copy
       const missingCopySample = selectedSampleIds.find(sId => {
@@ -23125,13 +23198,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       });
 
       if (!selectedLabReportFileObj && missingCopySample) {
-        alert('⚠️ प्रयोगशाळा अहवालाची प्रत अपलोड करणे अनिवार्य आहे.\nकृपया [📎 अहवालाची प्रत निवडा] वर क्लिक करून अहवाल फाईल जोडा.');
+        alert('⚠️ सामाईक प्रयोगशाळा अहवालाची प्रत अपलोड करणे अनिवार्य आहे.\nकृपया [📎 अहवालाची प्रत निवडा] वर क्लिक करून अहवाल फाईल जोडा.');
         return;
       }
 
       let uploadedReportCopyMeta = null;
 
-      // Upload the report copy file to Google Drive if a new one is selected
+      // Upload the common report copy file ONCE to Google Drive if a new one is selected
       if (selectedLabReportFileObj) {
         try {
           uploadedReportCopyMeta = await window.uploadReportToGoogleDrive({
@@ -23148,8 +23221,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       const payload = {
         sampleIds: selectedSampleIds,
+        individualResults,
         reportReceivedDate,
-        labResult,
         labRefNo,
         labRemarks,
         reportCopy: uploadedReportCopyMeta
@@ -23178,8 +23251,9 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       )
       .then(res => {
         if (res && res.success) {
-          showToast(res.message || '✅ प्रयोगशाळा निकाल व अहवाल प्रत यशस्वीरित्या जतन झाले!');
+          showToast(res.message || '✅ प्रयोगशाळा वैयक्तिक निकाल व सामाईक अहवाल प्रत यशस्वीरित्या जतन झाले!');
           checkedLabSamples.clear();
+          labIndividualResults.clear();
           clearNwbdcpSelectedReportFile();
           loadNwbdcpDispatchedSamples();
         } else {

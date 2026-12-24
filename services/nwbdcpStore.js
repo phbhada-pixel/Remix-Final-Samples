@@ -529,8 +529,10 @@ export async function getNwbdcpReportFileFromPersistentStorage(storageObjectId) 
 export function updateLabResults(payload, user = "System") {
   const {
     sampleIds = [],
+    individualResults = null, // { [sampleId]: 'पिण्यास योग्य' | 'पिण्यास अयोग्य' }
+    sampleResults = null,     // optional [{ sampleId, result }]
     reportReceivedDate = "",
-    labResult = "",
+    labResult = "",           // legacy fallback when individualResults not provided
     labRefNo = "",
     labRemarks = "",
     reportCopy = null // { reportFileName, reportFileUrl, reportFileType, reportFileSize, reportUploadedAt, reportUploadedBy, storageProvider, storageObjectId }
@@ -540,12 +542,35 @@ export function updateLabResults(payload, user = "System") {
     return { success: false, message: "⚠️ कृपया निकाल अपडेट करण्यासाठी तक्त्यामध्ये नमुने निवडा." };
   }
 
-  if (!labResult || labResult === 'अहवाल अप्राप्त') {
-    return { success: false, message: "⚠️ कृपया प्रयोगशाळा नमुना तपासणी निकाल (पिण्यास योग्य / अयोग्य) निवडा." };
-  }
-
   if (!reportReceivedDate) {
     return { success: false, message: "⚠️ कृपया अहवाल प्राप्ती दिनांक प्रविष्ट करा." };
+  }
+
+  const VALID_RESULTS = new Set(['पिण्यास योग्य', 'पिण्यास अयोग्य']);
+  const resultMap = new Map();
+  if (individualResults && typeof individualResults === 'object') {
+    Object.entries(individualResults).forEach(([id, val]) => {
+      if (id) resultMap.set(id, String(val || '').trim());
+    });
+  }
+  if (Array.isArray(sampleResults)) {
+    sampleResults.forEach(item => {
+      if (item && item.sampleId) resultMap.set(item.sampleId, String(item.result || '').trim());
+    });
+  }
+
+  const resolveSampleResult = (sId) => {
+    const individual = resultMap.get(sId);
+    if (individual) return individual;
+    return String(labResult || '').trim();
+  };
+
+  const missingResultIds = sampleIds.filter(sId => !VALID_RESULTS.has(resolveSampleResult(sId)));
+  if (missingResultIds.length > 0) {
+    return {
+      success: false,
+      message: `⚠️ कृपया निवडलेल्या प्रत्येक नमुन्याचा स्वतंत्र निकाल ('पिण्यास योग्य' किंवा 'पिण्यास अयोग्य') निवडा. (बाकी: ${missingResultIds.slice(0, 3).join(', ')})`
+    };
   }
 
   // Mandatory Validation: Check if a new report copy is uploaded OR all targeted samples already have an uploaded report copy
@@ -564,13 +589,19 @@ export function updateLabResults(payload, user = "System") {
   }
 
   let updatedCount = 0;
+  let suitableCount = 0;
+  let unsuitableCount = 0;
 
   sampleIds.forEach(sId => {
     const sample = nwbdcpSampleDispatches.find(d => d.sampleId === sId);
     if (sample) {
+      const sampleRes = resolveSampleResult(sId);
       const cleanDate = reportReceivedDate.slice(0, 10);
       sample.reportReceivedDate = cleanDate;
-      sample.result = labResult;
+      sample.result = sampleRes;
+      if (sampleRes === 'पिण्यास योग्य') suitableCount++;
+      else if (sampleRes === 'पिण्यास अयोग्य') unsuitableCount++;
+
       sample.labRefNo = labRefNo ? labRefNo.trim() : sample.labRefNo;
       sample.labRemarks = labRemarks ? labRemarks.trim() : sample.labRemarks;
 
@@ -616,27 +647,30 @@ export function updateLabResults(payload, user = "System") {
       sample.history.push({
         action: "RESULT_UPDATED",
         status: sample.status,
-        result: labResult,
+        result: sampleRes,
         date: cleanDate,
         by: user,
         reportFileName: sample.reportFileName || null,
         reportFileUrl: sample.reportFileUrl || null,
         storageObjectId: sample.storageObjectId || null,
         storageProvider: sample.storageProvider || null,
-        notes: `प्रयोगशाळा अहवाल नोंदवला: ${labResult} (जा.क्र. ${labRefNo || '-'}) | प्रत: ${sample.reportFileName || 'उपलब्ध नाही'}`
+        notes: `प्रयोगशाळा अहवाल नोंदवला: ${sampleRes} (जा.क्र. ${labRefNo || '-'}) | प्रत: ${sample.reportFileName || 'उपलब्ध नाही'}`
       });
 
       updatedCount++;
     }
   });
 
-  addNwbdcpAuditLog('UPDATE_LAB_RESULTS', `${updatedCount} नमुन्यांचे प्रयोगशाळा निकाल सेव्ह झाले (${labResult}) सोबत अहवाल प्रत`, user);
+  const summaryNote = `योग्य: ${suitableCount}, अयोग्य: ${unsuitableCount}`;
+  addNwbdcpAuditLog('UPDATE_LAB_RESULTS', `${updatedCount} नमुन्यांचे प्रयोगशाळा निकाल सेव्ह झाले (${summaryNote}) सोबत अहवाल प्रत`, user);
   saveNwbdcpDbToDisk();
 
   return {
     success: true,
-    message: `✅ ${updatedCount} नमुन्यांचे प्रयोगशाळा निकाल व अहवाल प्रत यशस्वीरित्या जतन झाले! (अहवाल अपडेट पूर्ण)`,
-    updatedCount
+    message: `✅ ${updatedCount} नमुन्यांचे प्रयोगशाळा निकाल जतन झाले! (${summaryNote})`,
+    updatedCount,
+    suitableCount,
+    unsuitableCount
   };
 }
 

@@ -294,18 +294,41 @@ test('NWBDCP pure domain helpers support source CRUD, dispatch, lab results, ret
   const dispRes = H.dispatchWaterSamples({ sampleDispatches, auditLogs }, {
     collectionDate: '2026-04-01',
     dispatchDate: '2026-04-01',
-    selectedSources: [srcRes.source]
+    selectedSources: [srcRes.source, { ...srcRes.source, id: 'SRC_2', sourceCode: 'WS-2', sourceName: 'शाळा हातपंप', sourceType: 'हातपंप' }]
   });
   assert.equal(dispRes.success, true);
   const sId = dispRes.records[0].sampleId;
+  const sId2 = dispRes.records[1].sampleId;
 
-  const labRes = H.updateLabResults({ sampleDispatches, auditLogs }, {
-    sampleIds: [sId],
+  // Reject when any selected sample is missing an individual result
+  const missingRes = H.updateLabResults({ sampleDispatches, auditLogs }, {
+    sampleIds: [sId, sId2],
+    individualResults: { [sId]: 'पिण्यास अयोग्य' },
     reportReceivedDate: '2026-04-03',
-    labResult: 'पिण्यास अयोग्य',
+    reportCopy: { reportFileName: 'rep.pdf', reportFileUrl: 'https://drive.google.com/file/d/abc/view' }
+  });
+  assert.equal(missingRes.success, false);
+
+  // Common report date + common report copy, individual योग्य / अयोग्य results
+  const labRes = H.updateLabResults({ sampleDispatches, auditLogs }, {
+    sampleIds: [sId, sId2],
+    individualResults: {
+      [sId]: 'पिण्यास अयोग्य',
+      [sId2]: 'पिण्यास योग्य'
+    },
+    reportReceivedDate: '2026-04-03',
+    labRefNo: 'L/2026/101',
     reportCopy: { reportFileName: 'rep.pdf', reportFileUrl: 'https://drive.google.com/file/d/abc/view' }
   });
   assert.equal(labRes.success, true);
+  assert.equal(labRes.suitableCount, 1);
+  assert.equal(labRes.unsuitableCount, 1);
+  assert.equal(sampleDispatches[0].result, 'पिण्यास अयोग्य');
+  assert.equal(sampleDispatches[1].result, 'पिण्यास योग्य');
+  assert.equal(sampleDispatches[0].status, 'अहवाल अपडेट पूर्ण');
+  assert.equal(sampleDispatches[1].status, 'अहवाल अपडेट पूर्ण');
+  assert.equal(sampleDispatches[0].reportFileUrl, 'https://drive.google.com/file/d/abc/view');
+  assert.equal(sampleDispatches[1].reportFileUrl, 'https://drive.google.com/file/d/abc/view');
 
   const rtRes = H.createRetestForSample({ sampleDispatches, retests, auditLogs }, {
     originalSampleId: sId,

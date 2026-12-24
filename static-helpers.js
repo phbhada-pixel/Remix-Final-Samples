@@ -2758,13 +2758,45 @@
 
   function updateLabResults({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
     const list = Array.isArray(sampleDispatches) ? sampleDispatches : [];
-    const { sampleIds, reportReceivedDate, labResult, labRefNo, labRemarks, reportCopy } = payload || {};
+    const {
+      sampleIds,
+      individualResults = null,
+      sampleResults = null,
+      reportReceivedDate,
+      labResult,
+      labRefNo,
+      labRemarks,
+      reportCopy
+    } = payload || {};
     if (!sampleIds || !Array.isArray(sampleIds) || sampleIds.length === 0) {
       return { success: false, message: 'कृपया निकाल अपडेट करण्यासाठी नमुने निवडा.' };
     }
-    if (!labResult || (labResult !== 'पिण्यास योग्य' && labResult !== 'पिण्यास अयोग्य')) {
-      return { success: false, message: "कृपया वैध निकाल निवडा ('पिण्यास योग्य' किंवा 'पिण्यास अयोग्य')." };
+    if (!reportReceivedDate) {
+      return { success: false, message: 'कृपया अहवाल प्राप्ती दिनांक प्रविष्ट करा.' };
     }
+
+    const VALID_RESULTS = new Set(['पिण्यास योग्य', 'पिण्यास अयोग्य']);
+    const resultMap = new Map();
+    if (individualResults && typeof individualResults === 'object') {
+      Object.entries(individualResults).forEach(([id, val]) => {
+        if (id) resultMap.set(id, String(val || '').trim());
+      });
+    }
+    if (Array.isArray(sampleResults)) {
+      sampleResults.forEach(item => {
+        if (item && item.sampleId) resultMap.set(item.sampleId, String(item.result || '').trim());
+      });
+    }
+    const resolveSampleResult = (sId) => resultMap.get(sId) || String(labResult || '').trim();
+
+    const missingResultIds = sampleIds.filter(sId => !VALID_RESULTS.has(resolveSampleResult(sId)));
+    if (missingResultIds.length > 0) {
+      return {
+        success: false,
+        message: `कृपया निवडलेल्या प्रत्येक नमुन्याचा स्वतंत्र निकाल ('पिण्यास योग्य' किंवा 'पिण्यास अयोग्य') निवडा. (बाकी: ${missingResultIds.slice(0, 3).join(', ')})`
+      };
+    }
+
     const missingReportSample = list.find(d => sampleIds.includes(d.sampleId) && !d.reportFileUrl && (!reportCopy || !reportCopy.reportFileUrl));
     if (missingReportSample) {
       return { success: false, message: 'प्रयोगशाळा अहवालाची प्रत (PDF किंवा फोटो) अपलोड करणे अनिवार्य आहे.' };
@@ -2772,14 +2804,20 @@
 
     const updated = [];
     let updatedCount = 0;
+    let suitableCount = 0;
+    let unsuitableCount = 0;
     const now = new Date().toISOString();
+    const cleanDate = String(reportReceivedDate).slice(0, 10);
     list.forEach(d => {
       if (sampleIds.includes(d.sampleId)) {
-        d.result = labResult;
-        d.status = 'अहवाल प्राप्त';
-        d.reportReceivedDate = reportReceivedDate || now.slice(0, 10);
-        d.labRefNo = labRefNo || '';
-        d.labRemarks = labRemarks || '';
+        const sampleRes = resolveSampleResult(d.sampleId);
+        d.result = sampleRes;
+        if (sampleRes === 'पिण्यास योग्य') suitableCount++;
+        else if (sampleRes === 'पिण्यास अयोग्य') unsuitableCount++;
+
+        d.reportReceivedDate = cleanDate;
+        d.labRefNo = labRefNo ? String(labRefNo).trim() : (d.labRefNo || '');
+        d.labRemarks = labRemarks ? String(labRemarks).trim() : (d.labRemarks || '');
         if (reportCopy && reportCopy.reportFileUrl) {
           d.reportFileName = reportCopy.reportFileName || d.reportFileName;
           d.reportFileUrl = reportCopy.reportFileUrl;
@@ -2787,14 +2825,25 @@
           d.reportFileSize = reportCopy.reportFileSize || d.reportFileSize;
           d.reportUploadedAt = reportCopy.reportUploadedAt || now;
         }
+        d.status = (d.reportFileUrl && d.reportReceivedDate) ? 'अहवाल अपडेट पूर्ण' : 'अहवाल अपडेट अपूर्ण';
         d.history = d.history || [];
-        d.history.push({ action: 'LAB_RESULT', date: d.reportReceivedDate, result: labResult, user, note: `${labRefNo ? 'Ref: ' + labRefNo + ' ' : ''}${labRemarks || ''}` });
+        d.history.push({ action: 'LAB_RESULT', date: d.reportReceivedDate, result: sampleRes, user, note: `${labRefNo ? 'Ref: ' + labRefNo + ' ' : ''}${labRemarks || ''}` });
         updated.push(d);
         updatedCount++;
       }
     });
-    const log = addAuditLogEntry(auditLogs, 'UPDATE_LAB_RESULT', `${updatedCount} नमुन्यांचा निकाल '${labResult}' नोंदवला.`, user);
-    return { success: true, count: updatedCount, updatedSamples: updated, log, message: `${updatedCount} नमुन्यांचा प्रयोगशाळा निकाल व अहवाल प्रत यशस्वीरित्या सेव्ह झाली!` };
+    const summaryNote = `योग्य: ${suitableCount}, अयोग्य: ${unsuitableCount}`;
+    const log = addAuditLogEntry(auditLogs, 'UPDATE_LAB_RESULT', `${updatedCount} नमुन्यांचे निकाल नोंदवले (${summaryNote}).`, user);
+    return {
+      success: true,
+      count: updatedCount,
+      updatedCount,
+      suitableCount,
+      unsuitableCount,
+      updatedSamples: updated,
+      log,
+      message: `✅ ${updatedCount} नमुन्यांचे प्रयोगशाळा निकाल जतन झाले! (${summaryNote})`
+    };
   }
 
   function replaceNwbdcpReportCopy({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
