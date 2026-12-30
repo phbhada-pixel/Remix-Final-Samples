@@ -2738,8 +2738,12 @@
       ".subject { font-weight: 700; text-decoration: underline; margin: 15px 0 10px 0; font-size: 14px; }" +
       ".footer-sign { margin-top: 45px; text-align: right; line-height: 1.6; font-size: 14px; font-weight: 600; }" +
       ".page-break { page-break-after: always; }" +
-      "@media print { body { background: #ffffff; padding: 0; } .print-actions { display: none !important; } .report-sheet { box-shadow: none; padding: 0; margin: 0; max-width: 100%; } }" +
+      ".in-iframe body { background: #ffffff; padding: 10px 14px; }" +
+      ".in-iframe .print-actions { display: none !important; }" +
+      ".in-iframe .report-sheet { box-shadow: none; padding: 14px 20px; margin: 0 auto; min-height: auto; border-radius: 0; max-width: 100%; }" +
+      "@media print { body { background: #ffffff; padding: 0; } .print-actions { display: none !important; } .report-sheet { box-shadow: none; padding: 0; margin: 0; max-width: 100%; min-height: auto; border-radius: 0; } }" +
       "<" + "/style>" +
+      "<" + "script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe');}catch(e){}<" + "/script>" +
       "<" + "/head>" +
       "<" + "body>" +
       "<div class=\"print-actions\">" +
@@ -5306,6 +5310,10 @@
       box-sizing: border-box;
     }
 
+    .sheet-modal.open, .modal.open {
+      display: flex;
+    }
+
     .sheet-modal-body {
       background: var(--surface);
       border-radius: var(--radius-lg);
@@ -6456,7 +6464,6 @@
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <div data-gdrive-auth-slot></div>
           <a href="/api/export/nwbdcp-water-sources.xlsx" target="_blank" download class="header-chip" style="background:#0284c7; color:#fff; text-decoration:none; border:1px solid #7dd3fc; font-weight:700;">
             📥 जलस्त्रोत यादी
           </a>
@@ -6610,113 +6617,108 @@
       <!-- SUBPANE 2: MULTI-SELECT WATER SAMPLE DISPATCH                             -->
       <!-- ========================================================================= -->
       <div id="nwbdcpPaneDispatch" class="nwbdcp-subpane" style="display:none;">
-        
-        <!-- Repeat Letter & Sticker Quick Toolbar on Dispatch Pane -->
-        <div style="background:#f0f9ff; border:1.5px solid #0284c7; border-radius:14px; padding:16px 20px; margin-bottom:20px; box-shadow:0 2px 10px rgba(2,132,199,0.08); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+
+        <!-- Pathway Overview Strip -->
+        <div style="background:linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border:1.5px solid #7dd3fc; border-radius:14px; padding:14px 20px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <div style="font-size:22px;">🖨️</div>
+            <span style="font-size:22px;">🧪</span>
             <div>
-              <div style="font-size:14px; font-weight:800; color:#0369a1;">
-                📅 पाठवलेल्या दिनांकानुसार पत्र व स्टिकर पुन्हा डाऊनलोड / प्रिंट करा:
+              <h3 style="margin:0; font-size:18px; font-weight:800; color:#0369a1;">
+                दिनांकनिहाय पाणी नमुना पाठवणी सिलेक्टर (Water Sample Dispatch)
+              </h3>
+              <div style="font-size:12.5px; color:#334155; margin-top:2px;">
+                दिनांक, उपकेंद्र, गाव व जलस्त्रोत निवडून नमुने पाठवा आणि लगेच शासकीय पाठवणी पत्र व बाटली स्टिकर्स प्रिंट करा.
               </div>
             </div>
           </div>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <select id="nwbdcpDispatchHistoryDateSelect" class="filter-select" style="font-weight:800; font-size:13px; color:#0369a1; border:2px solid #0284c7; background:#ffffff; min-width:200px; padding:6px 12px; border-radius:8px;">
-              <!-- Populated dynamically with all dispatch dates -->
-            </select>
-            <button type="button" onclick="triggerNwbdcpCombinedPrintFromHistory('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; font-weight:800; font-size:12.5px; padding:7px 12px; border-radius:8px;" title="निवडलेल्या दिनांकाचे पत्र व स्टिकर्स एकत्रित प्रिंट करा">
-              🖨️ एकत्रित प्रिंट
-            </button>
-            <button type="button" onclick="triggerNwbdcpGovLetterFromHistory('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#0369a1; color:#ffffff; font-weight:800; font-size:12.5px; padding:7px 12px; border-radius:8px;" title="शासकीय पाठवणी पत्र उघडा">
-              📄 पाठवणी पत्र
-            </button>
-            <button type="button" onclick="triggerNwbdcpStickersFromHistory('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#0f172a; color:#ffffff; font-weight:800; font-size:12.5px; padding:7px 12px; border-radius:8px;" title="बाटली स्टिकर्स प्रिंट करा">
-              🏷️ स्टिकर्स
-            </button>
-            <button type="button" onclick="triggerNwbdcpAddMoreToDate('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-success" style="background:#16a34a; font-weight:800; font-size:12.5px; padding:7px 12px; border-radius:8px;" title="या दिनांकात आणखी नमुने जोडा">
-              ➕ आणखी नमुने जोडा
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11.5px; font-weight:800;">
+            <span style="background:#ffffff; color:#0369a1; border:1px solid #bae6fd; border-radius:8px; padding:5px 10px;">१. दिनांक व लॅब</span>
+            <span style="color:#0284c7;">➔</span>
+            <span style="background:#ffffff; color:#0369a1; border:1px solid #bae6fd; border-radius:8px; padding:5px 10px;">२. उपकेंद्र व गाव</span>
+            <span style="color:#0284c7;">➔</span>
+            <span style="background:#ffffff; color:#0369a1; border:1px solid #bae6fd; border-radius:8px; padding:5px 10px;">३. जलस्त्रोत निवडा</span>
+            <span style="color:#0284c7;">➔</span>
+            <button type="button" onclick="switchNwbdcpSubtab('register')" style="background:#0369a1; color:#ffffff; border:none; border-radius:8px; padding:5px 11px; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+              ४. पत्र व स्टिकर्स 📋
             </button>
           </div>
         </div>
 
-        <div style="background:#ffffff; border:1.5px solid #0284c7; border-radius:14px; padding:22px 26px; margin-bottom:24px; box-shadow:0 4px 14px rgba(2,132,199,0.08);">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:6px;">
-            <div style="display:flex; align-items:center; gap:10px;">
-              <span style="font-size:26px;">🧪</span>
-              <h3 style="margin:0; font-size:20px; font-weight:800; color:#0369a1;">
-                दिनांकनिहाय पाणी नमुना पाठवणी
-              </h3>
-            </div>
-            <span class="mui-chip mui-chip-primary" style="font-size:12px; font-weight:800;">
-              Workflow: नमुने पाठवा ➔ पत्र ➔ स्टिकर्स ➔ एकत्रित प्रिंट
-            </span>
-          </div>
-          <p style="margin:0 0 16px 0; font-size:13.5px; color:#334155; line-height:1.5;">
-            प्रयोगशाळेत रासायनिक व जैविक तपासणीसाठी पाठवल्या जाणाऱ्या पाण्याच्या नमुन्यांची नोंद करा. एकाच वेळी अनेक उपकेंद्रे, गावे व जलस्त्रोत निवडून नमुने जनरेट करा. (प्रत्येक नमुन्याला कायमस्वरूपी अनुक्रमांक व युनिक आयडी स्वयंचलित दिला जातो).
-          </p>
+        <!-- Primary Selector Card -->
+        <div style="background:#ffffff; border:1.5px solid #cbd5e1; border-radius:14px; padding:20px 22px; margin-bottom:20px; box-shadow:0 4px 14px rgba(2,132,199,0.06);">
 
           <!-- Step 1: Dispatch Header Configuration -->
-          <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:12px; padding:16px 20px; margin-bottom:20px; display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:16px;">
-            <div>
-              <label style="font-weight:800; font-size:13px; color:#0369a1; margin-bottom:4px; display:block;">पाणी संकलन दिनांक (Collection Date):</label>
-              <input type="date" id="nwbdcpDispatchCollectionDate" class="mui-form-control" style="font-weight:700;">
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px 18px; margin-bottom:18px;">
+            <div style="font-size:13px; font-weight:800; color:#0369a1; margin-bottom:10px;">
+              १. पाठवणी तपशील (Date & Laboratory Details)
             </div>
-            <div>
-              <label style="font-weight:800; font-size:13px; color:#0369a1; margin-bottom:4px; display:block;">प्रयोगशाळा पाठवणी दिनांक (Dispatch Date):</label>
-              <input type="date" id="nwbdcpDispatchDate" class="mui-form-control" style="font-weight:700;">
-            </div>
-            <div>
-              <label style="font-weight:800; font-size:13px; color:#0369a1; margin-bottom:4px; display:block;">प्रयोगशाळेचे नाव (Laboratory Address):</label>
-              <input type="text" id="nwbdcpDispatchLabName" class="mui-form-control" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव" style="font-weight:700;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
+              <div>
+                <label for="nwbdcpDispatchCollectionDate" style="font-weight:700; font-size:12.5px; color:#334155; margin-bottom:4px; display:block;">पाणी संकलन दिनांक (Collection Date):</label>
+                <input type="date" id="nwbdcpDispatchCollectionDate" class="mui-form-control" style="font-weight:700;">
+              </div>
+              <div>
+                <label for="nwbdcpDispatchDate" style="font-weight:700; font-size:12.5px; color:#334155; margin-bottom:4px; display:block;">प्रयोगशाळा पाठवणी दिनांक (Dispatch Date):</label>
+                <input type="date" id="nwbdcpDispatchDate" class="mui-form-control" style="font-weight:700;">
+              </div>
+              <div>
+                <label for="nwbdcpDispatchLabName" style="font-weight:700; font-size:12.5px; color:#334155; margin-bottom:4px; display:block;">प्रयोगशाळेचे नाव (Laboratory Address):</label>
+                <input type="text" id="nwbdcpDispatchLabName" class="mui-form-control" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव" style="font-weight:700;">
+              </div>
             </div>
           </div>
 
-          <!-- Step 2 & 3: Multi-Select Subcenters & Villages Accordion / Panel -->
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:20px; margin-bottom:20px;">
-            
+          <!-- Step 2: Subcenters & Villages Multi-Select -->
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:18px; margin-bottom:18px;">
+
             <!-- Multi-Select Subcenters -->
-            <div style="border:1.5px solid #cbd5e1; border-radius:12px; padding:16px; background:#ffffff;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px solid #f1f5f9; padding-bottom:8px;">
-                <label style="font-weight:800; font-size:14px; color:#1e293b;">1. उपकेंद्रे निवडा (Select Subcenters):</label>
-                <div style="display:flex; gap:8px;">
-                  <button type="button" onclick="selectAllNwbdcpDispatchSubcenters(true)" style="font-size:11.5px; font-weight:700; color:#0284c7; background:#e0f2fe; border:none; border-radius:6px; padding:2px 8px; cursor:pointer;">सर्व निवडा</button>
-                  <button type="button" onclick="selectAllNwbdcpDispatchSubcenters(false)" style="font-size:11.5px; font-weight:700; color:#64748b; background:#f1f5f9; border:none; border-radius:6px; padding:2px 8px; cursor:pointer;">क्लियर करा</button>
+            <div style="border:1.5px solid #cbd5e1; border-radius:12px; padding:14px 16px; background:#ffffff; display:flex; flex-direction:column;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #f1f5f9; padding-bottom:8px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font-weight:800; font-size:13.5px; color:#1e293b;">२ अ. उपकेंद्रे निवडा</span>
+                  <span id="nwbdcpDispatchScCount" style="font-size:11.5px; font-weight:800; color:#0369a1; background:#e0f2fe; padding:2px 8px; border-radius:6px;">0/0</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" id="nwbdcpBtnScSelectAll" onclick="selectAllNwbdcpDispatchSubcenters(true)" style="font-size:11.5px; font-weight:700; color:#0369a1; background:#e0f2fe; border:1px solid #bae6fd; border-radius:6px; padding:4px 10px; cursor:pointer; white-space:nowrap;">✓ सर्व निवडा</button>
+                  <button type="button" id="nwbdcpBtnScClear" onclick="selectAllNwbdcpDispatchSubcenters(false)" style="font-size:11.5px; font-weight:700; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:4px 10px; cursor:pointer; white-space:nowrap;">✕ क्लियर करा</button>
                 </div>
               </div>
-              <div id="nwbdcpDispatchSubcenterList" style="max-height:180px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:8px; padding:4px;">
+              <div id="nwbdcpDispatchSubcenterList" style="max-height:200px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(135px, 1fr)); gap:8px; padding:2px;">
                 <!-- Dynamically populated checkboxes -->
               </div>
             </div>
 
             <!-- Multi-Select Villages -->
-            <div style="border:1.5px solid #cbd5e1; border-radius:12px; padding:16px; background:#ffffff;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px solid #f1f5f9; padding-bottom:8px;">
-                <label style="font-weight:800; font-size:14px; color:#1e293b;">2. गावे निवडा (Select Villages):</label>
-                <div style="display:flex; gap:8px;">
-                  <button type="button" onclick="selectAllNwbdcpDispatchVillages(true)" style="font-size:11.5px; font-weight:700; color:#0284c7; background:#e0f2fe; border:none; border-radius:6px; padding:2px 8px; cursor:pointer;">सर्व निवडा</button>
-                  <button type="button" onclick="selectAllNwbdcpDispatchVillages(false)" style="font-size:11.5px; font-weight:700; color:#64748b; background:#f1f5f9; border:none; border-radius:6px; padding:2px 8px; cursor:pointer;">क्लियर करा</button>
+            <div style="border:1.5px solid #cbd5e1; border-radius:12px; padding:14px 16px; background:#ffffff; display:flex; flex-direction:column;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #f1f5f9; padding-bottom:8px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font-weight:800; font-size:13.5px; color:#1e293b;">२ ब. गावे निवडा</span>
+                  <span id="nwbdcpDispatchVillageCount" style="font-size:11.5px; font-weight:800; color:#0369a1; background:#e0f2fe; padding:2px 8px; border-radius:6px;">0/0</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" id="nwbdcpBtnVilSelectAll" onclick="selectAllNwbdcpDispatchVillages(true)" style="font-size:11.5px; font-weight:700; color:#0369a1; background:#e0f2fe; border:1px solid #bae6fd; border-radius:6px; padding:4px 10px; cursor:pointer; white-space:nowrap;">✓ सर्व निवडा</button>
+                  <button type="button" id="nwbdcpBtnVilClear" onclick="selectAllNwbdcpDispatchVillages(false)" style="font-size:11.5px; font-weight:700; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:4px 10px; cursor:pointer; white-space:nowrap;">✕ क्लियर करा</button>
                 </div>
               </div>
-              <div id="nwbdcpDispatchVillageList" style="max-height:180px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; padding:4px;">
+              <div id="nwbdcpDispatchVillageList" style="max-height:200px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(145px, 1fr)); gap:8px; padding:2px;">
                 <!-- Dynamically populated checkboxes -->
               </div>
             </div>
 
           </div>
 
-          <!-- Step 4: Multi-Select Registered Water Sources Table -->
-          <div style="border:1.5px solid #0284c7; border-radius:12px; padding:18px; background:#ffffff;">
+          <!-- Step 3: Multi-Select Registered Water Sources Table -->
+          <div style="border:1.5px solid #0284c7; border-radius:12px; padding:16px 18px; background:#ffffff;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
-              <div style="display:flex; align-items:center; gap:10px;">
-                <label style="font-weight:800; font-size:15px; color:#0369a1;">3. नमुन्यांसाठी जलस्त्रोत निवडा (Select Sources for Dispatch):</label>
-                <span id="nwbdcpDispatchSelectedCounter" class="mui-chip mui-chip-primary" style="font-size:12.5px; font-weight:800;">
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+                <span style="font-weight:800; font-size:14.5px; color:#0369a1;">३. नमुन्यांसाठी जलस्त्रोत निवडा (Select Water Sources):</span>
+                <span id="nwbdcpDispatchSelectedCounter" class="mui-chip mui-chip-primary" style="font-size:12.5px; font-weight:800; white-space:nowrap;">
                   एकूण स्रोत: 0 | निवडलेले: 0
                 </span>
               </div>
-              <div style="display:flex; align-items:center; gap:10px;">
-                <input type="text" id="nwbdcpDispatchSourceSearch" placeholder="स्त्रोत शोधा..." oninput="renderNwbdcpDispatchSourcesList()" class="mui-form-control" style="width:180px; height:32px; font-size:12.5px;">
-                <select id="nwbdcpDispatchTypeFilter" onchange="renderNwbdcpDispatchSourcesList()" class="filter-select" style="height:32px; font-size:12px; padding:2px 8px;">
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+                <input type="text" id="nwbdcpDispatchSourceSearch" placeholder="गाव / स्त्रोत शोधा..." oninput="renderNwbdcpDispatchSourcesList()" class="mui-form-control" style="width:185px; flex:0 0 auto; height:34px; font-size:12.5px;">
+                <select id="nwbdcpDispatchTypeFilter" onchange="renderNwbdcpDispatchSourcesList()" class="filter-select" style="width:165px; flex:0 0 auto; height:34px; font-size:12.5px; padding:4px 10px;">
                   <option value="ALL">सर्व प्रकार</option>
                   <option value="हातपंप">हातपंप</option>
                   <option value="विद्युत पंप">विद्युत पंप</option>
@@ -6724,27 +6726,27 @@
                   <option value="सार्वजनिक पाणीपुरवठा योजना (नळ योजना)">सार्वजनिक नळ योजना</option>
                   <option value="RO Plant">RO Plant</option>
                 </select>
-                <button type="button" onclick="selectAllNwbdcpDispatchSources(true)" style="font-size:12px; font-weight:700; color:#ffffff; background:#0284c7; border:none; border-radius:6px; padding:6px 12px; cursor:pointer;">
+                <button type="button" id="nwbdcpBtnSrcSelectAll" onclick="selectAllNwbdcpDispatchSources(true)" style="font-size:12px; font-weight:700; color:#ffffff; background:#0284c7; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; white-space:nowrap;">
                   ✓ सर्व स्रोत निवडा
                 </button>
-                <button type="button" onclick="selectAllNwbdcpDispatchSources(false)" style="font-size:12px; font-weight:700; color:#334155; background:#e2e8f0; border:none; border-radius:6px; padding:6px 12px; cursor:pointer;">
-                  ✕ सर्व क्लियर करा
+                <button type="button" id="nwbdcpBtnSrcClear" onclick="selectAllNwbdcpDispatchSources(false)" style="font-size:12px; font-weight:700; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:6px 12px; cursor:pointer; white-space:nowrap;">
+                  ✕ क्लियर करा
                 </button>
               </div>
             </div>
 
-            <div style="max-height:360px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
+            <div style="max-height:360px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:8px;">
               <table class="table-modern" style="margin:0;">
-                <thead>
+                <thead style="position:sticky; top:0; z-index:2; background:#f8fafc;">
                   <tr>
-                    <th style="width:40px; text-align:center;">
-                      <input type="checkbox" id="nwbdcpDispatchHeaderCheckbox" onchange="toggleAllNwbdcpDispatchCheckboxes(this.checked)">
+                    <th style="width:42px; text-align:center;">
+                      <input type="checkbox" id="nwbdcpDispatchHeaderCheckbox" onchange="toggleAllNwbdcpDispatchCheckboxes(this.checked)" aria-label="सर्व दृश्यमान जलस्त्रोत निवडा">
                     </th>
-                    <th>उपकेंद्र</th>
-                    <th>गाव</th>
+                    <th style="white-space:nowrap;">उपकेंद्र</th>
+                    <th style="white-space:nowrap;">गाव</th>
                     <th>जलस्त्रोताचे नाव (Source Name)</th>
-                    <th>स्त्रोत प्रकार</th>
-                    <th>मालकी</th>
+                    <th style="white-space:nowrap;">स्त्रोत प्रकार</th>
+                    <th style="white-space:nowrap;">मालकी</th>
                   </tr>
                 </thead>
                 <tbody id="nwbdcpDispatchSourcesTableBody">
@@ -6753,18 +6755,57 @@
               </table>
             </div>
 
-            <!-- Submit Dispatch Button -->
-            <div style="margin-top:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-              <div style="font-size:12.5px; color:#64748b; font-weight:600;">
-                * नमुने पाठवल्यानंतर प्रत्येक नमुन्याचा अनुक्रमांक (Sr No) व आयडी कायमस्वरूपी स्थिर राहील.
+            <!-- Submit Dispatch & Full Clear Action Bar -->
+            <div style="margin-top:16px; padding-top:14px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button type="button" id="nwbdcpBtnResetAll" onclick="resetNwbdcpDispatchAll()" style="font-size:12.5px; font-weight:700; color:#475569; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:8px; padding:9px 14px; cursor:pointer; white-space:nowrap;">
+                  🔄 संपूर्ण निवड व फिल्टर साफ करा
+                </button>
+                <span style="font-size:12px; color:#64748b; font-weight:600;">
+                  * प्रत्येक नमुन्याला कायमस्वरूपी अनुक्रमांक (Sr No) व युनिक आयडी दिला जातो.
+                </span>
               </div>
-              <button type="button" onclick="submitNwbdcpBatchDispatch()" class="mui-btn mui-btn-contained-success" style="padding:12px 28px; font-size:15px; font-weight:800; border-radius:10px; background:#16a34a; box-shadow:0 4px 12px rgba(22,163,74,0.3);">
+              <button type="button" onclick="submitNwbdcpBatchDispatch()" class="mui-btn mui-btn-contained-success" style="padding:11px 24px; font-size:14.5px; font-weight:800; border-radius:10px; background:#16a34a; box-shadow:0 4px 12px rgba(22,163,74,0.28); white-space:nowrap;">
                 🚀 निवडलेले पाणी नमुने प्रयोगशाळेत पाठवा
               </button>
             </div>
 
           </div>
+        </div>
 
+        <!-- Step 4: Quick Pathvani Patr & Bottle Stickers Pathway for Dispatched Dates -->
+        <div style="background:#f0f9ff; border:1.5px solid #0284c7; border-radius:14px; padding:16px 20px; box-shadow:0 2px 10px rgba(2,132,199,0.08); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span style="font-size:22px;">📄</span>
+            <div>
+              <div style="font-size:14px; font-weight:800; color:#0369a1;">
+                ४. पाठवणी पत्र व बाटली स्टिकर्स (Quick Print Pathway)
+              </div>
+              <div style="font-size:12px; color:#475569;">
+                पूर्वी पाठवलेल्या दिनांकानुसार शासकीय पत्र व स्टिकर्स थेट उघडा किंवा आणखी नमुने जोडा:
+              </div>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <select id="nwbdcpDispatchHistoryDateSelect" class="filter-select" style="font-weight:800; font-size:13px; color:#0369a1; border:2px solid #0284c7; background:#ffffff; width:235px; flex:0 0 auto; padding:6px 12px; border-radius:8px;">
+              <!-- Populated dynamically with all dispatch dates -->
+            </select>
+            <button type="button" onclick="triggerNwbdcpGovLetterFromHistory('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#0369a1; color:#ffffff; font-weight:800; font-size:12.5px; padding:8px 13px; border-radius:8px; white-space:nowrap;" title="शासकीय पाठवणी पत्र उघडा">
+              📄 पाठवणी पत्र
+            </button>
+            <button type="button" onclick="triggerNwbdcpStickersFromHistory('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#0f172a; color:#ffffff; font-weight:800; font-size:12.5px; padding:8px 13px; border-radius:8px; white-space:nowrap;" title="बाटली स्टिकर्स प्रिंट करा">
+              🏷️ स्टिकर्स
+            </button>
+            <button type="button" onclick="triggerNwbdcpCombinedPrintFromHistory('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; font-weight:800; font-size:12.5px; padding:8px 13px; border-radius:8px; white-space:nowrap;" title="निवडलेल्या दिनांकाचे पत्र व स्टिकर्स एकत्रित प्रिंट करा">
+              🖨️ एकत्रित प्रिंट
+            </button>
+            <button type="button" onclick="exportNwbdcpLetterWord('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#ffffff; color:#2563eb; border:1px solid #93c5fd; font-weight:800; font-size:12px; padding:7px 11px; border-radius:8px; white-space:nowrap;" title="Word (.doc) फाईल डाऊनलोड करा">
+              📄 Word (.doc)
+            </button>
+            <button type="button" onclick="triggerNwbdcpAddMoreToDate('nwbdcpDispatchHistoryDateSelect')" class="mui-btn mui-btn-contained-success" style="background:#16a34a; font-weight:800; font-size:12.5px; padding:8px 13px; border-radius:8px; white-space:nowrap;" title="या दिनांकात आणखी नमुने जोडा">
+              ➕ आणखी नमुने जोडा
+            </button>
+          </div>
         </div>
 
       </div>
@@ -6774,79 +6815,79 @@
       <!-- SUBPANE 3: DISPATCH REGISTER & STICKERS / GOV LETTER                      -->
       <!-- ========================================================================= -->
       <div id="nwbdcpPaneRegister" class="nwbdcp-subpane" style="display:none;">
-        
-        <!-- Top Header & Primary Batch Actions -->
-        <div style="background:#ffffff; border-radius:14px; border:1px solid #e2e8f0; padding:20px 24px; box-shadow:0 2px 8px rgba(0,0,0,0.04); margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+
+        <!-- Top Header & Navigation Actions -->
+        <div style="background:#ffffff; border-radius:14px; border:1px solid #e2e8f0; padding:18px 22px; box-shadow:0 2px 8px rgba(0,0,0,0.04); margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
           <div>
-            <h3 style="margin:0; font-size:18px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px;">
-              <span>📋 नमुना पाठवणी नोंदवही व एकत्रित प्रिंट प्रणाली</span>
-              <span class="mui-chip mui-chip-primary" id="nwbdcpRegCountChip">0 Records</span>
+            <h3 style="margin:0; font-size:18px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span>📋 नमुना पाठवणी नोंदवही, पत्र व स्टिकर्स</span>
+              <span class="mui-chip mui-chip-primary" id="nwbdcpRegCountChip">0 नोंदी</span>
             </h3>
             <p style="margin:4px 0 0 0; font-size:13px; color:#475569;">
-              पाठवलेल्या सर्व पाण्याच्या नमुन्यांची जावक नोंदणी. निवडलेल्या नमुन्यांचे <b>शासकीय पाठवणी पत्र</b> व <b>बाटली स्टिकर्स</b> स्वतंत्र किंवा <b>एकत्रित प्रिंट</b> करा.
+              खालील यादीतून नमुने टिक करा किंवा पाठवणी दिनांक निवडा आणि <b>शासकीय पाठवणी पत्र</b>, <b>बाटली स्टिकर्स</b> किंवा <b>एकत्रित प्रिंट</b> काढा.
             </p>
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <button type="button" onclick="openNwbdcpCombinedPrintModal()" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; border:none; font-weight:800; font-size:13px; padding:9px 16px; border-radius:8px; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 6px rgba(2,132,199,0.25);" title="निवडलेल्या नमुन्यांचे पत्र व स्टिकर्स एकत्रित प्रिंट काढा">
-              🖨️ निवडलेल्यांची एकत्रित प्रिंट (पत्र + स्टिकर्स)
+            <button type="button" onclick="exportNwbdcpSamplesExcel('nwbdcpRegDispatchDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#f8fafc; color:#15803d; border:1px solid #bbf7d0; font-weight:800; font-size:12.5px; padding:8px 13px; border-radius:8px; white-space:nowrap;">
+              📗 Excel (.xlsx)
             </button>
-            <button type="button" onclick="openNwbdcpGovLetterModal()" class="mui-btn mui-btn-contained-secondary" style="background:#0369a1; color:#ffffff; border:none; font-weight:800; font-size:13px; padding:9px 14px; border-radius:8px;">
-              📄 शासकीय पत्र
-            </button>
-            <button type="button" onclick="openNwbdcpBatchStickersModal()" class="mui-btn mui-btn-contained-secondary" style="background:#0f172a; color:#ffffff; border:none; font-weight:800; font-size:13px; padding:9px 14px; border-radius:8px;">
-              🏷️ स्टिकर्स प्रिंट
-            </button>
-            <button type="button" onclick="switchNwbdcpSubtab('dispatch')" class="mui-btn mui-btn-contained-success" style="background:#16a34a; color:#fff; border:none; font-weight:800; font-size:13px; padding:9px 14px; border-radius:8px;">
+            <button type="button" onclick="switchNwbdcpSubtab('dispatch')" class="mui-btn mui-btn-contained-success" style="background:#16a34a; color:#fff; border:none; font-weight:800; font-size:13px; padding:9px 15px; border-radius:8px; white-space:nowrap;">
               ➕ नवीन नमुने पाठवा
             </button>
           </div>
         </div>
 
-        <!-- Dedicated Dispatched Date-wise Repeat / Reprint Bar -->
-        <div style="background:#f0f9ff; border:1.5px solid #0284c7; border-radius:12px; padding:14px 20px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; box-shadow:0 2px 8px rgba(2,132,199,0.06);">
+        <!-- Unified Pathvani Patr & Bottle Stickers Hub -->
+        <div style="background:#f0f9ff; border:1.5px solid #0284c7; border-radius:14px; padding:16px 20px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; box-shadow:0 2px 8px rgba(2,132,199,0.08);">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <label for="nwbdcpRegDispatchDateSelect" style="font-weight:800; font-size:13.5px; color:#0369a1; display:flex; align-items:center; gap:6px; white-space:nowrap;">
-              <span>📅 पाठवलेला दिनांक निवडून पुन्हा प्रिंट / डाऊनलोड करा:</span>
+            <label for="nwbdcpRegDispatchDateSelect" style="font-weight:800; font-size:13.5px; color:#0369a1; white-space:nowrap;">
+              📅 पाठवणी दिनांक / बॅच:
             </label>
-            <select id="nwbdcpRegDispatchDateSelect" class="filter-select" style="min-width:240px; font-weight:800; font-size:13px; color:#0369a1; border:2px solid #0284c7; background:#ffffff; padding:6px 12px; border-radius:8px;">
+            <select id="nwbdcpRegDispatchDateSelect" class="filter-select" onchange="updateNwbdcpRegSelectionBadge()" style="width:235px; flex:0 0 auto; font-weight:800; font-size:13px; color:#0369a1; border:2px solid #0284c7; background:#ffffff; padding:6px 12px; border-radius:8px;">
               <!-- Populated dynamically -->
             </select>
+            <span id="nwbdcpRegSelectedIndicator" style="font-size:12px; font-weight:800; color:#0f172a; background:#ffffff; border:1px solid #bae6fd; padding:5px 10px; border-radius:8px; white-space:nowrap;">
+              निवड: दिनांकाचे सर्व नमुने
+            </span>
+            <button type="button" id="nwbdcpRegClearSelectionBtn" onclick="clearNwbdcpRegisterSelection()" style="display:none; font-size:11.5px; font-weight:700; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; padding:5px 9px; border-radius:7px; cursor:pointer; white-space:nowrap;">
+              ✕ टिक क्लियर करा
+            </button>
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <button type="button" onclick="triggerNwbdcpCombinedPrintFromHistory('nwbdcpRegDispatchDateSelect')" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; font-weight:800; font-size:12.5px; padding:6px 12px; border-radius:8px;">
-              🖨️ एकत्रित प्रिंट
+            <button type="button" onclick="openNwbdcpGovLetterSmart()" class="mui-btn mui-btn-contained-secondary" style="background:#0369a1; color:#ffffff; border:none; font-weight:800; font-size:12.5px; padding:8px 14px; border-radius:8px; white-space:nowrap;">
+              📄 पाठवणी पत्र
             </button>
-            <button type="button" onclick="triggerNwbdcpGovLetterFromHistory('nwbdcpRegDispatchDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#0369a1; color:#ffffff; font-weight:800; font-size:12.5px; padding:6px 12px; border-radius:8px;">
-              📄 पत्र
+            <button type="button" onclick="openNwbdcpStickersSmart()" class="mui-btn mui-btn-contained-secondary" style="background:#0f172a; color:#ffffff; border:none; font-weight:800; font-size:12.5px; padding:8px 14px; border-radius:8px; white-space:nowrap;">
+              🏷️ स्टिकर्स प्रिंट
             </button>
-            <button type="button" onclick="triggerNwbdcpStickersFromHistory('nwbdcpRegDispatchDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#0f172a; color:#ffffff; font-weight:800; font-size:12.5px; padding:6px 12px; border-radius:8px;">
-              🏷️ स्टिकर्स
+            <button type="button" onclick="openNwbdcpCombinedSmart()" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; border:none; font-weight:800; font-size:12.5px; padding:8px 15px; border-radius:8px; box-shadow:0 2px 6px rgba(2,132,199,0.25); white-space:nowrap;">
+              🖨️ एकत्रित प्रिंट (पत्र + स्टिकर्स)
             </button>
-            <button type="button" onclick="triggerNwbdcpAddMoreToDate('nwbdcpRegDispatchDateSelect')" class="mui-btn mui-btn-contained-success" style="background:#16a34a; font-weight:800; font-size:12.5px; padding:6px 12px; border-radius:8px;" title="या दिनांकात आणखी नमुने जोडा">
-              ➕ आणखी नमुने जोडा
-            </button>
-            <button type="button" onclick="exportNwbdcpLetterWord('nwbdcpRegDispatchDateSelect')" class="mui-btn mui-btn-contained-secondary" style="background:#ffffff; color:#2563eb; border:1px solid #93c5fd; font-weight:800; font-size:12px; padding:6px 10px; border-radius:8px;" title="Word (.doc) फाईल डाऊनलोड करा">
+            <button type="button" onclick="exportNwbdcpLetterWord('SMART_REGISTER')" class="mui-btn mui-btn-contained-secondary" style="background:#ffffff; color:#2563eb; border:1px solid #93c5fd; font-weight:800; font-size:12.5px; padding:7px 12px; border-radius:8px; white-space:nowrap;" title="Word (.doc) फाईल डाऊनलोड करा">
               📄 Word (.doc)
+            </button>
+            <button type="button" onclick="triggerNwbdcpAddMoreToDate('nwbdcpRegDispatchDateSelect')" class="mui-btn mui-btn-contained-success" style="background:#16a34a; font-weight:800; font-size:12.5px; padding:8px 13px; border-radius:8px; white-space:nowrap;" title="या दिनांकात आणखी नमुने जोडा">
+              ➕ आणखी नमुने जोडा
             </button>
           </div>
         </div>
 
         <!-- Filter Controls for Register Table -->
-        <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:14px 18px; margin-bottom:18px; display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; align-items:end;">
+        <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:14px 18px; margin-bottom:16px; display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px; align-items:end;">
           <div>
-            <label style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">उपकेंद्र:</label>
+            <label for="nwbdcpRegFilterSubcenter" style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">उपकेंद्र:</label>
             <select id="nwbdcpRegFilterSubcenter" class="filter-select" onchange="filterNwbdcpRegisterTable()" style="width:100%;">
               <option value="ALL">-- सर्व उपकेंद्रे --</option>
             </select>
           </div>
           <div>
-            <label style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">गाव:</label>
+            <label for="nwbdcpRegFilterVillage" style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">गाव:</label>
             <select id="nwbdcpRegFilterVillage" class="filter-select" onchange="filterNwbdcpRegisterTable()" style="width:100%;">
               <option value="ALL">-- सर्व गावे --</option>
             </select>
           </div>
           <div>
-            <label style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">नमुना निकाल स्थिती:</label>
+            <label for="nwbdcpRegFilterStatus" style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">नमुना निकाल स्थिती:</label>
             <select id="nwbdcpRegFilterStatus" class="filter-select" onchange="filterNwbdcpRegisterTable()" style="width:100%;">
               <option value="ALL">-- सर्व स्थिती --</option>
               <option value="पाठविलेले">पाठविलेले (Dispatched)</option>
@@ -6857,8 +6898,13 @@
             </select>
           </div>
           <div>
-            <label style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">नमुना आयडी किंवा स्त्रोत शोधा:</label>
-            <input type="text" id="nwbdcpRegSearchInput" placeholder="Sample ID / Source..." oninput="filterNwbdcpRegisterTable()" class="mui-form-control" style="height:38px; font-size:13px;">
+            <label for="nwbdcpRegSearchInput" style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">नमुना आयडी किंवा स्त्रोत शोधा:</label>
+            <input type="text" id="nwbdcpRegSearchInput" placeholder="Sample ID / गाव / स्त्रोत..." oninput="filterNwbdcpRegisterTable()" class="mui-form-control" style="height:38px; font-size:13px;">
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <button type="button" onclick="clearNwbdcpRegisterFilters()" style="width:100%; height:38px; font-size:12.5px; font-weight:700; color:#475569; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:8px; cursor:pointer; white-space:nowrap;">
+              ✕ फिल्टर साफ करा
+            </button>
           </div>
         </div>
 
@@ -6869,18 +6915,18 @@
               <thead>
                 <tr>
                   <th style="width:40px; text-align:center;">
-                    <input type="checkbox" id="nwbdcpRegHeaderCheckbox" onchange="toggleAllNwbdcpRegCheckboxes(this.checked)">
+                    <input type="checkbox" id="nwbdcpRegHeaderCheckbox" onchange="toggleAllNwbdcpRegCheckboxes(this.checked)" aria-label="सर्व दृश्यमान नोंदी निवडा">
                   </th>
-                  <th style="width:60px; text-align:center;">अ.क्र.</th>
-                  <th>नमुना आयडी (Sample ID)</th>
-                  <th>पाठवणी दिनांक</th>
-                  <th>उपकेंद्र</th>
-                  <th>गाव</th>
-                  <th>जलस्त्रोताचे नाव (Source)</th>
-                  <th>प्रकार</th>
-                  <th>मालकी</th>
-                  <th>निकाल / स्थिती</th>
-                  <th style="text-align:center; width:200px;">प्रिंट / कृती</th>
+                  <th style="width:58px; text-align:center; white-space:nowrap;">अ.क्र.</th>
+                  <th style="white-space:nowrap;">नमुना आयडी (Sample ID)</th>
+                  <th style="white-space:nowrap;">पाठवणी दिनांक</th>
+                  <th style="white-space:nowrap;">उपकेंद्र</th>
+                  <th style="white-space:nowrap;">गाव</th>
+                  <th style="min-width:230px;">जलस्त्रोताचे नाव (Source)</th>
+                  <th style="min-width:130px;">प्रकार</th>
+                  <th style="white-space:nowrap;">मालकी</th>
+                  <th style="white-space:nowrap;">निकाल / स्थिती</th>
+                  <th style="text-align:center; width:195px; white-space:nowrap;">प्रिंट / कृती</th>
                 </tr>
               </thead>
               <tbody id="nwbdcpRegisterTableBody">
@@ -20070,23 +20116,41 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         .deleteBatchDengueEntries(targetIds);
     }
 
+    function formatDengueDateHyphen(val, fallback = '-') {
+      if (!val) return fallback;
+      const s = String(val).trim();
+      const isoM = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoM) return `${String(isoM[3]).padStart(2, '0')}-${String(isoM[2]).padStart(2, '0')}-${isoM[1]}`;
+      const dmyM = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (dmyM) return `${String(dmyM[1]).padStart(2, '0')}-${String(dmyM[2]).padStart(2, '0')}-${dmyM[3]}`;
+      return s;
+    }
+
+    function escapeDengueHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     function printSingleNivSheet(id) {
       google.script.run
         .withSuccessHandler(res => {
           if (res && res.success && res.html) {
             openPrintHtml(res.html, 'NIV पुणे केस हिस्ट्री शीट');
           } else {
-            alert('⚠️ केस शीट तयार होऊ शकली नाही: ' + (res ? res.message : ''));
+            showToast('⚠️ केस शीट तयार होऊ शकली नाही: ' + (res ? res.message : ''), 'error');
           }
         })
-        .withFailureHandler(err => alert('एरर: ' + err.message))
+        .withFailureHandler(err => showToast('⚠️ एरर: ' + err.message, 'error'))
         .generateNivCaseHistorySheets(id);
     }
 
     function printSelectedNivSheets() {
       const checkedBoxes = document.querySelectorAll('.dg-row-cb:checked');
       if (checkedBoxes.length === 0) {
-        alert('कृपया किमान एका रुग्णाची निवड करा.');
+        showToast('कृपया किमान एका रुग्णाची निवड करा.', 'error');
         return;
       }
       const ids = Array.from(checkedBoxes).map(cb => cb.value);
@@ -20095,10 +20159,10 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           if (res && res.success && res.html) {
             openPrintHtml(res.html, `NIV केस शीट्स (${ids.length} रुग्ण)`);
           } else {
-            alert('⚠️ केस शीट्स तयार होऊ शकल्या नाहीत: ' + (res ? res.message : ''));
+            showToast('⚠️ केस शीट्स तयार होऊ शकल्या नाहीत: ' + (res ? res.message : ''), 'error');
           }
         })
-        .withFailureHandler(err => alert('एरर: ' + err.message))
+        .withFailureHandler(err => showToast('⚠️ एरर: ' + err.message, 'error'))
         .generateNivCaseHistorySheets(ids);
     }
 
@@ -20106,19 +20170,19 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const dateVal = document.getElementById('dgLetterDateSelect')?.value;
       const outwardVal = document.getElementById('dgLetterOutwardNo')?.value || '';
       if (!dateVal) {
-        alert('कृपया नमुना दिनांक निवडा.');
+        showToast('कृपया नमुना दिनांक निवडा.', 'error');
         return;
       }
 
       google.script.run
         .withSuccessHandler(res => {
           if (res && res.success && res.html) {
-            openPrintHtml(res.html, `GMC लातूर पत्र (${dateVal})`);
+            openPrintHtml(res.html, `GMC लातूर पत्र (${formatDengueDateHyphen(dateVal, dateVal)})`);
           } else {
-            alert('⚠️ पत्र तयार होऊ शकले नाही: ' + (res ? res.message : ''));
+            showToast('⚠️ पत्र तयार होऊ शकले नाही: ' + (res ? res.message : ''), 'error');
           }
         })
-        .withFailureHandler(err => alert('एरर: ' + err.message))
+        .withFailureHandler(err => showToast('⚠️ एरर: ' + err.message, 'error'))
         .generateGmcForwardingLetter(dateVal, outwardVal);
     }
 
@@ -20127,12 +20191,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       google.script.run
         .withSuccessHandler(res => {
           if (res && res.success && res.html) {
-            openPrintHtml(res.html, 'NIV केस हिस्ट्री शीट्स');
+            openPrintHtml(res.html, 'NIV पुणे केस हिस्ट्री शीट्स');
           } else {
-            alert('⚠️ केस शीट्स तयार होऊ शकल्या नाहीत: ' + (res ? res.message : ''));
+            showToast('⚠️ केस शीट्स तयार होऊ शकल्या नाहीत: ' + (res ? res.message : ''), 'error');
           }
         })
-        .withFailureHandler(err => alert('एरर: ' + err.message))
+        .withFailureHandler(err => showToast('⚠️ एरर: ' + err.message, 'error'))
         .generateNivCaseHistorySheets(selVal);
     }
 
@@ -20147,64 +20211,79 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
-      const list = mDengueData.filter(e => e.dateCollection === dateVal);
+      const list = mDengueData.filter(e => !dateVal || dateVal === 'All' || e.dateCollection === dateVal);
       if (list.length === 0) {
-        container.innerHTML = `<p style="text-align:center; color:#e53e3e; padding:30px;">दिनांक ${dateVal} साठी कोणतेही नमुने सापडले नाहीत.</p>`;
+        container.innerHTML = `<p style="text-align:center; color:#e53e3e; padding:30px;">दिनांक ${escapeDengueHtml(dateVal)} साठी कोणतेही नमुने सापडले नाहीत.</p>`;
         return;
       }
 
-      const displayDate = dateVal.split('-').reverse().join('-');
-      let rowsHtml = '';
-      list.forEach((p, idx) => {
-        rowsHtml += `
+      const baseDate = dateVal === 'All' ? (list[0].dateCollection || '') : dateVal;
+      const displayDate = formatDengueDateHyphen(baseDate, '-');
+      const yearMatch = displayDate.match(/(\d{4})$/);
+      const docYear = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
+      const rawOut = outwardVal ? String(outwardVal).trim() : '';
+      let outwardDisplay = '';
+      if (!rawOut) {
+        outwardDisplay = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/${docYear}`;
+      } else if (/^\/?\d{4}$/.test(rawOut)) {
+        outwardDisplay = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/${escapeDengueHtml(rawOut.replace(/^\//, ''))}`;
+      } else if (/\/\d{4}$/.test(rawOut)) {
+        outwardDisplay = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/ ${escapeDengueHtml(rawOut)}`;
+      } else {
+        outwardDisplay = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/ ${escapeDengueHtml(rawOut)} /${docYear}`;
+      }
+
+      const rowsHtml = list.map((p, idx) => {
+        const pDate = p.dateCollection ? formatDengueDateHyphen(p.dateCollection, displayDate) : displayDate;
+        return `
           <tr>
-            <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center;">${idx + 1}</td>
-            <td style="border:1px solid #1a202c; padding:8px 12px; font-weight:700; text-transform:uppercase;">${p.patientName}</td>
-            <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center; font-weight:600;">${p.village}</td>
-            <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center;">${p.age}</td>
-            <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center; text-transform:uppercase;">${p.sex}</td>
-            <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center;">${displayDate}</td>
+            <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${idx + 1}</td>
+            <td style="border:1.25px solid #111827; padding:9px 10px; text-align:center; vertical-align:middle; font-weight:700; text-transform:uppercase; line-height:1.45;">${escapeDengueHtml(p.patientName || '')}</td>
+            <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; font-weight:600;">${escapeDengueHtml(p.village || '-')}</td>
+            <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${escapeDengueHtml(p.age ?? '-')}</td>
+            <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; text-transform:uppercase;">${escapeDengueHtml(p.sex || '-')}</td>
+            <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${escapeDengueHtml(pDate)}</td>
           </tr>
         `;
-      });
+      }).join('');
 
       container.innerHTML = `
-        <div style="max-width:800px; margin:0 auto; font-family:'Poppins', Arial, sans-serif; color:#1a202c; line-height:1.6; font-size:13.5px;">
-          <div style="text-align:center; margin-bottom:20px;">
-            <h2 style="font-size:20px; font-weight:800; margin:0 0 4px 0; color:#1a202c;">महाराष्ट्र शासन</h2>
-            <h3 style="font-size:16px; font-weight:700; margin:0; text-decoration:underline; color:#2d3748;">प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर</h3>
+        <div style="max-width:780px; margin:0 auto; padding:12px 18px; font-family:'Poppins', 'Noto Sans Devanagari', Arial, sans-serif; color:#111827; line-height:1.6; font-size:13.5px; background:#ffffff;">
+          <div style="text-align:center; margin-bottom:22px;">
+            <h2 style="font-size:21px; font-weight:800; margin:0 0 4px 0; color:#111827;">महाराष्ट्र शासन</h2>
+            <h3 style="font-size:16px; font-weight:700; margin:0; text-decoration:underline; text-underline-offset:4px; color:#111827;">प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर</h3>
           </div>
 
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; font-size:13.5px; font-weight:600;">
-            <div>जा.क्र. प्राआकें/भादा/डेंगी-नमुने/ <b>${outwardVal ? outwardVal + ' ' : '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}</b> /2026</div>
-            <div>दिनांक: <b>${displayDate}</b></div>
+          <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:22px; font-size:13.5px; font-weight:700; flex-wrap:wrap; gap:8px;">
+            <div>${outwardDisplay}</div>
+            <div>दिनांक: ${escapeDengueHtml(displayDate)}</div>
           </div>
 
-          <div style="margin-bottom:18px; font-size:14px; line-height:1.6;">
+          <div style="margin-bottom:20px; font-size:13.5px; line-height:1.65;">
             प्रति,<br>
             <b>प्रयोगशाळा अधिकारी,</b><br>
             शासकीय वैद्यकीय महाविद्यालय (GMC),<br>
             लातूर.
           </div>
 
-          <div style="margin-bottom:18px; font-size:14.5px; font-weight:700; text-align:center;">
+          <div style="margin-bottom:20px; font-size:14px; font-weight:700; text-align:center;">
             विषय : डेंगी व चिकनगुनिया सिरम नमुने तपासणीसाठी पाठविणेबाबत.
           </div>
 
-          <div style="margin-bottom:20px; font-size:13.5px; line-height:1.8; text-align:justify; text-indent:40px;">
-            महोदय,<br>
-            उपरोक्त विषयी विनंती की, प्राथमिक आरोग्य केंद्र भादा अंतर्गत खालील रुग्णांचे डेंगी व चिकनगुनिया संशयित सिरम नमुने तपासणीसाठी या पत्रासोबत पाठविण्यात येत आहेत. तरी कृपया सदर नमुने तपासून अहवाल मिळावा, ही विनंती.
+          <div style="margin-bottom:24px; font-size:13.5px; line-height:1.75; text-align:justify;">
+            <div style="padding-left:42px;">महोदय,</div>
+            <div>उपरोक्त विषयी विनंती की, प्राथमिक आरोग्य केंद्र भादा अंतर्गत खालील रुग्णांचे डेंगी व चिकनगुनिया संशयित सिरम नमुने तपासणीसाठी या पत्रासोबत पाठविण्यात येत आहेत. तरी कृपया सदर नमुने तपासून अहवाल मिळावा, ही विनंती.</div>
           </div>
 
-          <table style="width:100%; border-collapse:collapse; margin-bottom:35px; font-size:13px;">
+          <table style="width:100%; border-collapse:collapse; margin-bottom:44px; font-size:13px;">
             <thead>
-              <tr style="background:#f1f5f9;">
-                <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:50px;">अ.क्र.</th>
-                <th style="border:1px solid #1a202c; padding:8px 12px; text-align:center;">रुग्णाचे नाव</th>
-                <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:110px;">गाव</th>
-                <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:60px;">वय</th>
-                <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:90px;">लिंग</th>
-                <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:150px;">नमुना घेतल्याचा दिनांक</th>
+              <tr style="background:#ffffff;">
+                <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:54px; font-weight:700; background:#ffffff;">अ.क्र.</th>
+                <th style="border:1.25px solid #111827; padding:9px 10px; text-align:center; vertical-align:middle; width:130px; font-weight:700; background:#ffffff;">रुग्णाचे<br>नाव</th>
+                <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:105px; font-weight:700; background:#ffffff;">गाव</th>
+                <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:58px; font-weight:700; background:#ffffff;">वय</th>
+                <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:88px; font-weight:700; background:#ffffff;">लिंग</th>
+                <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:155px; font-weight:700; background:#ffffff;">नमुना घेतल्याचा दिनांक</th>
               </tr>
             </thead>
             <tbody>
@@ -20212,11 +20291,11 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             </tbody>
           </table>
 
-          <div style="display:flex; justify-content:flex-end; margin-top:40px; text-align:right;">
-            <div style="line-height:1.6; font-size:13.5px;">
+          <div style="display:flex; justify-content:flex-end; margin-top:48px; text-align:right;">
+            <div style="line-height:1.65; font-size:13.5px;">
               <div style="font-weight:700;">वैद्यकीय अधिकारी</div>
-              <div style="font-weight:700; margin-top:3px;">Dr. Patil S.S.</div>
-              <div style="color:#2d3748;">प्राथमिक आरोग्य केंद्र, भादा</div>
+              <div style="font-weight:700; margin-top:2px;">Dr. Patil S.S.</div>
+              <div style="color:#111827;">प्राथमिक आरोग्य केंद्र, भादा</div>
             </div>
           </div>
         </div>
@@ -20232,7 +20311,9 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (selVal.startsWith('DENGUE_')) {
         list = list.filter(e => e.id === selVal);
       } else if (selVal !== 'All') {
-        list = list.filter(e => e.dateCollection === selVal);
+        const byId = list.find(e => e.id === selVal);
+        if (byId) list = [byId];
+        else list = list.filter(e => e.dateCollection === selVal);
       }
 
       if (list.length === 0) {
@@ -20240,116 +20321,156 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
-      // Display the first matching patient as live interactive preview
-      const p = list[0];
-      const dateOnsetFmt = p.dateOnset ? p.dateOnset.split('-').reverse().join('-') : '-';
-      const dateCollFmt = p.dateCollection ? p.dateCollection.split('-').reverse().join('-') : '-';
+      const sheetsHtml = list.map((p, index) => {
+        const dateCollFmt = formatDengueDateHyphen(p.dateCollection, '-');
+        const dateOnsetFmt = p.dateOnset ? formatDengueDateHyphen(p.dateOnset, dateCollFmt) : dateCollFmt;
+        const fFever = p.clinicalFever != null && p.clinicalFever !== '' ? p.clinicalFever : 1;
+        const fHead = p.clinicalHeadache != null && p.clinicalHeadache !== '' ? p.clinicalHeadache : 0;
+        const fBody = p.clinicalBodyache != null && p.clinicalBodyache !== '' ? p.clinicalBodyache : 0;
+        const fJoint = p.clinicalJointPain != null && p.clinicalJointPain !== '' ? p.clinicalJointPain : 0;
+        const fRetro = p.clinicalRetroOrbitalPain != null && p.clinicalRetroOrbitalPain !== '' ? p.clinicalRetroOrbitalPain : 0;
+        const fRash = p.clinicalRash != null && p.clinicalRash !== '' ? p.clinicalRash : 0;
 
-      container.innerHTML = `
-        <div style="max-width:800px; margin:0 auto; font-family:'Poppins', Arial, sans-serif; font-size:13.5px; line-height:1.7; color:#1a202c; border:1px solid #e2e8f0; padding:24px; border-radius:8px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #dd6b20; padding-bottom:8px; margin-bottom:14px;">
-            <span style="font-size:12px; font-weight:700; color:#c05621;">प्रिव्ह्यू: रुग्ण १ / ${list.length} (${p.patientName})</span>
-            <button type="button" class="btn-primary" style="padding:6px 14px; font-size:12px; background:#2b6cb0;" onclick="printNivSheetsDirect()">
-              🖨️ सर्व ${list.length} शीट्स प्रिंट करा
-            </button>
-          </div>
+        return `
+          <div class="niv-preview-card" style="max-width:780px; margin:0 auto ${index < list.length - 1 ? '28px' : '0'} auto; font-family:'Poppins', 'Noto Sans Devanagari', Arial, sans-serif; font-size:13.5px; line-height:1.68; color:#111827; border:1px solid #cbd5e1; padding:22px 26px; border-radius:8px; background:#ffffff;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #e2e8f0; padding-bottom:8px; margin-bottom:16px; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:12px; font-weight:700; color:#1e40af;">शीट ${index + 1} / ${list.length} — ${escapeDengueHtml(p.patientName || '')}</span>
+              <button type="button" class="sheet-btn" style="padding:5px 12px; font-size:12px; background:#2b6cb0; color:#ffffff;" onclick="printSingleNivSheet('${escapeDengueHtml(p.id)}')">
+                🖨️ ही शीट प्रिंट करा
+              </button>
+            </div>
 
-          <div style="text-align:center; margin-bottom:18px; line-height:1.4;">
-            <h2 style="font-size:18px; font-weight:800; margin:0; color:#1a202c;">National Institute of Virology</h2>
-            <div style="font-size:12px; font-weight:600; margin-top:2px; color:#4a5568;">20 A Dr. Ambedkar Road Post Box No 11 Pune 411 001</div>
-            <div style="font-size:14px; font-weight:700; margin-top:6px; text-decoration:underline; color:#1a202c;">Case history sheet for Dengue / Chikungunya fever</div>
-          </div>
+            <div style="text-align:center; margin-bottom:18px; line-height:1.4;">
+              <h2 style="font-size:18px; font-weight:800; margin:0; color:#111827;">National Institute of Virology</h2>
+              <div style="font-size:12.5px; font-weight:500; margin-top:2px; color:#4b5563;">20 A Dr. Ambedkar Road Post Box No 11 Pune 411 001</div>
+              <div style="font-size:14.5px; font-weight:700; margin-top:6px; text-decoration:underline; text-underline-offset:3px; color:#111827;">Case history sheet for Dengue / Chikungunya fever</div>
+            </div>
 
-          <div style="font-weight:700; text-decoration:underline; margin-bottom:12px;">Information Required to Accompany Specimen:-</div>
+            <div style="font-weight:700; text-decoration:underline; text-underline-offset:3px; margin-bottom:14px; font-size:13.5px;">Information Required to Accompany Specimen:-</div>
 
-          <div style="margin-bottom:8px; display:flex; align-items:baseline; border-bottom:1px solid #edf2f7; padding-bottom:4px;">
-            <span style="font-weight:700; min-width:240px;">1. Full name of patient :-</span>
-            <span style="font-weight:700; text-transform:uppercase; font-size:14px;">${p.patientName}</span>
-          </div>
+            <div style="margin-bottom:10px; display:flex; align-items:baseline; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+              <span style="font-weight:700; min-width:240px;">1. Full name of patient :-</span>
+              <span style="font-weight:700; text-transform:uppercase; font-size:14px; letter-spacing:0.02em;">${escapeDengueHtml(p.patientName || '')}</span>
+            </div>
 
-          <div style="margin-bottom:8px; border-bottom:1px solid #edf2f7; padding-bottom:4px;">
-            <div style="font-weight:700;">2. Residential address of patient <span style="font-weight:normal;">(Mobile:- <b>${p.mobile || '-'}</b>)</span></div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px; padding-left:20px;">
-              <div>A. House No :- <b>${p.houseNo || '-'}</b></div>
-              <div>B. Village :- <b>${p.village}</b></div>
-              <div>C. Taluka :- <u>${p.taluka || 'AUSA'}</u></div>
-              <div>D. District :- <u>${p.district || 'LATUR'}</u></div>
+            <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+              <div style="font-weight:700;">2. Residential address of patient <span style="font-weight:normal;">(Mobile:- <b>${escapeDengueHtml(p.mobile || '-')}</b>)</span></div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px; padding-left:22px;">
+                <div>A. House No :- <b>${escapeDengueHtml(p.houseNo || '-')}</b></div>
+                <div>B. Village :- <b>${escapeDengueHtml(p.village || '-')}</b></div>
+                <div>C. Taluka :- <u>${escapeDengueHtml(p.taluka || 'AUSA')}</u></div>
+                <div>D. District :- <u>${escapeDengueHtml(p.district || 'LATUR')}</u></div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+              <div style="font-weight:700;">3. Hospital address :- <span style="font-weight:600; text-decoration:underline; text-underline-offset:3px;">${escapeDengueHtml(p.hospitalAddress || 'प्राथमिक आरोग्य केंद्र भादा')}</span></div>
+              <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:8px; margin-top:4px; padding-left:22px;">
+                <div>A. Patient Reg No :- <u><b>${escapeDengueHtml(p.patientRegNo || '-')}</b></u></div>
+                <div>B. Ward No :- <b>${escapeDengueHtml(p.wardNo || '--')}</b></div>
+                <div>C. Bed No :- <b>${escapeDengueHtml(p.bedNo || '--')}</b></div>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+              <div><b>4. Age :-</b> <u>${escapeDengueHtml(p.age ?? '-')}</u></div>
+              <div><b>5. Sex :-</b> <u>${escapeDengueHtml(String(p.sex || '-').toUpperCase())}</u></div>
+            </div>
+
+            <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+              <b>6. Date Of Onset of First Symptom :-</b> <u>${escapeDengueHtml(dateOnsetFmt)}</u>
+            </div>
+
+            <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+              <b>7. Nature of sample Serum/Blood/CSF :-</b> <u>${escapeDengueHtml(p.sampleNature || 'Serum')}</u>
+            </div>
+
+            <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+              <b>8. Date of sample collection :-</b> <u>${escapeDengueHtml(dateCollFmt)}</u>
+            </div>
+
+            <div style="margin-bottom:12px; border-bottom:1px solid #e5e7eb; padding-bottom:8px;">
+              <div style="font-weight:700; margin-bottom:4px;">9. Clinical finding</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; padding-left:22px;">
+                <div>1. Fever :- <u><b>${escapeDengueHtml(fFever)}</b> Days</u></div>
+                <div>2. Headache :- <u><b>${escapeDengueHtml(fHead)}</b> Days</u></div>
+                <div>3. Bodyache :- <u><b>${escapeDengueHtml(fBody)}</b> Days</u></div>
+                <div>4. Joint Pain :- <u><b>${escapeDengueHtml(fJoint)}</b> Days</u></div>
+                <div>5. Retro Orbital Pain :- <u><b>${escapeDengueHtml(fRetro)}</b> Days</u></div>
+                <div>6. Rash :- <u><b>${escapeDengueHtml(fRash)}</b> Days</u></div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:28px;">
+              <div style="font-weight:700;">10. Haemorrhagic Manifestation :- <u>${escapeDengueHtml(p.haemorrhagic || 'No')}</u></div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; padding-left:22px; margin-top:6px;">
+                <div>a. Hematemesis :- ${p.haemHematemesis ? `<u>${escapeDengueHtml(p.haemHematemesis)}</u>` : '_______________'}</div>
+                <div>b. Epistaxis :- ${p.haemEpistaxis ? `<u>${escapeDengueHtml(p.haemEpistaxis)}</u>` : '_______________'}</div>
+                <div>c. Melena :- ${p.haemMelena ? `<u>${escapeDengueHtml(p.haemMelena)}</u>` : '_______________'}</div>
+                <div>d. ${p.haemOther ? `<u>${escapeDengueHtml(p.haemOther)}</u>` : '__________________________'}</div>
+              </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; margin-top:36px; text-align:right;">
+              <div style="line-height:1.55; font-size:13px;">
+                <div style="font-weight:700;">Signature of Medical Officer</div>
+                <div style="font-weight:700; margin-top:2px;">${escapeDengueHtml(p.doctorName || 'Dr. Patil S.S.')}</div>
+                <div>Mobile No: <b>${escapeDengueHtml(p.doctorMobile || '9689686901')}</b></div>
+                <div style="color:#64748b; font-size:12px; margin-top:2px;">(Seal / Stamp)</div>
+              </div>
             </div>
           </div>
+        `;
+      }).join('');
 
-          <div style="margin-bottom:8px; border-bottom:1px solid #edf2f7; padding-bottom:4px;">
-            <div style="font-weight:700;">3. Hospital address :- <span style="font-weight:600; text-decoration:underline;">${p.hospitalAddress || 'प्राथमिक आरोग्य केंद्र भादा'}</span></div>
-            <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:6px; margin-top:4px; padding-left:20px;">
-              <div>A. Patient Reg No :- <u><b>${p.patientRegNo || '-'}</b></u></div>
-              <div>B. Ward No :- <b>${p.wardNo || '--'}</b></div>
-              <div>C. Bed No :- <b>${p.bedNo || '--'}</b></div>
-            </div>
-          </div>
-
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:8px; border-bottom:1px solid #edf2f7; padding-bottom:4px;">
-            <div><b>4. Age :-</b> <u>${p.age}</u></div>
-            <div><b>5. Sex :-</b> <u>${p.sex}</u></div>
-          </div>
-
-          <div style="margin-bottom:8px; border-bottom:1px solid #edf2f7; padding-bottom:4px;">
-            <b>6. Date Of Onset of First Symptom :-</b> <u>${dateOnsetFmt}</u>
-          </div>
-
-          <div style="margin-bottom:8px; border-bottom:1px solid #edf2f7; padding-bottom:4px;">
-            <b>7. Nature of sample Serum/Blood/CSF :-</b> <u>${p.sampleNature || 'Serum'}</u>
-          </div>
-
-          <div style="margin-bottom:8px; border-bottom:1px solid #edf2f7; padding-bottom:4px;">
-            <b>8. Date of sample collection :-</b> <u>${dateCollFmt}</u>
-          </div>
-
-          <div style="margin-bottom:10px; border-bottom:1px solid #edf2f7; padding-bottom:6px;">
-            <div style="font-weight:700; margin-bottom:3px;">9. Clinical finding</div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; padding-left:20px;">
-              <div>1. Fever :- <u><b>${p.clinicalFever ?? 1}</b> Days</u></div>
-              <div>2. Headache :- <u><b>${p.clinicalHeadache ?? 0}</b> Days</u></div>
-              <div>3. Bodyache :- <u><b>${p.clinicalBodyache ?? 0}</b> Days</u></div>
-              <div>4. Joint Pain :- <u><b>${p.clinicalJointPain ?? 0}</b> Days</u></div>
-              <div>5. Retro Orbital Pain :- <u><b>${p.clinicalRetroOrbitalPain ?? 0}</b> Days</u></div>
-              <div>6. Rash :- <u><b>${p.clinicalRash ?? 0}</b> Days</u></div>
-            </div>
-          </div>
-
-          <div style="margin-bottom:20px;">
-            <div style="font-weight:700;">10. Haemorrhagic Manifestation :- <u>${p.haemorrhagic || 'No'}</u></div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-left:20px; margin-top:4px;">
-              <div>a. Hematemesis :- ${p.haemHematemesis ? `<u>${p.haemHematemesis}</u>` : '_______________'}</div>
-              <div>b. Epistaxis :- ${p.haemEpistaxis ? `<u>${p.haemEpistaxis}</u>` : '_______________'}</div>
-              <div>c. Melena :- ${p.haemMelena ? `<u>${p.haemMelena}</u>` : '_______________'}</div>
-              <div>d. ${p.haemOther ? `<u>${p.haemOther}</u>` : '__________________________'}</div>
-            </div>
-          </div>
-
-          <div style="display:flex; justify-content:flex-end; margin-top:30px; text-align:right;">
-            <div style="line-height:1.5; font-size:13px;">
-              <div style="font-weight:700;">Signature of Medical Officer</div>
-              <div style="font-weight:700; margin-top:2px;">${p.doctorName || 'Dr. Patil S.S.'}</div>
-              <div>Mobile No: <b>${p.doctorMobile || '9689686901'}</b></div>
-              <div style="color:#718096; font-size:11.5px;">(Seal / Stamp)</div>
-            </div>
-          </div>
-        </div>
-      `;
+      container.innerHTML = sheetsHtml;
     }
 
+    let activeDengueBlobUrl = null;
     function openPrintHtml(htmlContent, title) {
       if (!htmlContent) return;
+      if (activeDengueBlobUrl) {
+        try { URL.revokeObjectURL(activeDengueBlobUrl); } catch (e) {}
+        activeDengueBlobUrl = null;
+      }
       const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
       const blobUrl = URL.createObjectURL(blob);
+      activeDengueBlobUrl = blobUrl;
+
+      const modal = document.getElementById('denguePrintPreviewModal');
+      const iframe = document.getElementById('denguePrintPreviewIframe');
+      const titleEl = document.getElementById('denguePrintModalTitle');
+      const newTabLink = document.getElementById('denguePrintModalNewTab');
+
+      if (modal && iframe) {
+        if (titleEl) titleEl.textContent = title || 'प्रिंट प्रिव्ह्यू';
+        if (newTabLink) newTabLink.href = blobUrl;
+        iframe.srcdoc = htmlContent;
+        modal.style.display = 'flex';
+      } else {
+        showToast(`✅ ${title || 'अहवाल'} प्रिंटसाठी तयार आहे.`, 'success');
+      }
+    }
+
+    function printDengueModalFrame() {
+      const iframe = document.getElementById('denguePrintPreviewIframe');
+      if (!iframe || !iframe.contentWindow) return;
       try {
-        const win = window.open(blobUrl, '_blank');
-        if (!win || win.closed || typeof win.closed === 'undefined') {
-          // If popup blocked, create modal link
-          alert(`✅ ${title} तयार झाले आहे. कृपया नवीन टॅबमध्ये उघडा.`);
-          window.location.href = blobUrl;
-        }
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
       } catch (e) {
-        window.open(blobUrl, '_blank');
+        showToast('⚠️ प्रिंट डायलॉग उघडता आला नाही. कृपया "नवीन टॅबमध्ये उघडा" वापरा.', 'error');
+      }
+    }
+
+    function closeDenguePrintModal() {
+      const modal = document.getElementById('denguePrintPreviewModal');
+      const iframe = document.getElementById('denguePrintPreviewIframe');
+      if (modal) modal.style.display = 'none';
+      if (iframe) iframe.srcdoc = '';
+      if (activeDengueBlobUrl) {
+        try { URL.revokeObjectURL(activeDengueBlobUrl); } catch (e) {}
+        activeDengueBlobUrl = null;
       }
     }
 
@@ -22243,6 +22364,10 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         regVEl.innerHTML = '<option value="ALL">-- सर्व गावे --</option>' + 
           vList.map(v => `<option value="${v.villageName}">${v.villageName}</option>`).join('');
       }
+
+      if (document.getElementById('nwbdcpPaneDispatch')?.style.display === 'block' && typeof renderNwbdcpDispatchSection === 'function') {
+        renderNwbdcpDispatchSection();
+      }
     }
 
     function onNwbdcpSrcFilterSubcenterChange(scName) {
@@ -22279,6 +22404,9 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           if (res && res.success) {
             nwbdcpWaterSourcesList = res.sources || [];
             filterNwbdcpSourcesTable();
+            if (typeof renderNwbdcpDispatchSourcesList === 'function') {
+              renderNwbdcpDispatchSourcesList();
+            }
           }
         })
         .catch(err => console.warn('Error loading water sources:', err));
@@ -22441,7 +22569,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const location = document.getElementById('nwbdcpSrcModalLocation').value;
 
       if (!sourceName || !sourceName.trim()) {
-        alert('⚠️ कृपया जलस्त्रोताचे नाव प्रविष्ट करा.');
+        showToast('⚠️ कृपया जलस्त्रोताचे नाव प्रविष्ट करा.', 'error');
         return;
       }
 
@@ -22474,10 +22602,10 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           closeNwbdcpAddSourceModal();
           loadNwbdcpWaterSources();
         } else {
-          alert('⚠️ एरर: ' + (res.error || res.message));
+          showToast('⚠️ एरर: ' + (res.error || res.message), 'error');
         }
       })
-      .catch(err => alert('⚠️ नेटवर्क त्रुटी: ' + err.message));
+      .catch(err => showToast('⚠️ नेटवर्क त्रुटी: ' + err.message, 'error'));
     }
 
     function toggleNwbdcpSourceStatusClient(id) {
@@ -22533,7 +22661,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           showToast(res.message);
           loadNwbdcpWaterSources();
         } else {
-          alert(res.message || res.error || 'हटवता आले नाही.');
+          showToast(res.message || res.error || 'हटवता आले नाही.', 'error');
         }
       });
     }
@@ -22544,82 +22672,161 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     let selectedDispatchSubcenters = new Set();
     let selectedDispatchVillages = new Set();
     let selectedDispatchSources = new Set();
+    let nwbdcpDispatchInitialized = false;
+
+    function pruneStaleNwbdcpDispatchSources() {
+      const validSourceIds = new Set(
+        nwbdcpWaterSourcesList
+          .filter(s =>
+            s.status === 'Active' &&
+            selectedDispatchSubcenters.has(s.subcenter) &&
+            selectedDispatchVillages.has(s.village)
+          )
+          .map(s => s.id)
+      );
+      selectedDispatchSources.forEach(id => {
+        if (!validSourceIds.has(id)) selectedDispatchSources.delete(id);
+      });
+    }
+
+    function updateNwbdcpDispatchSubcenterCountBadge() {
+      const scList = nwbdcpMasterData.subcenters || [];
+      const el = document.getElementById('nwbdcpDispatchScCount');
+      if (el) {
+        const selected = scList.filter(sc => selectedDispatchSubcenters.has(sc.name)).length;
+        el.innerText = `${selected}/${scList.length}`;
+      }
+    }
+
+    function updateNwbdcpDispatchVillageCountBadge(filteredVillages) {
+      const list = filteredVillages || nwbdcpMasterData.villages.filter(v => selectedDispatchSubcenters.has(v.subcenter));
+      const el = document.getElementById('nwbdcpDispatchVillageCount');
+      if (el) {
+        const selected = list.filter(v => selectedDispatchVillages.has(v.villageName)).length;
+        el.innerText = `${selected}/${list.length}`;
+      }
+    }
 
     function renderNwbdcpDispatchSection() {
-      // 1. Render Subcenters Checkboxes
       const scList = nwbdcpMasterData.subcenters || [];
       const scContainer = document.getElementById('nwbdcpDispatchSubcenterList');
-      if (scContainer) {
-        if (selectedDispatchSubcenters.size === 0) {
-          scList.forEach(sc => selectedDispatchSubcenters.add(sc.name));
-        }
-        scContainer.innerHTML = scList.map(sc => `
-          <label style="font-size:12.5px; font-weight:700; color:#334155; display:flex; align-items:center; gap:6px; background:#f8fafc; padding:6px 10px; border-radius:6px; border:1px solid #e2e8f0; cursor:pointer;">
-            <input type="checkbox" value="${sc.name}" ${selectedDispatchSubcenters.has(sc.name) ? 'checked' : ''} onchange="onNwbdcpDispatchSubcenterCheckboxChange(this)">
-            <span>${sc.name}</span>
-          </label>
-        `).join('');
+
+      if (!nwbdcpDispatchInitialized && scList.length > 0) {
+        scList.forEach(sc => selectedDispatchSubcenters.add(sc.name));
+        nwbdcpMasterData.villages
+          .filter(v => selectedDispatchSubcenters.has(v.subcenter))
+          .forEach(v => selectedDispatchVillages.add(v.villageName));
+        nwbdcpDispatchInitialized = true;
       }
 
-      // 2. Render Villages Checkboxes
+      if (scContainer) {
+        scContainer.innerHTML = scList.length > 0
+          ? scList.map(sc => {
+              const checked = selectedDispatchSubcenters.has(sc.name);
+              return `
+                <label style="font-size:12.5px; font-weight:700; color:${checked ? '#0369a1' : '#334155'}; display:flex; align-items:center; gap:6px; background:${checked ? '#f0f9ff' : '#f8fafc'}; padding:6px 10px; border-radius:7px; border:1px solid ${checked ? '#7dd3fc' : '#e2e8f0'}; cursor:pointer;">
+                  <input type="checkbox" value="${sc.name}" ${checked ? 'checked' : ''} onchange="onNwbdcpDispatchSubcenterCheckboxChange(this)">
+                  <span>${sc.name}</span>
+                </label>
+              `;
+            }).join('')
+          : `<div style="grid-column:1/-1; text-align:center; padding:16px; color:#64748b; font-size:12.5px;">उपकेंद्र माहिती लोड होत आहे...</div>`;
+      }
+
+      updateNwbdcpDispatchSubcenterCountBadge();
       renderNwbdcpDispatchVillagesList();
     }
 
     function selectAllNwbdcpDispatchSubcenters(checkAll) {
+      nwbdcpDispatchInitialized = true;
       const scList = nwbdcpMasterData.subcenters || [];
       selectedDispatchSubcenters.clear();
       if (checkAll) {
         scList.forEach(sc => selectedDispatchSubcenters.add(sc.name));
+        nwbdcpMasterData.villages
+          .filter(v => selectedDispatchSubcenters.has(v.subcenter))
+          .forEach(v => selectedDispatchVillages.add(v.villageName));
+      } else {
+        selectedDispatchVillages.clear();
+        selectedDispatchSources.clear();
       }
       renderNwbdcpDispatchSection();
     }
 
     function onNwbdcpDispatchSubcenterCheckboxChange(cb) {
+      nwbdcpDispatchInitialized = true;
       if (cb.checked) {
         selectedDispatchSubcenters.add(cb.value);
       } else {
         selectedDispatchSubcenters.delete(cb.value);
+        nwbdcpMasterData.villages
+          .filter(v => v.subcenter === cb.value)
+          .forEach(v => selectedDispatchVillages.delete(v.villageName));
       }
+      const label = cb.closest('label');
+      if (label) {
+        label.style.background = cb.checked ? '#f0f9ff' : '#f8fafc';
+        label.style.borderColor = cb.checked ? '#7dd3fc' : '#e2e8f0';
+        label.style.color = cb.checked ? '#0369a1' : '#334155';
+      }
+      pruneStaleNwbdcpDispatchSources();
+      updateNwbdcpDispatchSubcenterCountBadge();
       renderNwbdcpDispatchVillagesList();
     }
 
     function renderNwbdcpDispatchVillagesList() {
       const filteredVillages = nwbdcpMasterData.villages.filter(v => selectedDispatchSubcenters.has(v.subcenter));
       const vContainer = document.getElementById('nwbdcpDispatchVillageList');
-      
-      if (vContainer) {
-        // Retain village selections that match
-        const validVSet = new Set(filteredVillages.map(v => v.villageName));
-        if (selectedDispatchVillages.size === 0) {
-          filteredVillages.forEach(v => selectedDispatchVillages.add(v.villageName));
-        }
 
-        vContainer.innerHTML = filteredVillages.map(v => `
-          <label style="font-size:12.5px; font-weight:700; color:#334155; display:flex; align-items:center; gap:6px; background:#f8fafc; padding:6px 10px; border-radius:6px; border:1px solid #e2e8f0; cursor:pointer;">
-            <input type="checkbox" value="${v.villageName}" ${selectedDispatchVillages.has(v.villageName) ? 'checked' : ''} onchange="onNwbdcpDispatchVillageCheckboxChange(this)">
-            <span>${v.villageName}</span>
-          </label>
-        `).join('');
+      if (vContainer) {
+        if (selectedDispatchSubcenters.size === 0) {
+          vContainer.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:22px 10px; color:#64748b; font-size:12.5px;">कृपया प्रथम डावीकडील यादीतून किमान एक उपकेंद्र निवडा.</div>`;
+        } else if (filteredVillages.length === 0) {
+          vContainer.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:22px 10px; color:#64748b; font-size:12.5px;">निवडलेल्या उपकेंद्रांसाठी गावे उपलब्ध नाहीत.</div>`;
+        } else {
+          vContainer.innerHTML = filteredVillages.map(v => {
+            const checked = selectedDispatchVillages.has(v.villageName);
+            return `
+              <label style="font-size:12.5px; font-weight:700; color:${checked ? '#0369a1' : '#334155'}; display:flex; align-items:center; gap:6px; background:${checked ? '#f0f9ff' : '#f8fafc'}; padding:6px 10px; border-radius:7px; border:1px solid ${checked ? '#7dd3fc' : '#e2e8f0'}; cursor:pointer;">
+                <input type="checkbox" value="${v.villageName}" ${checked ? 'checked' : ''} onchange="onNwbdcpDispatchVillageCheckboxChange(this)">
+                <span>${v.villageName}</span>
+              </label>
+            `;
+          }).join('');
+        }
       }
 
+      updateNwbdcpDispatchVillageCountBadge(filteredVillages);
       renderNwbdcpDispatchSourcesList();
     }
 
     function selectAllNwbdcpDispatchVillages(checkAll) {
+      nwbdcpDispatchInitialized = true;
       const filteredVillages = nwbdcpMasterData.villages.filter(v => selectedDispatchSubcenters.has(v.subcenter));
-      selectedDispatchVillages.clear();
       if (checkAll) {
         filteredVillages.forEach(v => selectedDispatchVillages.add(v.villageName));
+      } else {
+        selectedDispatchVillages.clear();
+        selectedDispatchSources.clear();
       }
       renderNwbdcpDispatchVillagesList();
     }
 
     function onNwbdcpDispatchVillageCheckboxChange(cb) {
+      nwbdcpDispatchInitialized = true;
       if (cb.checked) {
         selectedDispatchVillages.add(cb.value);
       } else {
         selectedDispatchVillages.delete(cb.value);
       }
+      const label = cb.closest('label');
+      if (label) {
+        label.style.background = cb.checked ? '#f0f9ff' : '#f8fafc';
+        label.style.borderColor = cb.checked ? '#7dd3fc' : '#e2e8f0';
+        label.style.color = cb.checked ? '#0369a1' : '#334155';
+      }
+      pruneStaleNwbdcpDispatchSources();
+      updateNwbdcpDispatchVillageCountBadge();
       renderNwbdcpDispatchSourcesList();
     }
 
@@ -22627,7 +22834,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const search = (document.getElementById('nwbdcpDispatchSourceSearch')?.value || '').toLowerCase().trim();
       const typeFilter = document.getElementById('nwbdcpDispatchTypeFilter')?.value || 'ALL';
 
-      let sources = nwbdcpWaterSourcesList.filter(s => 
+      let sources = nwbdcpWaterSourcesList.filter(s =>
         s.status === 'Active' &&
         selectedDispatchSubcenters.has(s.subcenter) &&
         selectedDispatchVillages.has(s.village)
@@ -22638,20 +22845,26 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
 
       if (search) {
-        sources = sources.filter(s => 
-          s.sourceName.toLowerCase().includes(search) || 
-          s.village.toLowerCase().includes(search)
+        sources = sources.filter(s =>
+          (s.sourceName && s.sourceName.toLowerCase().includes(search)) ||
+          (s.village && s.village.toLowerCase().includes(search)) ||
+          (s.sourceCode && s.sourceCode.toLowerCase().includes(search))
         );
       }
 
       const tbody = document.getElementById('nwbdcpDispatchSourcesTableBody');
       const counterEl = document.getElementById('nwbdcpDispatchSelectedCounter');
+      const headerCb = document.getElementById('nwbdcpDispatchHeaderCheckbox');
 
-      // Update counter
       let selectedInViewCount = 0;
       sources.forEach(s => {
         if (selectedDispatchSources.has(s.id)) selectedInViewCount++;
       });
+
+      if (headerCb) {
+        headerCb.checked = sources.length > 0 && selectedInViewCount === sources.length;
+        headerCb.indeterminate = selectedInViewCount > 0 && selectedInViewCount < sources.length;
+      }
 
       if (counterEl) {
         counterEl.innerText = `एकूण स्रोत: ${sources.length} | निवडलेले: ${selectedDispatchSources.size}`;
@@ -22660,25 +22873,25 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (!tbody) return;
 
       if (sources.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:30px; color:#64748b;">निवडलेल्या उपकेंद्र व गावांसाठी कोणतेही सक्रिय जलस्त्रोत उपलब्ध नाहीत.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:28px; color:#64748b; font-size:13px;">निवडलेल्या उपकेंद्र व गावांसाठी कोणतेही सक्रिय जलस्त्रोत उपलब्ध नाहीत.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = sources.map(s => {
         const isChecked = selectedDispatchSources.has(s.id);
         return `
-          <tr style="${isChecked ? 'background:#f0f9ff;' : ''}">
+          <tr onclick="if(event.target.tagName!=='INPUT'){onNwbdcpDispatchSourceCheckboxChange('${s.id}', ${!isChecked});}" style="cursor:pointer; ${isChecked ? 'background:#f0f9ff;' : ''}">
             <td style="text-align:center;">
               <input type="checkbox" value="${s.id}" ${isChecked ? 'checked' : ''} onchange="onNwbdcpDispatchSourceCheckboxChange('${s.id}', this.checked)">
             </td>
-            <td><b>${s.subcenter}</b></td>
-            <td><b>${s.village}</b></td>
+            <td style="white-space:nowrap;"><b>${s.subcenter}</b></td>
+            <td style="white-space:nowrap;"><b>${s.village}</b></td>
             <td style="font-weight:700; color:#0369a1;">
               <span style="font-family:monospace; font-size:11.5px; background:#e0f2fe; color:#0369a1; padding:2px 6px; border-radius:4px; margin-right:6px; border:1px solid #7dd3fc;">${s.sourceCode || s.sourceId || s.id}</span>
               ${s.sourceName}
             </td>
-            <td><span class="mui-chip mui-chip-info">${s.sourceType}</span></td>
-            <td><span class="mui-chip mui-chip-primary">${s.ownership}</span></td>
+            <td style="white-space:nowrap;"><span class="mui-chip mui-chip-info">${s.sourceType}</span></td>
+            <td style="white-space:nowrap;"><span class="mui-chip mui-chip-primary">${s.ownership}</span></td>
           </tr>
         `;
       }).join('');
@@ -22697,19 +22910,27 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const typeFilter = document.getElementById('nwbdcpDispatchTypeFilter')?.value || 'ALL';
       const search = (document.getElementById('nwbdcpDispatchSourceSearch')?.value || '').toLowerCase().trim();
 
-      let sources = nwbdcpWaterSourcesList.filter(s => 
+      let sources = nwbdcpWaterSourcesList.filter(s =>
         s.status === 'Active' &&
         selectedDispatchSubcenters.has(s.subcenter) &&
         selectedDispatchVillages.has(s.village)
       );
 
       if (typeFilter !== 'ALL') sources = sources.filter(s => s.sourceType === typeFilter);
-      if (search) sources = sources.filter(s => s.sourceName.toLowerCase().includes(search) || s.village.toLowerCase().includes(search));
+      if (search) sources = sources.filter(s =>
+        (s.sourceName && s.sourceName.toLowerCase().includes(search)) ||
+        (s.village && s.village.toLowerCase().includes(search)) ||
+        (s.sourceCode && s.sourceCode.toLowerCase().includes(search))
+      );
 
-      sources.forEach(s => {
-        if (checkAll) selectedDispatchSources.add(s.id);
-        else selectedDispatchSources.delete(s.id);
-      });
+      if (!checkAll && !search && typeFilter === 'ALL') {
+        selectedDispatchSources.clear();
+      } else {
+        sources.forEach(s => {
+          if (checkAll) selectedDispatchSources.add(s.id);
+          else selectedDispatchSources.delete(s.id);
+        });
+      }
 
       renderNwbdcpDispatchSourcesList();
     }
@@ -22718,9 +22939,30 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       selectAllNwbdcpDispatchSources(isChecked);
     }
 
+    function resetNwbdcpDispatchAll() {
+      nwbdcpDispatchInitialized = true;
+      const today = new Date().toISOString().slice(0, 10);
+      const colEl = document.getElementById('nwbdcpDispatchCollectionDate');
+      const dispEl = document.getElementById('nwbdcpDispatchDate');
+      const searchEl = document.getElementById('nwbdcpDispatchSourceSearch');
+      const typeEl = document.getElementById('nwbdcpDispatchTypeFilter');
+
+      if (colEl) colEl.value = today;
+      if (dispEl) dispEl.value = today;
+      if (searchEl) searchEl.value = '';
+      if (typeEl) typeEl.value = 'ALL';
+
+      selectedDispatchSubcenters.clear();
+      selectedDispatchVillages.clear();
+      selectedDispatchSources.clear();
+
+      renderNwbdcpDispatchSection();
+      showToast('🔄 सर्व निवड व फिल्टर साफ केले गेले.');
+    }
+
     function submitNwbdcpBatchDispatch() {
       if (selectedDispatchSources.size === 0) {
-        alert('⚠️ कृपया नमुने पाठवण्यासाठी किमान एक जलस्त्रोत निवडा.');
+        showToast('⚠️ कृपया नमुने पाठवण्यासाठी किमान एक जलस्त्रोत निवडा.', 'error');
         return;
       }
 
@@ -22765,7 +23007,6 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           selectedDispatchSources.clear();
           window.lastDispatchedDateRef = dispatchDate;
 
-          // Open post-dispatch success & workflow modal
           const countEl = document.getElementById('nwbdcpSuccessModalCount');
           const dateEl = document.getElementById('nwbdcpSuccessModalDate');
           const summaryEl = document.getElementById('nwbdcpSuccessModalSummary');
@@ -22776,12 +23017,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const modal = document.getElementById('nwbdcpModalDispatchSuccess');
           if (modal) modal.classList.add('open');
 
+          renderNwbdcpDispatchSourcesList();
           loadNwbdcpDispatchedSamples();
         } else {
-          alert('⚠️ एरर: ' + (res.error || res.message));
+          showToast('⚠️ एरर: ' + (res.error || res.message), 'error');
         }
       })
-      .catch(err => alert('⚠️ नेटवर्क त्रुटी: ' + err.message));
+      .catch(err => showToast('⚠️ नेटवर्क त्रुटी: ' + err.message, 'error'));
     }
 
     function closeNwbdcpDispatchSuccessModal() {
@@ -22808,10 +23050,38 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     let checkedRegisterSamples = new Set();
     window.lastDispatchedDateRef = '';
 
+    function updateNwbdcpRegSelectionBadge() {
+      const badgeEl = document.getElementById('nwbdcpRegSelectedIndicator');
+      const clearBtn = document.getElementById('nwbdcpRegClearSelectionBtn');
+      const dateSel = document.getElementById('nwbdcpRegDispatchDateSelect');
+
+      if (checkedRegisterSamples.size > 0) {
+        if (badgeEl) {
+          badgeEl.innerText = `निवड: ${checkedRegisterSamples.size} टिक केलेले नमुने`;
+          badgeEl.style.background = '#dbeafe';
+          badgeEl.style.color = '#1e40af';
+        }
+        if (clearBtn) clearBtn.style.display = 'inline-block';
+      } else {
+        const rawDate = dateSel?.value;
+        const disp = rawDate ? nwbdcpFormatDateForDisplay(rawDate) : 'नवीनतम बॅच';
+        if (badgeEl) {
+          badgeEl.innerText = `बॅच: ${disp}`;
+          badgeEl.style.background = '#ffffff';
+          badgeEl.style.color = '#0f172a';
+        }
+        if (clearBtn) clearBtn.style.display = 'none';
+      }
+    }
+
+    function clearNwbdcpRegisterSelection() {
+      checkedRegisterSamples.clear();
+      renderNwbdcpRegisterTable();
+    }
+
     function updateNwbdcpHistoricalDispatchDatesDropdown() {
       const selectIds = ['nwbdcpDispatchHistoryDateSelect', 'nwbdcpRegDispatchDateSelect'];
-      
-      // Group samples by dispatchDate
+
       const dateMap = {};
       (nwbdcpDispatchedSamplesList || []).forEach(d => {
         const rawDate = d.dispatchDate || '2026-01-01';
@@ -22842,6 +23112,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           el.value = window.lastDispatchedDateRef;
         }
       });
+
+      updateNwbdcpRegSelectionBadge();
     }
 
     function applyLoadedNwbdcpDispatches(samples) {
@@ -22881,19 +23153,18 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         .catch(err => console.warn('Error loading dispatched samples:', err));
     }
 
-    function renderNwbdcpRegisterTable() {
+    function getFilteredNwbdcpRegisterSamples() {
       const sc = document.getElementById('nwbdcpRegFilterSubcenter')?.value || 'ALL';
       const vil = document.getElementById('nwbdcpRegFilterVillage')?.value || 'ALL';
       const st = document.getElementById('nwbdcpRegFilterStatus')?.value || 'ALL';
       const q = (document.getElementById('nwbdcpRegSearchInput')?.value || '').toLowerCase().trim();
 
       let list = [...nwbdcpDispatchedSamplesList];
-
       if (sc !== 'ALL') list = list.filter(d => d.subcenter === sc);
       if (vil !== 'ALL') list = list.filter(d => d.village === vil);
       if (st !== 'ALL') list = list.filter(d => d.status === st || d.result === st);
       if (q) {
-        list = list.filter(d => 
+        list = list.filter(d =>
           (d.sampleId && d.sampleId.toLowerCase().includes(q)) ||
           (d.sourceCode && d.sourceCode.toLowerCase().includes(q)) ||
           (d.sourceName && d.sourceName.toLowerCase().includes(q)) ||
@@ -22901,10 +23172,39 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           (String(d.dispatchSrNo || '').includes(q))
         );
       }
+      return list;
+    }
+
+    function filterNwbdcpRegisterTable() {
+      renderNwbdcpRegisterTable();
+    }
+
+    function clearNwbdcpRegisterFilters() {
+      const scEl = document.getElementById('nwbdcpRegFilterSubcenter');
+      const vilEl = document.getElementById('nwbdcpRegFilterVillage');
+      const stEl = document.getElementById('nwbdcpRegFilterStatus');
+      const qEl = document.getElementById('nwbdcpRegSearchInput');
+      if (scEl) scEl.value = 'ALL';
+      if (vilEl) vilEl.value = 'ALL';
+      if (stEl) stEl.value = 'ALL';
+      if (qEl) qEl.value = '';
+      renderNwbdcpRegisterTable();
+    }
+
+    function renderNwbdcpRegisterTable() {
+      const list = getFilteredNwbdcpRegisterSamples();
 
       const tbody = document.getElementById('nwbdcpRegisterTableBody');
       const countChip = document.getElementById('nwbdcpRegCountChip');
+      const headerCb = document.getElementById('nwbdcpRegHeaderCheckbox');
       if (countChip) countChip.innerText = `${list.length} नोंदी`;
+
+      const checkedInView = list.filter(d => checkedRegisterSamples.has(d.sampleId)).length;
+      if (headerCb) {
+        headerCb.checked = list.length > 0 && checkedInView === list.length;
+        headerCb.indeterminate = checkedInView > 0 && checkedInView < list.length;
+      }
+      updateNwbdcpRegSelectionBadge();
 
       if (!tbody) return;
 
@@ -22926,20 +23226,20 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             <td style="text-align:center;">
               <input type="checkbox" value="${d.sampleId}" ${isChecked ? 'checked' : ''} onchange="onNwbdcpRegCheckboxChange('${d.sampleId}', this.checked)">
             </td>
-            <td style="text-align:center; font-weight:800; color:#0f172a; font-size:13px; background:#f8fafc;">
+            <td style="text-align:center; font-weight:800; color:#0f172a; font-size:13px; background:#f8fafc; white-space:nowrap;">
               ${permanentSr}
             </td>
-            <td style="font-family:monospace; font-weight:800; color:#0369a1;">${d.sampleId}</td>
-            <td><b>${nwbdcpFormatDateForDisplay(d.dispatchDate)}</b></td>
-            <td>${d.subcenter}</td>
-            <td><b>${d.village}</b></td>
-            <td style="font-weight:700;">
+            <td style="font-family:monospace; font-weight:800; color:#0369a1; white-space:nowrap;">${d.sampleId}</td>
+            <td style="white-space:nowrap;"><b>${nwbdcpFormatDateForDisplay(d.dispatchDate)}</b></td>
+            <td style="white-space:nowrap;">${d.subcenter}</td>
+            <td style="white-space:nowrap;"><b>${d.village}</b></td>
+            <td style="font-weight:700; min-width:230px;">
               <span style="font-family:monospace; font-size:11px; background:#e0f2fe; color:#0369a1; padding:2px 5px; border-radius:4px; margin-right:5px; border:1px solid #bae6fd;">${d.sourceCode || d.sourceId || ''}</span>
               ${d.sourceName}
             </td>
-            <td><span class="mui-chip mui-chip-info">${d.sourceType}</span></td>
-            <td><span class="mui-chip mui-chip-primary">${d.ownership}</span></td>
-            <td><span class="mui-chip ${resultBadgeClass}">${d.result || d.status}</span></td>
+            <td style="min-width:130px;"><span class="mui-chip mui-chip-info" style="white-space:normal; height:auto; line-height:1.25; padding:4px 10px; max-width:175px; text-align:left;">${d.sourceType}</span></td>
+            <td style="white-space:nowrap;"><span class="mui-chip mui-chip-primary">${d.ownership}</span></td>
+            <td style="white-space:nowrap;"><span class="mui-chip ${resultBadgeClass}">${d.result || d.status}</span></td>
             <td style="text-align:center; white-space:nowrap;">
               <div style="display:inline-flex; gap:4px;">
                 <button type="button" onclick="openNwbdcpSingleStickerModal('${d.sampleId}')" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:4px 7px; border-radius:6px; font-weight:700; font-size:11px; cursor:pointer;" title="नमुना स्टिकर">🏷️ स्टिकर</button>
@@ -22955,14 +23255,34 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     function onNwbdcpRegCheckboxChange(sampleId, isChecked) {
       if (isChecked) checkedRegisterSamples.add(sampleId);
       else checkedRegisterSamples.delete(sampleId);
+      renderNwbdcpRegisterTable();
     }
 
     function toggleAllNwbdcpRegCheckboxes(isChecked) {
-      nwbdcpDispatchedSamplesList.forEach(d => {
+      const visibleList = getFilteredNwbdcpRegisterSamples();
+      visibleList.forEach(d => {
         if (isChecked) checkedRegisterSamples.add(d.sampleId);
         else checkedRegisterSamples.delete(d.sampleId);
       });
       renderNwbdcpRegisterTable();
+    }
+
+    function getNwbdcpSmartRegisterTargetArg() {
+      if (checkedRegisterSamples.size > 0) return null;
+      const selDate = document.getElementById('nwbdcpRegDispatchDateSelect')?.value;
+      return selDate || null;
+    }
+
+    function openNwbdcpGovLetterSmart() {
+      openNwbdcpGovLetterModal(getNwbdcpSmartRegisterTargetArg());
+    }
+
+    function openNwbdcpStickersSmart() {
+      openNwbdcpBatchStickersModal(getNwbdcpSmartRegisterTargetArg());
+    }
+
+    function openNwbdcpCombinedSmart() {
+      openNwbdcpCombinedPrintModal(getNwbdcpSmartRegisterTargetArg());
     }
 
     function renderStickerHtml(sample, index = 0) {
@@ -22988,6 +23308,41 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           </div>
         </div>
       `;
+    }
+
+    function buildNwbdcpStandalonePrintDoc(title, bodyHtml, extraCss = '') {
+      return `<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8">
+  <title>${title}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: 'Noto Sans Devanagari', Arial, sans-serif;
+      color: #000000;
+      background: #ffffff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .no-print { display: none !important; }
+    .nwbdcp-sticker-grid-print {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media print {
+      body { padding: 0; }
+    }
+    ${extraCss}
+  </style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
     }
 
     function openNwbdcpSingleStickerModal(sampleId) {
@@ -23022,7 +23377,6 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       } else if (checkedRegisterSamples.size > 0) {
         samples = nwbdcpDispatchedSamplesList.filter(d => checkedRegisterSamples.has(d.sampleId));
       } else {
-        // Use all samples of latest dispatch date
         const latestDate = nwbdcpDispatchedSamplesList[0]?.dispatchDate;
         if (latestDate) {
           samples = nwbdcpDispatchedSamplesList.filter(d => d.dispatchDate === latestDate);
@@ -23032,11 +23386,10 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
 
       if (samples.length === 0) {
-        alert('⚠️ प्रिंट करण्यासाठी कोणतेही नमुने उपलब्ध नाहीत.');
+        showToast('⚠️ प्रिंट करण्यासाठी कोणतेही नमुने उपलब्ध नाहीत.', 'error');
         return;
       }
 
-      // Sort by permanent dispatchSrNo
       samples.sort((a, b) => (a.dispatchSrNo || 0) - (b.dispatchSrNo || 0) || a.sampleId.localeCompare(b.sampleId));
 
       const area = document.getElementById('nwbdcpStickersPrintArea');
@@ -23051,15 +23404,24 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function printNwbdcpStickersArea() {
-      window.print();
+      const area = document.getElementById('nwbdcpStickersPrintArea');
+      if (!area || !area.innerHTML.trim()) {
+        showToast('⚠️ प्रिंट करण्यासाठी स्टिकर्स उपलब्ध नाहीत.', 'error');
+        return;
+      }
+      const docHtml = buildNwbdcpStandalonePrintDoc(
+        'पाणी नमुना बाटली स्टिकर्स',
+        `<div class="nwbdcp-sticker-grid-print">${area.innerHTML}</div>`
+      );
+      openPrintHtml(docHtml, 'पाणी नमुना बाटली स्टिकर्स');
     }
 
     // Helper: Build Official Government Dispatch Letter HTML
     function buildGovLetterHtml(samples, letterDateStr) {
       const displayDate = letterDateStr ? nwbdcpFormatDateForDisplay(letterDateStr) : new Date().toLocaleDateString('mr-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
       const currentYear = new Date().getFullYear();
+      const labAddress = (samples[0]?.labName || document.getElementById('nwbdcpDispatchLabName')?.value || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव').trim();
 
-      // Sort samples by permanent dispatchSrNo
       const sorted = [...samples].sort((a, b) => (a.dispatchSrNo || 0) - (b.dispatchSrNo || 0) || a.sampleId.localeCompare(b.sampleId));
 
       return `
@@ -23077,7 +23439,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         <div style="font-size:13.5px; margin-bottom:12px; line-height:1.6;">
           प्रति,<br>
           <b>मा. सहाय्यक संचालक / वैज्ञानिक,</b><br>
-          जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव.<br>
+          ${labAddress}.<br>
           जिल्हा: धाराशीव (महाराष्ट्र).
         </div>
 
@@ -23121,10 +23483,10 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           </table>
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:36px; font-size:13px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:36px; font-size:13px; break-inside:avoid;">
           <div>
             स्वाक्षरी/शिक्का प्राप्तकर्ता:<br><br>
-            दिनांक: _____/_____/२०२६
+            दिनांक: _____/_____/${currentYear}
           </div>
           <div style="text-align:center;">
             <b>आपला विश्वासू,</b><br><br><br>
@@ -23161,7 +23523,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
 
       if (samples.length === 0) {
-        alert('⚠️ पत्रात जोडण्यासाठी कोणतेही नमुने उपलब्ध नाहीत.');
+        showToast('⚠️ पत्रात जोडण्यासाठी कोणतेही नमुने उपलब्ध नाहीत.', 'error');
         return;
       }
 
@@ -23177,7 +23539,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function printNwbdcpGovLetter() {
-      window.print();
+      const content = document.getElementById('nwbdcpGovLetterContent');
+      if (!content || !content.innerHTML.trim()) {
+        showToast('⚠️ प्रिंट करण्यासाठी पत्र उपलब्ध नाही.', 'error');
+        return;
+      }
+      const docHtml = buildNwbdcpStandalonePrintDoc('शासकीय पाणी नमुना पाठवणी पत्र', content.innerHTML);
+      openPrintHtml(docHtml, 'शासकीय पाणी नमुना पाठवणी पत्र');
     }
 
     // =========================================================================
@@ -23207,21 +23575,20 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
 
       if (samples.length === 0) {
-        alert('⚠️ एकत्रित प्रिंट करण्यासाठी कोणतेही नमुने उपलब्ध नाहीत.');
+        showToast('⚠️ एकत्रित प्रिंट करण्यासाठी कोणतेही नमुने उपलब्ध नाहीत.', 'error');
         return;
       }
 
-      // Sort by permanent dispatchSrNo
       samples.sort((a, b) => (a.dispatchSrNo || 0) - (b.dispatchSrNo || 0) || a.sampleId.localeCompare(b.sampleId));
       window.currentCombinedSamplesRef = samples;
 
       const letterPart = buildGovLetterHtml(samples, refDate);
       const stickersPart = `
-        <div style="page-break-before:always; break-before:page; margin-top:30px; padding-top:20px; border-top:2px dashed #0284c7;" class="page-break-divider">
+        <div style="page-break-before:always; break-before:page; margin-top:24px; padding-top:16px; border-top:2px dashed #0284c7;" class="page-break-divider">
           <div class="no-print" style="background:#e0f2fe; color:#0369a1; padding:8px 12px; border-radius:8px; font-weight:800; font-size:13.5px; text-align:center; margin-bottom:18px;">
             📄 पृष्ठ २: पाणी नमुना बाटली स्टिकर्स (Sample Bottle Labels - Total ${samples.length})
           </div>
-          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:14px;">
+          <div class="nwbdcp-sticker-grid-print" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:14px;">
             ${samples.map((s, idx) => renderStickerHtml(s, idx)).join('')}
           </div>
         </div>
@@ -23239,7 +23606,17 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function printNwbdcpCombinedArea() {
-      window.print();
+      const cont = document.getElementById('nwbdcpCombinedPrintContent');
+      if (!cont || !cont.innerHTML.trim()) {
+        showToast('⚠️ प्रिंट करण्यासाठी माहिती उपलब्ध नाही.', 'error');
+        return;
+      }
+      const docHtml = buildNwbdcpStandalonePrintDoc(
+        'एकत्रित प्रिंट: पाठवणी पत्र व बाटली स्टिकर्स',
+        cont.innerHTML,
+        `.page-break-divider { border-top: none !important; margin-top: 0 !important; padding-top: 0 !important; }`
+      );
+      openPrintHtml(docHtml, 'एकत्रित प्रिंट: पाठवणी पत्र व बाटली स्टिकर्स');
     }
 
     // Historical Quick Action Triggers
@@ -23247,7 +23624,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const selectEl = document.getElementById(selectId);
       const selectedDate = selectEl?.value;
       if (!selectedDate) {
-        alert('⚠️ कृपया आधी पाठवलेला दिनांक निवडा.');
+        showToast('⚠️ कृपया आधी पाठवलेला दिनांक निवडा.', 'error');
         return;
       }
       openNwbdcpCombinedPrintModal(selectedDate);
@@ -23257,7 +23634,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const selectEl = document.getElementById(selectId);
       const selectedDate = selectEl?.value;
       if (!selectedDate) {
-        alert('⚠️ कृपया आधी पाठवलेला दिनांक निवडा.');
+        showToast('⚠️ कृपया आधी पाठवलेला दिनांक निवडा.', 'error');
         return;
       }
       openNwbdcpGovLetterModal(selectedDate);
@@ -23267,7 +23644,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const selectEl = document.getElementById(selectId);
       const selectedDate = selectEl?.value;
       if (!selectedDate) {
-        alert('⚠️ कृपया आधी पाठवलेला दिनांक निवडा.');
+        showToast('⚠️ कृपया आधी पाठवलेला दिनांक निवडा.', 'error');
         return;
       }
       openNwbdcpBatchStickersModal(selectedDate);
@@ -23277,7 +23654,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const selectEl = document.getElementById(selectId);
       const selectedDate = selectEl?.value;
       if (!selectedDate) {
-        alert('⚠️ कृपया आधी पाठवलेला दिनांक निवडा.');
+        showToast('⚠️ कृपया आधी पाठवलेला दिनांक निवडा.', 'error');
         return;
       }
       addMoreSamplesToDispatch(selectedDate);
@@ -23288,7 +23665,18 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       let samples = [];
       let refDate = '';
 
-      if (sourceArg === 'COMBINED_MODAL' && window.currentCombinedSamplesRef) {
+      if (sourceArg === 'SMART_REGISTER') {
+        if (checkedRegisterSamples.size > 0) {
+          samples = nwbdcpDispatchedSamplesList.filter(d => checkedRegisterSamples.has(d.sampleId));
+          refDate = samples[0]?.dispatchDate;
+        } else {
+          const regSel = document.getElementById('nwbdcpRegDispatchDateSelect');
+          if (regSel && regSel.value) {
+            refDate = regSel.value;
+            samples = nwbdcpDispatchedSamplesList.filter(d => d.dispatchDate === regSel.value);
+          }
+        }
+      } else if (sourceArg === 'COMBINED_MODAL' && window.currentCombinedSamplesRef) {
         samples = window.currentCombinedSamplesRef;
         refDate = samples[0]?.dispatchDate;
       } else if (sourceArg === 'LETTER_MODAL' && window.currentLetterSamplesRef) {
@@ -23308,7 +23696,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
 
       if (samples.length === 0) {
-        alert('⚠️ एक्सपोर्ट करण्यासाठी नमुने उपलब्ध नाहीत.');
+        showToast('⚠️ एक्सपोर्ट करण्यासाठी नमुने उपलब्ध नाहीत.', 'error');
         return;
       }
 
@@ -25630,6 +26018,21 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         <button type="button" onclick="window.saveAppsScriptDriveUrl()" style="background:#0f766e; color:#ffffff; border:none; border-radius:8px; padding:8px 16px; font-size:12.5px; font-weight:700; cursor:pointer;">💾 सेव्ह करा</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- Official Dengue Letter / NIV Case Sheet Print Preview Modal -->
+<div id="denguePrintPreviewModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:100060; align-items:center; justify-content:center; padding:16px;">
+  <div style="background:#ffffff; border-radius:12px; width:100%; max-width:920px; height:92vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,0.35);">
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 18px; border-bottom:1.5px solid #e2e8f0; background:#f8fafc; gap:10px; flex-wrap:wrap;">
+      <div style="font-weight:800; font-size:15px; color:#0f172a;" id="denguePrintModalTitle">प्रिंट प्रिव्ह्यू</div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button type="button" onclick="printDengueModalFrame()" style="background:#00796b; color:#ffffff; border:none; border-radius:6px; padding:8px 14px; font-size:13px; font-weight:700; cursor:pointer;">🖨️ प्रिंट करा / PDF सेव्ह करा</button>
+        <a id="denguePrintModalNewTab" href="#" target="_blank" rel="noopener" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:6px; padding:7px 12px; font-size:12.5px; font-weight:700; text-decoration:none;">↗️ नवीन टॅबमध्ये उघडा</a>
+        <button type="button" onclick="closeDenguePrintModal()" style="background:#e2e8f0; color:#334155; border:none; border-radius:6px; padding:8px 12px; font-size:13px; font-weight:700; cursor:pointer;">✖ बंद करा</button>
+      </div>
+    </div>
+    <iframe id="denguePrintPreviewIframe" title="अधिकृत पत्र व केस शीट प्रिव्ह्यू" style="width:100%; flex:1; border:none; background:#ffffff;"></iframe>
   </div>
 </div>
 

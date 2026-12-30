@@ -1700,167 +1700,340 @@
     };
   }
 
+  function formatHyphenDmy(val, fallback = '-') {
+    if (!val) return fallback;
+    const raw = toAsciiDigits(String(val).trim());
+    const isoM = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoM) {
+      return `${String(isoM[3]).padStart(2, '0')}-${String(isoM[2]).padStart(2, '0')}-${isoM[1]}`;
+    }
+    const dmyM = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dmyM) {
+      return `${String(dmyM[1]).padStart(2, '0')}-${String(dmyM[2]).padStart(2, '0')}-${dmyM[3]}`;
+    }
+    const d = parseDateSafe(raw);
+    if (d) {
+      return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+    }
+    return fallback;
+  }
+
+  function escapeDocHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function wrapOfficialDengueDoc(title, bodyHtml) {
+    return `<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeDocHtml(title)} - प्रा.आ.केंद्र भादा</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    @page { size: A4 portrait; margin: 16mm 18mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Poppins', 'Noto Sans Devanagari', Arial, sans-serif;
+      color: #111827;
+      background: #f8fafc;
+      margin: 0;
+      padding: 20px;
+    }
+    .print-actions {
+      max-width: 820px;
+      margin: 0 auto 18px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #ffffff;
+      padding: 12px 18px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+    .in-iframe .print-actions { display: none !important; }
+    .in-iframe body { background: #ffffff; padding: 10px 14px; }
+    .print-btn {
+      background: #00796b;
+      color: #fff;
+      border: none;
+      padding: 9px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .close-btn {
+      background: #e2e8f0;
+      color: #4a5568;
+      border: none;
+      padding: 9px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+    .report-sheet {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 28px 34px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.07);
+      border-radius: 6px;
+    }
+    .in-iframe .report-sheet {
+      box-shadow: none;
+      border-radius: 0;
+      padding: 16px 22px;
+      max-width: 100%;
+    }
+    @media print {
+      body { background: #ffffff !important; padding: 0 !important; margin: 0 !important; }
+      .print-actions { display: none !important; }
+      .report-sheet { box-shadow: none !important; padding: 0 !important; margin: 0 !important; max-width: 100% !important; border-radius: 0 !important; }
+    }
+  </style>
+  <script>try { if (window.self !== window.top) document.documentElement.classList.add('in-iframe'); } catch (e) {}<\/script>
+</head>
+<body>
+  <div class="print-actions">
+    <div><strong>प्रा.आ.केंद्र भादा</strong> - अधिकृत अहवाल / पत्र</div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <button class="print-btn" onclick="window.print()">🖨️ प्रिंट करा / PDF सेव्ह करा</button>
+      <button class="close-btn" onclick="window.close()">बंद करा</button>
+    </div>
+  </div>
+  <div class="report-sheet">${bodyHtml}</div>
+</body>
+</html>`;
+  }
+
   function generateGmcForwardingLetter({ dengueEntries }, dateStr, outwardNo) {
     const cleanTargetDate = cleanStr(dateStr);
-    const items = (dengueEntries || []).filter(e => !cleanTargetDate || e.dateCollection === cleanTargetDate);
+    let items = (dengueEntries || []).filter(e => !cleanTargetDate || cleanTargetDate === 'All' || e.dateCollection === cleanTargetDate);
     if (items.length === 0) {
-      return { success: false, message: `दिनांक ${cleanTargetDate || 'निवडलेल्या'} साठी एकही डेंगी/चिकनगुनिया रुग्ण नोंद आढळली नाही.` };
+      return { success: false, message: `निवडलेल्या दिनांक ${cleanTargetDate || ''} साठी कोणतेही डेंगी/चिकनगुनिया नमुने सापडले नाहीत.` };
     }
 
-    const parts = (cleanTargetDate || new Date().toISOString().slice(0, 10)).split('-');
-    const dispDate = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : cleanTargetDate;
-    const outNo = outwardNo || `PHC/BHADA/NVBDCP/${new Date().getFullYear()}/____`;
+    const baseDateIso = (cleanTargetDate && cleanTargetDate !== 'All')
+      ? cleanTargetDate
+      : (items[0].dateCollection || new Date().toISOString().slice(0, 10));
+    const displayDate = formatHyphenDmy(baseDateIso, formatHyphenDmy(new Date()));
+    const yearMatch = displayDate.match(/(\d{4})$/);
+    const docYear = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
+    const rawOut = outwardNo ? String(outwardNo).trim() : '';
+    let outwardDisplay = '';
+    if (!rawOut) {
+      outwardDisplay = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/${docYear}`;
+    } else if (/^\/?\d{4}$/.test(rawOut)) {
+      const cleanY = rawOut.replace(/^\//, '');
+      outwardDisplay = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/${escapeDocHtml(cleanY)}`;
+    } else if (/\/\d{4}$/.test(rawOut)) {
+      outwardDisplay = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/ ${escapeDocHtml(rawOut)}`;
+    } else {
+      outwardDisplay = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/ ${escapeDocHtml(rawOut)} /${docYear}`;
+    }
 
-    const rowsHtml = items.map((p, idx) => `
-      <tr>
-        <td style="text-align:center;">${idx + 1}</td>
-        <td><b>${p.patientName || ''}</b><br><span style="font-size:10px;color:#555;">Mob: ${p.mobile || '-'}</span></td>
-        <td style="text-align:center;">${p.age || '-'}/${p.sex === 'MALE' ? 'M' : (p.sex === 'FEMALE' ? 'F' : p.sex || '-')}</td>
-        <td>${p.village || '-'}, Ta. ${p.taluka || 'AUSA'}</td>
-        <td style="text-align:center;">${p.patientRegNo || '-'}</td>
-        <td style="text-align:center;">${p.dateOnset ? formatDateDisplay(p.dateOnset) : dispDate}</td>
-        <td style="text-align:center;">${dispDate}</td>
-        <td style="text-align:center;">${p.sampleNature || 'Serum'}</td>
-        <td>NS1 Ag / IgM ELISA (Dengue & Chikungunya)</td>
-      </tr>
-    `).join('');
+    const rowsHtml = items.map((p, idx) => {
+      const pDate = p.dateCollection ? formatHyphenDmy(p.dateCollection, displayDate) : displayDate;
+      return `
+        <tr>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${idx + 1}</td>
+          <td style="border:1.25px solid #111827; padding:9px 10px; text-align:center; vertical-align:middle; font-weight:700; text-transform:uppercase; line-height:1.45;">${escapeDocHtml(p.patientName || '')}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; font-weight:600;">${escapeDocHtml(p.village || '-')}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${escapeDocHtml(p.age ?? '-')}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; text-transform:uppercase;">${escapeDocHtml(p.sex || '-')}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${escapeDocHtml(pDate)}</td>
+        </tr>
+      `;
+    }).join('');
 
-    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>GMC Latur Forwarding Letter - ${dispDate}</title>
-<style>
-  @page { size: A4 portrait; margin: 15mm; }
-  body { font-family: 'Times New Roman', Arial, sans-serif; color: #111; line-height: 1.45; margin: 0; padding: 15px; }
-  .top-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
-  .outward-row { display: flex; justify-content: space-between; font-weight: bold; font-size: 13px; margin-bottom: 14px; }
-  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12px; }
-  th, td { border: 1px solid #333; padding: 6px; vertical-align: middle; }
-  th { background: #f0f0f0; font-weight: bold; text-align: center; }
-  .sig-row { display: flex; justify-content: space-between; margin-top: 40px; font-weight: bold; font-size: 13px; }
-  .no-print { margin-bottom: 15px; text-align: right; }
-  @media print { .no-print { display: none; } }
-</style></head><body>
-  <div class="no-print"><button onclick="window.print()" style="padding:8px 16px; background:#0d9488; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">🖨️ Print Letter</button></div>
-  <div class="top-header">
-    <div style="font-size:12px;">MAHARASHTRA STATE PUBLIC HEALTH DEPARTMENT</div>
-    <h2 style="margin:4px 0;">OFFICE OF THE MEDICAL OFFICER, PRIMARY HEALTH CENTRE, BHADA</h2>
-    <div style="font-size:13px;">Taluka Ausa, District Latur (Maharashtra) | Email: phcbhada@gmail.com</div>
-  </div>
-  <div class="outward-row">
-    <div>Outward No.: ${outNo}</div>
-    <div>Date: ${dispDate}</div>
-  </div>
-  <div style="margin-bottom:14px; font-size:13px;">
-    <b>To,</b><br>
-    The Head of Department (Microbiology / Sentinel Surveillance Lab),<br>
-    Vilasrao Deshmukh Government Medical College & Hospital (GMC),<br>
-    Latur, Maharashtra.
-  </div>
-  <div style="margin-bottom:12px; font-size:13px;">
-    <b>Subject:</b> Forwarding of Serum Samples (${items.length}) for Dengue & Chikungunya ELISA Testing.<br>
-    <b>Reference:</b> NVBDCP Sentinel Surveillance Guidelines.
-  </div>
-  <p style="font-size:13px;">Respected Sir/Madam,<br>With reference to the subject cited above, we are herewith forwarding <b>${items.length} serum sample(s)</b> collected from suspected Dengue/Chikungunya fever patients at Primary Health Centre, Bhada on <b>${dispDate}</b> in cold chain for laboratory diagnosis (NS1 Antigen / IgM ELISA):</p>
-  <table>
-    <thead>
-      <tr>
-        <th>Sr.</th><th>Patient Name & Mobile</th><th>Age/Sex</th><th>Address (Village)</th><th>OPD Reg.</th><th>Onset Date</th><th>Collection Date</th><th>Sample</th><th>Test Requested</th>
-      </tr>
-    </thead>
-    <tbody>${rowsHtml}</tbody>
-  </table>
-  <p style="font-size:13px;">You are kindly requested to test the above samples and communicate the laboratory reports at the earliest for timely preventive action.</p>
-  <div class="sig-row">
-    <div>Lab Technician / MPHS<br>PHC Bhada, Tq. Ausa</div>
-    <div style="text-align:center;">Medical Officer<br>Primary Health Centre, Bhada<br>Tq. Ausa, Dist. Latur</div>
-  </div>
-</body></html>`;
+    const letterBody = `
+      <div style="max-width:780px; margin:0 auto; padding:12px 18px; font-family:'Poppins', 'Noto Sans Devanagari', Arial, sans-serif; color:#111827; line-height:1.6; font-size:13.5px;">
+        <div style="text-align:center; margin-bottom:22px;">
+          <h2 style="font-size:21px; font-weight:800; margin:0 0 4px 0; color:#111827;">महाराष्ट्र शासन</h2>
+          <h3 style="font-size:16px; font-weight:700; margin:0; text-decoration:underline; text-underline-offset:4px; color:#111827;">प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर</h3>
+        </div>
 
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:22px; font-size:13.5px; font-weight:700;">
+          <div>${outwardDisplay}</div>
+          <div>दिनांक: ${escapeDocHtml(displayDate)}</div>
+        </div>
+
+        <div style="margin-bottom:20px; font-size:13.5px; line-height:1.65;">
+          प्रति,<br>
+          <b>प्रयोगशाळा अधिकारी,</b><br>
+          शासकीय वैद्यकीय महाविद्यालय (GMC),<br>
+          लातूर.
+        </div>
+
+        <div style="margin-bottom:20px; font-size:14px; font-weight:700; text-align:center;">
+          विषय : डेंगी व चिकनगुनिया सिरम नमुने तपासणीसाठी पाठविणेबाबत.
+        </div>
+
+        <div style="margin-bottom:24px; font-size:13.5px; line-height:1.75; text-align:justify;">
+          <div style="padding-left:42px;">महोदय,</div>
+          <div>उपरोक्त विषयी विनंती की, प्राथमिक आरोग्य केंद्र भादा अंतर्गत खालील रुग्णांचे डेंगी व चिकनगुनिया संशयित सिरम नमुने तपासणीसाठी या पत्रासोबत पाठविण्यात येत आहेत. तरी कृपया सदर नमुने तपासून अहवाल मिळावा, ही विनंती.</div>
+        </div>
+
+        <table style="width:100%; border-collapse:collapse; margin-bottom:44px; font-size:13px;">
+          <thead>
+            <tr style="background:#ffffff;">
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:54px; font-weight:700; background:#ffffff;">अ.क्र.</th>
+              <th style="border:1.25px solid #111827; padding:9px 10px; text-align:center; vertical-align:middle; width:130px; font-weight:700; background:#ffffff;">रुग्णाचे<br>नाव</th>
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:105px; font-weight:700; background:#ffffff;">गाव</th>
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:58px; font-weight:700; background:#ffffff;">वय</th>
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:88px; font-weight:700; background:#ffffff;">लिंग</th>
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:155px; font-weight:700; background:#ffffff;">नमुना घेतल्याचा दिनांक</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+
+        <div style="display:flex; justify-content:flex-end; margin-top:48px; text-align:right;">
+          <div style="line-height:1.65; font-size:13.5px;">
+            <div style="font-weight:700;">वैद्यकीय अधिकारी</div>
+            <div style="font-weight:700; margin-top:2px;">Dr. Patil S.S.</div>
+            <div style="color:#111827;">प्राथमिक आरोग्य केंद्र, भादा</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const html = wrapOfficialDengueDoc(`GMC लातूर डेंगी सिरम पत्र (${displayDate})`, letterBody);
     return {
       success: true,
       count: items.length,
       html,
-      message: `दिनांक ${dispDate} साठी GMC लातूरचे अग्रेषण पत्र (${items.length} नमुने) यशस्वीरित्या तयार झाले!`
+      reportHtml: html,
+      message: `GMC लातूर तपासणी पत्र यशस्वीरित्या तयार झाले (${items.length} रुग्ण).`
     };
   }
 
   function generateNivCaseHistorySheets({ dengueEntries }, patientIdsOrDate) {
-    let targetItems = [];
-    if (Array.isArray(patientIdsOrDate)) {
+    let targetItems = [...(dengueEntries || [])];
+    if (Array.isArray(patientIdsOrDate) && patientIdsOrDate.length > 0) {
       const idSet = new Set(patientIdsOrDate.map(String));
-      targetItems = (dengueEntries || []).filter(e => idSet.has(String(e.id)));
-    } else if (typeof patientIdsOrDate === 'string' && patientIdsOrDate.trim()) {
+      targetItems = targetItems.filter(e => idSet.has(String(e.id)));
+    } else if (typeof patientIdsOrDate === 'string' && patientIdsOrDate.trim() && patientIdsOrDate.trim() !== 'All') {
       const val = patientIdsOrDate.trim();
-      const byId = (dengueEntries || []).find(e => e.id === val);
+      const byId = targetItems.find(e => e.id === val);
       if (byId) targetItems = [byId];
-      else targetItems = (dengueEntries || []).filter(e => e.dateCollection === val);
+      else targetItems = targetItems.filter(e => e.dateCollection === val);
     }
     if (targetItems.length === 0) {
-      return { success: false, message: 'NIV केस हिस्ट्री फॉर्म तयार करण्यासाठी कोणताही रुग्ण आढळला नाही.' };
+      return { success: false, message: 'कोणत्याही रुग्णाची केस हिस्ट्री शीट सापडली नाही.' };
     }
 
-    const pagesHtml = targetItems.map(p => {
-      const onset = p.dateOnset ? formatDateDisplay(p.dateOnset) : formatDateDisplay(p.dateCollection);
-      const coll = p.dateCollection ? formatDateDisplay(p.dateCollection) : '-';
+    const pagesHtml = targetItems.map((p, index) => {
+      const dateCollFmt = formatHyphenDmy(p.dateCollection, '-');
+      const dateOnsetFmt = p.dateOnset ? formatHyphenDmy(p.dateOnset, dateCollFmt) : dateCollFmt;
+      const isLast = index === targetItems.length - 1;
+      const fFever = p.clinicalFever != null && p.clinicalFever !== '' ? p.clinicalFever : 1;
+      const fHead = p.clinicalHeadache != null && p.clinicalHeadache !== '' ? p.clinicalHeadache : 0;
+      const fBody = p.clinicalBodyache != null && p.clinicalBodyache !== '' ? p.clinicalBodyache : 0;
+      const fJoint = p.clinicalJointPain != null && p.clinicalJointPain !== '' ? p.clinicalJointPain : 0;
+      const fRetro = p.clinicalRetroOrbitalPain != null && p.clinicalRetroOrbitalPain !== '' ? p.clinicalRetroOrbitalPain : 0;
+      const fRash = p.clinicalRash != null && p.clinicalRash !== '' ? p.clinicalRash : 0;
+
       return `
-        <div class="niv-page">
-          <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:10px;">
-            <div style="font-size:11px; font-weight:bold;">ICMR - NATIONAL INSTITUTE OF VIROLOGY (NIV), PUNE</div>
-            <h3 style="margin:3px 0;">CASE HISTORY & SPECIMEN REFERRAL FORM — DENGUE / CHIKUNGUNYA</h3>
-            <div style="font-size:12px;">Sentinel Lab: GMC Latur | Reporting Unit: PHC Bhada, Tal. Ausa, Dist. Latur</div>
+        <div class="niv-sheet-page" style="page-break-after:${isLast ? 'auto' : 'always'}; max-width:780px; margin:0 auto; padding:12px 18px; font-family:'Poppins', 'Noto Sans Devanagari', Arial, sans-serif; font-size:13.5px; line-height:1.68; color:#111827; box-sizing:border-box;">
+          <div style="text-align:center; margin-bottom:18px; line-height:1.4;">
+            <h2 style="font-size:18px; font-weight:800; margin:0; color:#111827;">National Institute of Virology</h2>
+            <div style="font-size:12.5px; font-weight:500; margin-top:2px; color:#4b5563;">20 A Dr. Ambedkar Road Post Box No 11 Pune 411 001</div>
+            <div style="font-size:14.5px; font-weight:700; margin-top:6px; text-decoration:underline; text-underline-offset:3px; color:#111827;">Case history sheet for Dengue / Chikungunya fever</div>
           </div>
-          <table class="niv-table">
-            <tr><td><b>Patient Name:</b> ${p.patientName || ''}</td><td><b>Age / Sex:</b> ${p.age || '-'} Yrs / ${p.sex || '-'}</td></tr>
-            <tr><td><b>Mobile No:</b> ${p.mobile || '-'}</td><td><b>House No / Village:</b> ${p.houseNo || '-'}, ${p.village || '-'}</td></tr>
-            <tr><td><b>Taluka / District:</b> ${p.taluka || 'AUSA'} / ${p.district || 'LATUR'}</td><td><b>OPD / IPD Reg No:</b> ${p.patientRegNo || '-'}</td></tr>
-            <tr><td><b>Hospital / PHC:</b> ${p.hospitalAddress || 'PHC Bhada'}</td><td><b>Ward / Bed No:</b> ${p.wardNo || '--'} / ${p.bedNo || '--'}</td></tr>
-            <tr><td><b>Date of Onset of Symptoms:</b> ${onset}</td><td><b>Date of Sample Collection:</b> ${coll}</td></tr>
-            <tr><td><b>Nature of Specimen:</b> ${p.sampleNature || 'Serum'}</td><td><b>Test Requested:</b> ${p.dengueTestType || 'NS1 Ag & IgM ELISA'}</td></tr>
-          </table>
-          <div style="font-weight:bold; font-size:12px; margin:8px 0 4px;">CLINICAL PRESENTATION (DURATION IN DAYS)</div>
-          <table class="niv-table">
-            <tr>
-              <td>Fever: <b>${p.clinicalFever ?? 1}</b> days</td>
-              <td>Headache: <b>${p.clinicalHeadache ?? 0}</b> days</td>
-              <td>Bodyache/Myalgia: <b>${p.clinicalBodyache ?? 0}</b> days</td>
-            </tr>
-            <tr>
-              <td>Joint Pain: <b>${p.clinicalJointPain ?? 0}</b> days</td>
-              <td>Retro-orbital Pain: <b>${p.clinicalRetroOrbitalPain ?? 0}</b> days</td>
-              <td>Skin Rash: <b>${p.clinicalRash ?? 0}</b> days</td>
-            </tr>
-            <tr><td colspan="3">Haemorrhagic Manifestations (Petechiae / Epistaxis / Malena): <b>${p.haemorrhagic || 'No'}</b></td></tr>
-          </table>
-          <table class="niv-table" style="margin-top:8px;">
-            <tr><td><b>Referring Doctor:</b> ${p.doctorName || 'Dr. Patil S.S.'}</td><td><b>Doctor Mobile:</b> ${p.doctorMobile || '9689686901'}</td></tr>
-            <tr><td><b>Dengue Lab Result:</b> ${p.dengueResult || 'Pending'} (${p.dengueReportRef || '-'})</td><td><b>Chikungunya Lab Result:</b> ${p.chikungunyaResult || 'Pending'} (${p.chikungunyaReportRef || '-'})</td></tr>
-          </table>
-          <div style="display:flex; justify-content:space-between; margin-top:34px; font-size:12px; font-weight:bold;">
-            <div>Signature of Technician</div>
-            <div>Signature & Seal of Medical Officer<br>PHC Bhada, Tq. Ausa</div>
+
+          <div style="font-weight:700; text-decoration:underline; text-underline-offset:3px; margin-bottom:14px; font-size:13.5px;">Information Required to Accompany Specimen:-</div>
+
+          <div style="margin-bottom:10px; display:flex; align-items:baseline; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+            <span style="font-weight:700; min-width:240px;">1. Full name of patient :-</span>
+            <span style="font-weight:700; text-transform:uppercase; font-size:14px; letter-spacing:0.02em;">${escapeDocHtml(p.patientName || '')}</span>
+          </div>
+
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+            <div style="font-weight:700;">2. Residential address of patient <span style="font-weight:normal;">(Mobile:- <b>${escapeDocHtml(p.mobile || '-')}</b>)</span></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px; padding-left:22px;">
+              <div>A. House No :- <b>${escapeDocHtml(p.houseNo || '-')}</b></div>
+              <div>B. Village :- <b>${escapeDocHtml(p.village || '-')}</b></div>
+              <div>C. Taluka :- <u>${escapeDocHtml(p.taluka || 'AUSA')}</u></div>
+              <div>D. District :- <u>${escapeDocHtml(p.district || 'LATUR')}</u></div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+            <div style="font-weight:700;">3. Hospital address :- <span style="font-weight:600; text-decoration:underline; text-underline-offset:3px;">${escapeDocHtml(p.hospitalAddress || 'प्राथमिक आरोग्य केंद्र भादा')}</span></div>
+            <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:8px; margin-top:4px; padding-left:22px;">
+              <div>A. Patient Reg No :- <u><b>${escapeDocHtml(p.patientRegNo || '-')}</b></u></div>
+              <div>B. Ward No :- <b>${escapeDocHtml(p.wardNo || '--')}</b></div>
+              <div>C. Bed No :- <b>${escapeDocHtml(p.bedNo || '--')}</b></div>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+            <div><b>4. Age :-</b> <u>${escapeDocHtml(p.age ?? '-')}</u></div>
+            <div><b>5. Sex :-</b> <u>${escapeDocHtml(String(p.sex || '-').toUpperCase())}</u></div>
+          </div>
+
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+            <b>6. Date Of Onset of First Symptom :-</b> <u>${escapeDocHtml(dateOnsetFmt)}</u>
+          </div>
+
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+            <b>7. Nature of sample Serum/Blood/CSF :-</b> <u>${escapeDocHtml(p.sampleNature || 'Serum')}</u>
+          </div>
+
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+            <b>8. Date of sample collection :-</b> <u>${escapeDocHtml(dateCollFmt)}</u>
+          </div>
+
+          <div style="margin-bottom:12px; border-bottom:1px solid #e5e7eb; padding-bottom:8px;">
+            <div style="font-weight:700; margin-bottom:4px;">9. Clinical finding</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; padding-left:22px;">
+              <div>1. Fever :- <u><b>${escapeDocHtml(fFever)}</b> Days</u></div>
+              <div>2. Headache :- <u><b>${escapeDocHtml(fHead)}</b> Days</u></div>
+              <div>3. Bodyache :- <u><b>${escapeDocHtml(fBody)}</b> Days</u></div>
+              <div>4. Joint Pain :- <u><b>${escapeDocHtml(fJoint)}</b> Days</u></div>
+              <div>5. Retro Orbital Pain :- <u><b>${escapeDocHtml(fRetro)}</b> Days</u></div>
+              <div>6. Rash :- <u><b>${escapeDocHtml(fRash)}</b> Days</u></div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:28px;">
+            <div style="font-weight:700;">10. Haemorrhagic Manifestation :- <u>${escapeDocHtml(p.haemorrhagic || 'No')}</u></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; padding-left:22px; margin-top:6px;">
+              <div>a. Hematemesis :- ${p.haemHematemesis ? `<u>${escapeDocHtml(p.haemHematemesis)}</u>` : '_______________'}</div>
+              <div>b. Epistaxis :- ${p.haemEpistaxis ? `<u>${escapeDocHtml(p.haemEpistaxis)}</u>` : '_______________'}</div>
+              <div>c. Melena :- ${p.haemMelena ? `<u>${escapeDocHtml(p.haemMelena)}</u>` : '_______________'}</div>
+              <div>d. ${p.haemOther ? `<u>${escapeDocHtml(p.haemOther)}</u>` : '__________________________'}</div>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; margin-top:36px; text-align:right;">
+            <div style="line-height:1.55; font-size:13px;">
+              <div style="font-weight:700;">Signature of Medical Officer</div>
+              <div style="font-weight:700; margin-top:2px;">${escapeDocHtml(p.doctorName || 'Dr. Patil S.S.')}</div>
+              <div>Mobile No: <b>${escapeDocHtml(p.doctorMobile || '9689686901')}</b></div>
+              <div style="color:#64748b; font-size:12px; margin-top:2px;">(Seal / Stamp)</div>
+            </div>
           </div>
         </div>
       `;
     }).join('');
 
-    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>NIV Case History Forms</title>
-<style>
-  @page { size: A4 portrait; margin: 12mm; }
-  body { font-family: Arial, sans-serif; color: #111; margin: 0; padding: 10px; }
-  .niv-page { border: 1.5px solid #222; padding: 14px; margin-bottom: 18px; page-break-after: always; }
-  .niv-page:last-child { page-break-after: auto; }
-  .niv-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 6px; }
-  .niv-table td { border: 1px solid #444; padding: 6px 8px; }
-  .no-print { margin-bottom: 12px; text-align: right; }
-  @media print { .no-print { display: none; } }
-</style></head><body>
-  <div class="no-print"><button onclick="window.print()" style="padding:8px 16px; background:#0d9488; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">🖨️ Print NIV Case Sheets</button></div>
-  ${pagesHtml}
-</body></html>`;
-
+    const html = wrapOfficialDengueDoc(`NIV Pune केस हिस्ट्री शीट (${targetItems.length} रुग्ण)`, pagesHtml);
     return {
       success: true,
       count: targetItems.length,
       html,
-      message: `${targetItems.length} रुग्णांचे NIV Case History प्रपत्र यशस्वीरित्या तयार झाले!`
+      reportHtml: html,
+      message: `NIV पुणे केस हिस्ट्री शीट्स यशस्वीरित्या तयार झाल्या (${targetItems.length} रुग्ण).`
     };
   }
 

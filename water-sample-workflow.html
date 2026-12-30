@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NWBDCP Dual Water Testing Workflow — प्रा.आ.केंद्र भादा</title>
+  <meta name="description" content="Independent Dual Water Testing (Bacteriological BIO & Chemical CHEM) Workflow for PHC Bhada using Supabase and private Google Drive storage.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            tealphc: { 50: '#f0fdfa', 100: '#ccfbf1', 200: '#99f6e4', 600: '#0d9488', 700: '#00695c', 800: '#004d40', 900: '#00332c' },
+            chem: { 50: '#fffbeb', 100: '#fef3c7', 200: '#fde68a', 600: '#d97706', 700: '#b45309', 800: '#92400e' }
+          },
+          fontFamily: { sans: ['Plus Jakarta Sans', 'Noto Sans Devanagari', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body { font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif; }
+    .step-btn { transition: all 0.16s ease; }
+    .step-btn.active { background: #004d40; color: #fff; border-color: #004d40; box-shadow: 0 2px 6px rgba(0,77,64,0.22); }
+    .step-btn.done { background: #f0fdfa; border-color: #5eead4; color: #004d40; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.58); z-index: 60; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+
+  <header class="bg-tealphc-800 text-white border-b border-tealphc-900 sticky top-0 z-40">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-lg bg-tealphc-700 border border-teal-400/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-teal-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold leading-tight truncate">NWBDCP Dual Water Testing Workflow</h1>
+          <p class="text-xs text-teal-100/90 truncate">प्राथमिक आरोग्य केंद्र, भादा • Mandatory Bacteriological (BIO) &amp; Chemical (CHEM) • NVBDCP Untouched</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <label class="flex items-center gap-2 bg-tealphc-900/70 border border-teal-400/30 rounded-lg px-2.5 py-1.5 text-xs">
+          <span class="text-teal-100 font-medium whitespace-nowrap">Operator:</span>
+          <input id="actorNameInput" type="text" maxlength="80" placeholder="Staff name" value="PHC Staff"
+            class="bg-transparent text-white placeholder-teal-200/70 focus:outline-none w-28 sm:w-36 font-semibold">
+        </label>
+        <a href="/?static=1" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 transition whitespace-nowrap">← Main Portal</a>
+        <button id="refreshAllBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-tealphc-900 transition cursor-pointer whitespace-nowrap">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Setup Readiness Banner -->
+    <section id="setupBanner" class="hidden bg-white border border-amber-200 rounded-xl p-4 shadow-sm">
+      <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+        <div class="space-y-1">
+          <h2 class="text-sm font-bold text-amber-900">Setup Required to Enable Live Dual Testing &amp; Private Drive Uploads</h2>
+          <p id="setupBannerText" class="text-xs text-slate-700 leading-relaxed"></p>
+        </div>
+        <div class="flex flex-wrap gap-2 shrink-0">
+          <button id="viewSql0003Btn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 cursor-pointer">0003 Base SQL</button>
+          <button id="viewSql0004Btn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 cursor-pointer">0004 Dual Testing SQL</button>
+          <button id="viewGasCodeBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-teal-300 bg-teal-50 hover:bg-teal-100 text-tealphc-800 cursor-pointer">Apps Script Code</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Tabs -->
+    <nav class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" data-main-tab="workflow" class="main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-800 text-white cursor-pointer">10-Step Dual Workflow</button>
+        <button type="button" data-main-tab="dashboard" class="main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">Dashboard &amp; Registry</button>
+        <button type="button" data-main-tab="history" class="main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">Activity History</button>
+      </div>
+      <div id="selectedSampleBar" class="hidden flex flex-wrap items-center gap-2 text-xs bg-teal-50 border border-teal-200 text-tealphc-800 px-3 py-1.5 rounded-lg">
+        <span>Sample:</span>
+        <strong id="selectedSampleLabel" class="font-mono"></strong>
+        <span class="text-teal-700">• BIO &amp; CHEM</span>
+        <button id="clearSelectedSampleBtn" type="button" class="ml-1 text-tealphc-700 hover:text-red-700 font-bold cursor-pointer">✕</button>
+      </div>
+    </nav>
+
+    <!-- VIEW 1: 8-KPI DUAL TESTING DASHBOARD -->
+    <section id="tabDashboard" class="hidden space-y-5">
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div>
+            <label for="dashSubcenterFilter" class="block text-xs font-semibold text-slate-600 mb-1">Subcenter</label>
+            <select id="dashSubcenterFilter" class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+              <option value="">All Subcenters</option>
+            </select>
+          </div>
+          <div>
+            <label for="dashFromDate" class="block text-xs font-semibold text-slate-600 mb-1">From Date</label>
+            <input id="dashFromDate" type="date" class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-2">
+          </div>
+          <div>
+            <label for="dashToDate" class="block text-xs font-semibold text-slate-600 mb-1">To Date</label>
+            <input id="dashToDate" type="date" class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-2">
+          </div>
+          <div>
+            <label for="dashStatusFilter" class="block text-xs font-semibold text-slate-600 mb-1">Overall Sample Status</label>
+            <select id="dashStatusFilter" class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-2 bg-white">
+              <option value="">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Completed">Completed (Both Uploaded)</option>
+            </select>
+          </div>
+          <div>
+            <label for="dashSearch" class="block text-xs font-semibold text-slate-600 mb-1">Search</label>
+            <input id="dashSearch" type="text" placeholder="WS-2026-001, village" class="w-full text-sm border border-slate-300 rounded-lg px-2.5 py-2">
+          </div>
+          <div class="flex gap-2">
+            <button id="dashApplyBtn" type="button" class="flex-1 text-sm font-semibold px-3 py-2 rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Apply</button>
+            <button id="dashResetBtn" type="button" class="text-sm font-semibold px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8 Required KPI Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+        <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+          <div class="text-[11px] font-semibold text-slate-500">Total Water Samples</div>
+          <div id="kpiTotalSamples" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-teal-200 rounded-xl p-3 shadow-sm">
+          <div class="text-[11px] font-semibold text-tealphc-700">Total BIO Exams</div>
+          <div id="kpiTotalBio" class="text-2xl font-extrabold text-tealphc-800 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-amber-200 rounded-xl p-3 shadow-sm">
+          <div class="text-[11px] font-semibold text-chem-700">Total CHEM Exams</div>
+          <div id="kpiTotalChem" class="text-2xl font-extrabold text-chem-800 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-orange-200 rounded-xl p-3 shadow-sm">
+          <div class="text-[11px] font-semibold text-orange-700">BIO Reports Pending</div>
+          <div id="kpiBioPending" class="text-2xl font-extrabold text-orange-800 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-orange-200 rounded-xl p-3 shadow-sm">
+          <div class="text-[11px] font-semibold text-orange-700">CHEM Reports Pending</div>
+          <div id="kpiChemPending" class="text-2xl font-extrabold text-orange-800 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-teal-200 rounded-xl p-3 shadow-sm">
+          <div class="text-[11px] font-semibold text-teal-700">BIO Reports Uploaded</div>
+          <div id="kpiBioUploaded" class="text-2xl font-extrabold text-tealphc-800 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-amber-200 rounded-xl p-3 shadow-sm">
+          <div class="text-[11px] font-semibold text-chem-700">CHEM Reports Uploaded</div>
+          <div id="kpiChemUploaded" class="text-2xl font-extrabold text-chem-800 mt-1">0</div>
+        </div>
+        <div class="bg-white border border-emerald-200 rounded-xl p-3 shadow-sm">
+          <div class="text-[11px] font-semibold text-emerald-700">Fully Completed</div>
+          <div id="kpiCompleted" class="text-2xl font-extrabold text-emerald-800 mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- Registry Table -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-900">Registered Water Samples (Dual BIO &amp; CHEM Status)</h2>
+          <span id="registryCountLabel" class="text-xs font-semibold text-slate-500">0 records</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 text-slate-600 uppercase tracking-wide border-b border-slate-200">
+              <tr>
+                <th class="px-3 py-2.5 font-bold">Sample ID</th>
+                <th class="px-3 py-2.5 font-bold">Subcenter / Village</th>
+                <th class="px-3 py-2.5 font-bold min-w-[180px]">Water Source</th>
+                <th class="px-3 py-2.5 font-bold whitespace-nowrap">Collection</th>
+                <th class="px-3 py-2.5 font-bold">Bacteriological (-BIO)</th>
+                <th class="px-3 py-2.5 font-bold">Chemical (-CHEM)</th>
+                <th class="px-3 py-2.5 font-bold">Overall</th>
+                <th class="px-3 py-2.5 font-bold text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="registryTableBody" class="divide-y divide-slate-100">
+              <tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">No samples loaded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: 10-STEP DUAL WORKFLOW -->
+    <section id="tabWorkflow" class="space-y-5">
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm overflow-x-auto">
+        <div id="stepperRow" class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2 min-w-[680px]"></div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <!-- Step 1: Subcenter Selection -->
+        <div id="stepPanel1" class="step-panel space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Step 1 — Subcenter Selection</h2>
+            <p class="text-xs text-slate-600">Select an existing subcenter (read-only from master data).</p>
+          </div>
+          <div class="max-w-md space-y-3">
+            <label for="step1SubcenterSelect" class="block text-xs font-semibold text-slate-700">Subcenter (उपकेंद्र)</label>
+            <select id="step1SubcenterSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2.5 bg-white">
+              <option value="">-- Select Subcenter --</option>
+            </select>
+            <p id="step1SubcenterInfo" class="text-xs text-slate-500"></p>
+          </div>
+          <div class="flex justify-end pt-2">
+            <button id="step1NextBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Continue to Step 2: Water Sources →</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Water Source Selection -->
+        <div id="stepPanel2" class="step-panel hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Step 2 — Water Source Selection</h2>
+              <p class="text-xs text-slate-600">Subcenter: <strong id="step2SubcenterName">—</strong>. Select each water source ONCE (both BIO &amp; CHEM examinations auto-create).</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="step2SourceSearch" type="text" placeholder="Search village / source" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 w-48">
+              <button id="step2SelectAllBtn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">Select All</button>
+              <button id="step2ClearAllBtn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">Clear</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-lg">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th class="px-3 py-2 w-10"></th>
+                  <th class="px-3 py-2 font-bold">Source Code</th>
+                  <th class="px-3 py-2 font-bold">Village</th>
+                  <th class="px-3 py-2 font-bold min-w-[220px]">Water Source Name</th>
+                  <th class="px-3 py-2 font-bold">Type</th>
+                  <th class="px-3 py-2 font-bold">Ownership</th>
+                </tr>
+              </thead>
+              <tbody id="step2SourcesBody" class="divide-y divide-slate-100">
+                <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">Select a subcenter in Step 1 first.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="flex items-center justify-between pt-2">
+            <span id="step2SelectedCount" class="text-xs font-semibold text-tealphc-800">0 source(s) selected</span>
+            <div class="flex gap-2">
+              <button type="button" data-go-step="1" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
+              <button id="step2NextBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Continue to Step 3: Register →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: Registration (Auto-creates BIO & CHEM) -->
+        <div id="stepPanel3" class="step-panel hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Step 3 — Dual Sample Registration</h2>
+            <p class="text-xs text-slate-600">Creates one common Sample ID (<span class="font-mono font-bold">WS-YYYY-NNN</span>) and automatically generates two independent examination records: <span class="font-mono font-bold text-tealphc-800">-BIO</span> (जैविक तपासणी) and <span class="font-mono font-bold text-chem-800">-CHEM</span> (रासायनिक तपासणी).</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label for="step3CollectionDate" class="block text-xs font-semibold text-slate-700 mb-1">Sample Collection Date</label>
+              <input id="step3CollectionDate" type="date" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+            <div class="md:col-span-2">
+              <label for="step3Remarks" class="block text-xs font-semibold text-slate-700 mb-1">Remarks (Optional)</label>
+              <input id="step3Remarks" type="text" maxlength="400" placeholder="Field notes shared across both examinations" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+          </div>
+          <div id="step3PreviewList" class="border border-slate-200 rounded-lg p-3 bg-slate-50 text-xs space-y-1.5">Select sources in Step 2 to preview dual registration.</div>
+          <div id="step3ResultBox" class="hidden border rounded-lg p-3 text-xs"></div>
+          <div class="flex justify-between pt-2">
+            <button type="button" data-go-step="2" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
+            <button id="step3RegisterBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Register Sample(s) + Auto-Create BIO &amp; CHEM</button>
+          </div>
+        </div>
+
+        <!-- Step 4: Separate Test Request Forms -->
+        <div id="stepPanel4" class="step-panel hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Step 4 — Separate Test Request Forms (BIO &amp; CHEM)</h2>
+            <p class="text-xs text-slate-600">Preview, download, or print/save PDF separately for Bacteriological and Chemical examinations.</p>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-4 gap-3 items-end">
+            <div>
+              <label for="step4SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Common Sample ID</label>
+              <select id="step4SampleSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
+            </div>
+            <div>
+              <label for="step4ExamType" class="block text-xs font-semibold text-slate-700 mb-1">Examination Type</label>
+              <select id="step4ExamType" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white font-semibold">
+                <option value="Bacteriological">Bacteriological (-BIO • जैविक तपासणी)</option>
+                <option value="Chemical">Chemical (-CHEM • रासायनिक तपासणी)</option>
+              </select>
+            </div>
+            <div>
+              <label for="step4LabName" class="block text-xs font-semibold text-slate-700 mb-1">Laboratory Name</label>
+              <input id="step4LabName" type="text" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा (DPHL)" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="step4PreviewBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Preview &amp; Log</button>
+              <button id="step4PrintBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">Print / PDF</button>
+              <button id="step4DownloadBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">Download</button>
+            </div>
+          </div>
+          <div class="border border-slate-200 rounded-lg overflow-hidden bg-slate-100 h-[440px]">
+            <iframe id="step4FormFrame" title="Examination Request Form Preview" class="w-full h-full bg-white"></iframe>
+          </div>
+          <div class="flex justify-between pt-2">
+            <button type="button" data-go-step="3" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
+            <button type="button" data-go-step="5" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Continue to Step 5: Stickers →</button>
+          </div>
+        </div>
+
+        <!-- Step 5: Separate Examination Stickers -->
+        <div id="stepPanel5" class="step-panel hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Step 5 — Separate Examination Stickers</h2>
+            <p class="text-xs text-slate-600">Visually distinct stickers: <strong class="text-tealphc-800">Teal = Bacteriological (-BIO)</strong> and <strong class="text-chem-800">Amber = Chemical (-CHEM)</strong>.</p>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                Sample:
+                <select id="step5SampleSelect" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-normal"></select>
+              </label>
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                Stickers:
+                <select id="step5StickerMode" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-normal">
+                  <option value="ALL">Both (-BIO + -CHEM)</option>
+                  <option value="Bacteriological">Bacteriological Only (-BIO)</option>
+                  <option value="Chemical">Chemical Only (-CHEM)</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex gap-2">
+              <button id="step5PreviewBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Generate &amp; Log Stickers</button>
+              <button id="step5PrintBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">Print / Save PDF</button>
+            </div>
+          </div>
+          <div class="border border-slate-200 rounded-lg overflow-hidden bg-slate-100 h-[400px]">
+            <iframe id="step5StickerFrame" title="Examination Bottle Stickers Preview" class="w-full h-full bg-white"></iframe>
+          </div>
+          <div class="flex justify-between pt-2">
+            <button type="button" data-go-step="4" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
+            <button type="button" data-go-step="6" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Continue to Step 6: Dispatch →</button>
+          </div>
+        </div>
+
+        <!-- Step 6: Independent Examination Dispatch -->
+        <div id="stepPanel6" class="step-panel hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Step 6 — Independent Laboratory Dispatch</h2>
+            <p class="text-xs text-slate-600">Dispatch Bacteriological and Chemical bottles independently — updating one examination never overwrites the other.</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl">
+            <div>
+              <label for="step6ExamSelect" class="block text-xs font-semibold text-slate-700 mb-1">Examination ID (-BIO or -CHEM)</label>
+              <select id="step6ExamSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
+            </div>
+            <div>
+              <label for="step6DispatchDate" class="block text-xs font-semibold text-slate-700 mb-1">Dispatch Date</label>
+              <input id="step6DispatchDate" type="date" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+            <div>
+              <label for="step6LabName" class="block text-xs font-semibold text-slate-700 mb-1">Laboratory Name</label>
+              <input id="step6LabName" type="text" value="District Public Health Laboratory" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+            <div>
+              <label for="step6Remarks" class="block text-xs font-semibold text-slate-700 mb-1">Remarks</label>
+              <input id="step6Remarks" type="text" maxlength="400" placeholder="Messenger / batch note" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+            </div>
+          </div>
+          <div class="flex flex-wrap justify-between gap-2 pt-2">
+            <button type="button" data-go-step="5" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
+            <div class="flex gap-2">
+              <button id="step6MarkReceivedBtn" type="button" class="px-3 py-2 text-sm font-semibold rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 cursor-pointer">Mark Report Received</button>
+              <button id="step6DispatchBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Confirm Dispatch</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 7: Separate Report Upload (Bacteriological/ vs Chemical/) -->
+        <div id="stepPanel7" class="step-panel hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Step 7 — Separate Report Upload (Private Google Drive)</h2>
+            <p class="text-xs text-slate-600">Uploads privately to <span class="font-mono font-semibold">Water Sample Reports/Bacteriological/</span> or <span class="font-mono font-semibold">Water Sample Reports/Chemical/</span>. Allowed: <strong>PDF, JPG, JPEG, PNG</strong> (max 15 MB).</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl">
+            <div>
+              <label for="step7ExamSelect" class="block text-xs font-semibold text-slate-700 mb-1">Examination ID (-BIO or -CHEM)</label>
+              <select id="step7ExamSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
+              <p id="step7FolderHint" class="text-[11px] text-slate-500 mt-1"></p>
+            </div>
+            <div>
+              <label for="step7FileInput" class="block text-xs font-semibold text-slate-700 mb-1">Report File</label>
+              <input id="step7FileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white file:mr-3 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-teal-50 file:text-tealphc-800 file:font-semibold">
+            </div>
+            <div class="md:col-span-2 flex flex-col gap-2">
+              <label class="flex items-center gap-2 text-xs text-slate-700">
+                <input id="step7ReplaceCheckbox" type="checkbox" class="rounded border-slate-300">
+                Explicitly replace existing report for this Examination ID
+              </label>
+              <input id="step7ReplaceReason" type="text" placeholder="Replacement reason" class="hidden text-sm border border-slate-300 rounded-lg px-3 py-2 max-w-md">
+            </div>
+          </div>
+          <div id="step7UploadFeedback" class="hidden border rounded-lg p-3 text-xs"></div>
+          <div class="flex justify-between pt-2">
+            <button type="button" data-go-step="6" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
+            <button id="step7UploadBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Upload Private Report</button>
+          </div>
+        </div>
+
+        <!-- Step 8: Supabase File Metadata (BIO & CHEM Side-by-Side) -->
+        <div id="stepPanel8" class="step-panel hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Step 8 — Dual Report Metadata (Supabase)</h2>
+            <p class="text-xs text-slate-600">Independent Google Drive File ID metadata for both Bacteriological and Chemical examinations. Zero Base64 stored in Supabase.</p>
+          </div>
+          <div class="max-w-sm">
+            <label for="step8SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Common Sample ID</label>
+            <select id="step8SampleSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div id="step8BioCard" class="border border-teal-200 rounded-xl p-4 bg-tealphc-50/40 text-xs"></div>
+            <div id="step8ChemCard" class="border border-amber-200 rounded-xl p-4 bg-chem-50/40 text-xs"></div>
+          </div>
+          <div class="flex justify-between pt-2">
+            <button type="button" data-go-step="7" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
+            <button type="button" data-go-step="9" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Continue to Step 9: View &amp; Download →</button>
+          </div>
+        </div>
+
+        <!-- Step 9: View & Download Reports -->
+        <div id="stepPanel9" class="step-panel hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Step 9 — View &amp; Download Reports (Private Proxy)</h2>
+              <p class="text-xs text-slate-600">Retrieved securely by Drive File ID; confidential laboratory reports are never public.</p>
+            </div>
+            <select id="step9TypeFilter" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+              <option value="">All Examination Types</option>
+              <option value="Bacteriological">Bacteriological (-BIO)</option>
+              <option value="Chemical">Chemical (-CHEM)</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-lg">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th class="px-3 py-2.5 font-bold">Sample / Exam ID</th>
+                  <th class="px-3 py-2.5 font-bold">Type</th>
+                  <th class="px-3 py-2.5 font-bold">File Name</th>
+                  <th class="px-3 py-2.5 font-bold">Folder</th>
+                  <th class="px-3 py-2.5 font-bold">Drive File ID</th>
+                  <th class="px-3 py-2.5 font-bold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="step9ReportsBody" class="divide-y divide-slate-100">
+                <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">No reports uploaded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="flex justify-between pt-2">
+            <button type="button" data-go-step="8" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
+            <button type="button" data-go-step="10" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Continue to Step 10: Completion →</button>
+          </div>
+        </div>
+
+        <!-- Step 10: Dual Completion Logic & Timeline -->
+        <div id="stepPanel10" class="step-panel hidden space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Step 10 — Overall Sample Completion &amp; Stage History</h2>
+            <p class="text-xs text-slate-600">Overall Sample Status becomes <strong>Completed</strong> automatically <strong>only when BOTH Bacteriological AND Chemical reports are uploaded</strong>. If only one is uploaded, status remains <strong>In Progress</strong>.</p>
+          </div>
+          <div class="max-w-sm">
+            <label for="step10SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Common Sample ID</label>
+            <select id="step10SampleSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
+          </div>
+          <div id="step10DualSummary" class="space-y-3"></div>
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">Stage Activity Timeline</h3>
+            <div id="step10Timeline" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: ACTIVITY HISTORY -->
+    <section id="tabHistory" class="hidden space-y-4">
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-900">Dual Water Testing Activity Log</h2>
+          <button id="refreshHistoryBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">Refresh Log</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <tr>
+                <th class="px-3 py-2.5 font-bold">Timestamp</th>
+                <th class="px-3 py-2.5 font-bold">Sample / Exam ID</th>
+                <th class="px-3 py-2.5 font-bold">Type</th>
+                <th class="px-3 py-2.5 font-bold">Action</th>
+                <th class="px-3 py-2.5 font-bold">Details</th>
+                <th class="px-3 py-2.5 font-bold">Actor</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-100">
+              <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No activity recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Inline Preview Modal -->
+  <div id="previewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 bg-tealphc-800 text-white flex items-center justify-between gap-3">
+        <h3 id="previewModalTitle" class="text-sm font-bold truncate">Preview</h3>
+        <div class="flex items-center gap-2">
+          <a id="previewModalDownload" href="#" download class="hidden text-xs font-semibold px-3 py-1 rounded bg-white/15 hover:bg-white/25 border border-white/25">Download</a>
+          <button id="previewModalCopy" type="button" class="hidden text-xs font-semibold px-3 py-1 rounded bg-teal-500 hover:bg-teal-400 text-tealphc-900 cursor-pointer">Copy</button>
+          <button id="previewModalClose" type="button" class="text-white/80 hover:text-white text-lg font-bold leading-none px-1 cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div id="previewModalBody" class="flex-1 overflow-auto bg-slate-100 p-3 min-h-[420px]"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+  <script src="/water-sample-workflow.js" defer></script>
+</body>
+</html>

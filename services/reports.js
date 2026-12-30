@@ -143,12 +143,16 @@ function wrapReportPage(title, bodyContent) {
     .subject { font-weight: 700; text-decoration: underline; margin: 15px 0 10px 0; font-size: 14px; }
     .footer-sign { margin-top: 45px; text-align: right; line-height: 1.6; font-size: 14px; font-weight: 600; }
     .page-break { page-break-after: always; }
+    .in-iframe body { background: #ffffff; padding: 10px 14px; }
+    .in-iframe .print-actions { display: none !important; }
+    .in-iframe .report-sheet { box-shadow: none; padding: 14px 20px; margin: 0 auto; min-height: auto; border-radius: 0; max-width: 100%; }
     @media print {
       body { background: #ffffff; padding: 0; }
       .print-actions { display: none !important; }
-      .report-sheet { box-shadow: none; padding: 0; margin: 0; }
+      .report-sheet { box-shadow: none; padding: 0; margin: 0; max-width: 100%; min-height: auto; border-radius: 0; }
     }
   </style>
+  <script>try { if (window.self !== window.top) document.documentElement.classList.add('in-iframe'); } catch (e) {}</script>
 </head>
 <body>
   <div class="print-actions">
@@ -3243,6 +3247,16 @@ export function generateEmployeeVillageMonthlyReportWebApp(selectedMonthDisplay,
 
 
 // ================= DENGUE & CHIKUNGUNYA GMC FORWARDING LETTER =================
+function formatHyphenDmyDoc(val, fallback = '-') {
+  if (!val) return fallback;
+  const s = String(val).trim();
+  const isoM = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoM) return `${String(isoM[3]).padStart(2, '0')}-${String(isoM[2]).padStart(2, '0')}-${isoM[1]}`;
+  const dmyM = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmyM) return `${String(dmyM[1]).padStart(2, '0')}-${String(dmyM[2]).padStart(2, '0')}-${dmyM[3]}`;
+  return s;
+}
+
 export function generateGmcForwardingLetter(dateStr, outwardNo) {
   try {
     let list = [...dengueChikungunyaEntries];
@@ -3253,62 +3267,76 @@ export function generateGmcForwardingLetter(dateStr, outwardNo) {
       return { success: false, message: `निवडलेल्या दिनांक ${dateStr || ""} साठी कोणतेही डेंगी/चिकनगुनिया नमुने सापडले नाहीत.` };
     }
 
-    // Format date for display DD-MM-YYYY
-    const displayDate = dateStr ? dateStr.split("-").reverse().join("-") : new Date().toISOString().slice(0, 10).split("-").reverse().join("-");
+    const baseDateIso = (dateStr && dateStr !== "All")
+      ? dateStr
+      : (list[0].dateCollection || new Date().toISOString().slice(0, 10));
+    const displayDate = formatHyphenDmyDoc(baseDateIso, new Date().toISOString().slice(0, 10).split("-").reverse().join("-"));
+    const yearMatch = displayDate.match(/(\d{4})$/);
+    const docYear = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
     const outNo = outwardNo ? String(outwardNo).trim() : "";
+    let outwardLine = "";
+    if (!outNo) {
+      outwardLine = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/${docYear}`;
+    } else if (/^\/?\d{4}$/.test(outNo)) {
+      outwardLine = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/${outNo.replace(/^\//, "")}`;
+    } else if (/\/\d{4}$/.test(outNo)) {
+      outwardLine = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/ ${outNo}`;
+    } else {
+      outwardLine = `जा.क्र. प्राआकें/भादा/डेंगी-नमुने/ ${outNo} /${docYear}`;
+    }
 
     let rowsHtml = "";
     list.forEach((p, idx) => {
-      const pDate = p.dateCollection ? p.dateCollection.split("-").reverse().join("-") : displayDate;
+      const pDate = p.dateCollection ? formatHyphenDmyDoc(p.dateCollection, displayDate) : displayDate;
       rowsHtml += `
         <tr>
-          <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center;">${idx + 1}</td>
-          <td style="border:1px solid #1a202c; padding:8px 12px; font-weight:700; text-transform:uppercase;">${p.patientName}</td>
-          <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center; font-weight:600;">${p.village}</td>
-          <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center;">${p.age}</td>
-          <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center; text-transform:uppercase;">${p.sex}</td>
-          <td style="border:1px solid #1a202c; padding:8px 10px; text-align:center;">${pDate}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${idx + 1}</td>
+          <td style="border:1.25px solid #111827; padding:9px 10px; text-align:center; vertical-align:middle; font-weight:700; text-transform:uppercase; line-height:1.45;">${p.patientName}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; font-weight:600;">${p.village}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${p.age}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; text-transform:uppercase;">${p.sex}</td>
+          <td style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle;">${pDate}</td>
         </tr>
       `;
     });
 
     const letterHtml = `
-      <div style="max-width:850px; margin:0 auto; padding:25px 30px; font-family:'Poppins', Arial, sans-serif; color:#1a202c; line-height:1.6; font-size:13.5px;">
-        <div style="text-align:center; margin-bottom:24px;">
-          <h2 style="font-size:22px; font-weight:800; margin:0 0 4px 0; color:#1a202c;">महाराष्ट्र शासन</h2>
-          <h3 style="font-size:17px; font-weight:700; margin:0; text-decoration:underline; color:#2d3748;">प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर</h3>
+      <div style="max-width:780px; margin:0 auto; padding:12px 18px; font-family:'Poppins', Arial, sans-serif; color:#111827; line-height:1.6; font-size:13.5px;">
+        <div style="text-align:center; margin-bottom:22px;">
+          <h2 style="font-size:21px; font-weight:800; margin:0 0 4px 0; color:#111827;">महाराष्ट्र शासन</h2>
+          <h3 style="font-size:16px; font-weight:700; margin:0; text-decoration:underline; text-underline-offset:4px; color:#111827;">प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर</h3>
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:22px; font-size:13.5px; font-weight:600;">
-          <div>जा.क्र. प्राआकें/भादा/डेंगी-नमुने/ <b>${outNo ? outNo + " " : "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"}</b> /2026</div>
-          <div>दिनांक: <b>${displayDate}</b></div>
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:22px; font-size:13.5px; font-weight:700;">
+          <div>${outwardLine}</div>
+          <div>दिनांक: ${displayDate}</div>
         </div>
 
-        <div style="margin-bottom:20px; font-size:14px; line-height:1.7;">
+        <div style="margin-bottom:20px; font-size:13.5px; line-height:1.65;">
           प्रति,<br>
           <b>प्रयोगशाळा अधिकारी,</b><br>
           शासकीय वैद्यकीय महाविद्यालय (GMC),<br>
           लातूर.
         </div>
 
-        <div style="margin-bottom:20px; font-size:14.5px; font-weight:700; text-align:center;">
+        <div style="margin-bottom:20px; font-size:14px; font-weight:700; text-align:center;">
           विषय : डेंगी व चिकनगुनिया सिरम नमुने तपासणीसाठी पाठविणेबाबत.
         </div>
 
-        <div style="margin-bottom:24px; font-size:13.5px; line-height:1.8; text-align:justify; text-indent:40px;">
-          महोदय,<br>
-          उपरोक्त विषयी विनंती की, प्राथमिक आरोग्य केंद्र भादा अंतर्गत खालील रुग्णांचे डेंगी व चिकनगुनिया संशयित सिरम नमुने तपासणीसाठी या पत्रासोबत पाठविण्यात येत आहेत. तरी कृपया सदर नमुने तपासून अहवाल मिळावा, ही विनंती.
+        <div style="margin-bottom:24px; font-size:13.5px; line-height:1.75; text-align:justify;">
+          <div style="padding-left:42px;">महोदय,</div>
+          <div>उपरोक्त विषयी विनंती की, प्राथमिक आरोग्य केंद्र भादा अंतर्गत खालील रुग्णांचे डेंगी व चिकनगुनिया संशयित सिरम नमुने तपासणीसाठी या पत्रासोबत पाठविण्यात येत आहेत. तरी कृपया सदर नमुने तपासून अहवाल मिळावा, ही विनंती.</div>
         </div>
 
-        <table style="width:100%; border-collapse:collapse; margin-bottom:45px; font-size:13px;">
+        <table style="width:100%; border-collapse:collapse; margin-bottom:44px; font-size:13px;">
           <thead>
-            <tr style="background:#f1f5f9;">
-              <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:50px;">अ.क्र.</th>
-              <th style="border:1px solid #1a202c; padding:8px 12px; text-align:center;">रुग्णाचे नाव</th>
-              <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:110px;">गाव</th>
-              <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:60px;">वय</th>
-              <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:90px;">लिंग</th>
-              <th style="border:1px solid #1a202c; padding:8px 10px; text-align:center; width:150px;">नमुना घेतल्याचा दिनांक</th>
+            <tr style="background:#ffffff;">
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:54px; font-weight:700; background:#ffffff;">अ.क्र.</th>
+              <th style="border:1.25px solid #111827; padding:9px 10px; text-align:center; vertical-align:middle; width:130px; font-weight:700; background:#ffffff;">रुग्णाचे<br>नाव</th>
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:105px; font-weight:700; background:#ffffff;">गाव</th>
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:58px; font-weight:700; background:#ffffff;">वय</th>
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:88px; font-weight:700; background:#ffffff;">लिंग</th>
+              <th style="border:1.25px solid #111827; padding:9px 8px; text-align:center; vertical-align:middle; width:155px; font-weight:700; background:#ffffff;">नमुना घेतल्याचा दिनांक</th>
             </tr>
           </thead>
           <tbody>
@@ -3316,11 +3344,11 @@ export function generateGmcForwardingLetter(dateStr, outwardNo) {
           </tbody>
         </table>
 
-        <div style="display:flex; justify-content:flex-end; margin-top:50px; text-align:right;">
-          <div style="line-height:1.6; font-size:13.5px;">
+        <div style="display:flex; justify-content:flex-end; margin-top:48px; text-align:right;">
+          <div style="line-height:1.65; font-size:13.5px;">
             <div style="font-weight:700;">वैद्यकीय अधिकारी</div>
-            <div style="font-weight:700; margin-top:3px;">Dr. Patil S.S.</div>
-            <div style="color:#2d3748;">प्राथमिक आरोग्य केंद्र, भादा</div>
+            <div style="font-weight:700; margin-top:2px;">Dr. Patil S.S.</div>
+            <div style="color:#111827;">प्राथमिक आरोग्य केंद्र, भादा</div>
           </div>
         </div>
       </div>
@@ -3363,28 +3391,28 @@ export function generateNivCaseHistorySheets(patientIdsOrDate) {
 
     let sheetsHtml = "";
     list.forEach((p, index) => {
-      const dateOnsetFmt = p.dateOnset ? p.dateOnset.split("-").reverse().join("-") : "-";
-      const dateCollFmt = p.dateCollection ? p.dateCollection.split("-").reverse().join("-") : "-";
+      const dateCollFmt = formatHyphenDmyDoc(p.dateCollection, "-");
+      const dateOnsetFmt = p.dateOnset ? formatHyphenDmyDoc(p.dateOnset, dateCollFmt) : dateCollFmt;
       const isLast = index === list.length - 1;
 
       sheetsHtml += `
-        <div class="niv-sheet-page" style="page-break-after:${isLast ? "auto" : "always"}; max-width:850px; margin:0 auto; padding:25px 30px; font-family:'Poppins', Arial, sans-serif; font-size:13.5px; line-height:1.7; color:#1a202c; min-height:980px; box-sizing:border-box;">
-          <div style="text-align:center; margin-bottom:20px; line-height:1.4;">
-            <h2 style="font-size:18px; font-weight:800; margin:0; color:#1a202c;">National Institute of Virology</h2>
-            <div style="font-size:12.5px; font-weight:600; margin-top:2px; color:#4a5568;">20 A Dr. Ambedkar Road Post Box No 11 Pune 411 001</div>
-            <div style="font-size:14.5px; font-weight:700; margin-top:6px; text-decoration:underline; color:#1a202c;">Case history sheet for Dengue / Chikungunya fever</div>
+        <div class="niv-sheet-page" style="page-break-after:${isLast ? "auto" : "always"}; max-width:780px; margin:0 auto; padding:12px 18px; font-family:'Poppins', Arial, sans-serif; font-size:13.5px; line-height:1.68; color:#111827; box-sizing:border-box;">
+          <div style="text-align:center; margin-bottom:18px; line-height:1.4;">
+            <h2 style="font-size:18px; font-weight:800; margin:0; color:#111827;">National Institute of Virology</h2>
+            <div style="font-size:12.5px; font-weight:500; margin-top:2px; color:#4b5563;">20 A Dr. Ambedkar Road Post Box No 11 Pune 411 001</div>
+            <div style="font-size:14.5px; font-weight:700; margin-top:6px; text-decoration:underline; text-underline-offset:3px; color:#111827;">Case history sheet for Dengue / Chikungunya fever</div>
           </div>
 
-          <div style="font-weight:700; text-decoration:underline; margin-bottom:14px;">Information Required to Accompany Specimen:-</div>
+          <div style="font-weight:700; text-decoration:underline; text-underline-offset:3px; margin-bottom:14px; font-size:13.5px;">Information Required to Accompany Specimen:-</div>
 
-          <div style="margin-bottom:10px; display:flex; align-items:baseline; border-bottom:1px solid #edf2f7; padding-bottom:6px;">
+          <div style="margin-bottom:10px; display:flex; align-items:baseline; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
             <span style="font-weight:700; min-width:240px;">1. Full name of patient :-</span>
             <span style="font-weight:700; text-transform:uppercase; font-size:14px; letter-spacing:0.02em;">${p.patientName}</span>
           </div>
 
-          <div style="margin-bottom:10px; border-bottom:1px solid #edf2f7; padding-bottom:6px;">
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
             <div style="font-weight:700;">2. Residential address of patient <span style="font-weight:normal;">(Mobile:- <b>${p.mobile || "-"}</b>)</span></div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px; padding-left:20px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px; padding-left:22px;">
               <div>A. House No :- <b>${p.houseNo || "-"}</b></div>
               <div>B. Village :- <b>${p.village}</b></div>
               <div>C. Taluka :- <u>${p.taluka || "AUSA"}</u></div>
@@ -3392,35 +3420,35 @@ export function generateNivCaseHistorySheets(patientIdsOrDate) {
             </div>
           </div>
 
-          <div style="margin-bottom:10px; border-bottom:1px solid #edf2f7; padding-bottom:6px;">
-            <div style="font-weight:700;">3. Hospital address :- <span style="font-weight:600; text-decoration:underline;">${p.hospitalAddress || "प्राथमिक आरोग्य केंद्र भादा"}</span></div>
-            <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:8px; margin-top:4px; padding-left:20px;">
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
+            <div style="font-weight:700;">3. Hospital address :- <span style="font-weight:600; text-decoration:underline; text-underline-offset:3px;">${p.hospitalAddress || "प्राथमिक आरोग्य केंद्र भादा"}</span></div>
+            <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:8px; margin-top:4px; padding-left:22px;">
               <div>A. Patient Reg No :- <u><b>${p.patientRegNo || "-"}</b></u></div>
               <div>B. Ward No :- <b>${p.wardNo || "--"}</b></div>
               <div>C. Bed No :- <b>${p.bedNo || "--"}</b></div>
             </div>
           </div>
 
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:10px; border-bottom:1px solid #edf2f7; padding-bottom:6px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
             <div><b>4. Age :-</b> <u>${p.age}</u></div>
-            <div><b>5. Sex :-</b> <u>${p.sex}</u></div>
+            <div><b>5. Sex :-</b> <u>${String(p.sex || "-").toUpperCase()}</u></div>
           </div>
 
-          <div style="margin-bottom:10px; border-bottom:1px solid #edf2f7; padding-bottom:6px;">
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
             <b>6. Date Of Onset of First Symptom :-</b> <u>${dateOnsetFmt}</u>
           </div>
 
-          <div style="margin-bottom:10px; border-bottom:1px solid #edf2f7; padding-bottom:6px;">
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
             <b>7. Nature of sample Serum/Blood/CSF :-</b> <u>${p.sampleNature || "Serum"}</u>
           </div>
 
-          <div style="margin-bottom:10px; border-bottom:1px solid #edf2f7; padding-bottom:6px;">
+          <div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:6px;">
             <b>8. Date of sample collection :-</b> <u>${dateCollFmt}</u>
           </div>
 
-          <div style="margin-bottom:12px; border-bottom:1px solid #edf2f7; padding-bottom:8px;">
+          <div style="margin-bottom:12px; border-bottom:1px solid #e5e7eb; padding-bottom:8px;">
             <div style="font-weight:700; margin-bottom:4px;">9. Clinical finding</div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; padding-left:20px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; padding-left:22px;">
               <div>1. Fever :- <u><b>${p.clinicalFever ?? 1}</b> Days</u></div>
               <div>2. Headache :- <u><b>${p.clinicalHeadache ?? 0}</b> Days</u></div>
               <div>3. Bodyache :- <u><b>${p.clinicalBodyache ?? 0}</b> Days</u></div>
@@ -3432,7 +3460,7 @@ export function generateNivCaseHistorySheets(patientIdsOrDate) {
 
           <div style="margin-bottom:28px;">
             <div style="font-weight:700;">10. Haemorrhagic Manifestation :- <u>${p.haemorrhagic || "No"}</u></div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; padding-left:20px; margin-top:6px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; padding-left:22px; margin-top:6px;">
               <div>a. Hematemesis :- ${p.haemHematemesis ? `<u>${p.haemHematemesis}</u>` : "_______________"}</div>
               <div>b. Epistaxis :- ${p.haemEpistaxis ? `<u>${p.haemEpistaxis}</u>` : "_______________"}</div>
               <div>c. Melena :- ${p.haemMelena ? `<u>${p.haemMelena}</u>` : "_______________"}</div>
@@ -3440,12 +3468,12 @@ export function generateNivCaseHistorySheets(patientIdsOrDate) {
             </div>
           </div>
 
-          <div style="display:flex; justify-content:flex-end; margin-top:40px; text-align:right;">
-            <div style="line-height:1.5; font-size:13px;">
+          <div style="display:flex; justify-content:flex-end; margin-top:36px; text-align:right;">
+            <div style="line-height:1.55; font-size:13px;">
               <div style="font-weight:700;">Signature of Medical Officer</div>
-              <div style="font-weight:700; margin-top:3px;">${p.doctorName || "Dr. Patil S.S."}</div>
+              <div style="font-weight:700; margin-top:2px;">${p.doctorName || "Dr. Patil S.S."}</div>
               <div>Mobile No: <b>${p.doctorMobile || "9689686901"}</b></div>
-              <div style="color:#718096; font-size:12px; margin-top:2px;">(Seal / Stamp)</div>
+              <div style="color:#64748b; font-size:12px; margin-top:2px;">(Seal / Stamp)</div>
             </div>
           </div>
         </div>

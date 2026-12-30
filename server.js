@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import XLSX from 'xlsx';
+import { createWaterSampleRouter } from './services/waterSampleRoutes.js';
 
 // Universal Helper for Excel (.xlsx) and CSV exports with 100% Devanagari Unicode support
 function sendExportData(req, res, filenameBase, headers, rawRows, sheetName = 'Data') {
@@ -399,6 +400,46 @@ app.get('/static-helpers.js', (req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.sendFile(path.join(__dirname, 'static-helpers.js'));
 });
+
+// Independent Water Sample Management Workflow static assets (NVBDCP untouched)
+app.get('/water-sample-workflow.html', (req, res) => {
+  res.sendFile(path.join(__dirname, 'water-sample-workflow.html'));
+});
+
+app.get('/water-sample-workflow.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.sendFile(path.join(__dirname, 'water-sample-workflow.js'));
+});
+
+app.get('/docs/water-sample-workflow-apps-script.gs', (req, res) => {
+  const gsPath = path.join(__dirname, 'docs', 'water-sample-workflow-apps-script.gs');
+  if (fs.existsSync(gsPath)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.sendFile(gsPath);
+  }
+  return res.status(404).send('Water Sample Apps Script template not found');
+});
+
+app.get('/supabase/migrations/0003_water_sample_workflow.sql', (req, res) => {
+  const sqlPath = path.join(__dirname, 'supabase', 'migrations', '0003_water_sample_workflow.sql');
+  if (fs.existsSync(sqlPath)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.sendFile(sqlPath);
+  }
+  return res.status(404).send('Migration SQL not found');
+});
+
+app.get('/supabase/migrations/0004_dual_water_testing.sql', (req, res) => {
+  const sqlPath = path.join(__dirname, 'supabase', 'migrations', '0004_dual_water_testing.sql');
+  if (fs.existsSync(sqlPath)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.sendFile(sqlPath);
+  }
+  return res.status(404).send('Dual testing migration SQL not found');
+});
+
+// Mount completely independent Water Sample Workflow API
+app.use('/api/water-samples', createWaterSampleRouter());
 
 // Serve public Firebase client config for client-side Google Sign-In (Drive OAuth)
 app.get('/firebase-applet-config.json', (req, res) => {

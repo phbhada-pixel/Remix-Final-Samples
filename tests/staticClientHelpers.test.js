@@ -212,18 +212,67 @@ test('CSV importers parse BS Data, Village Details, Month Master, Master Data, a
   assert.equal(dRes.entries[0].dengueResult, 'Positive');
 });
 
-test('GMC forwarding letter and NIV case sheets generate printable HTML', () => {
+test('GMC forwarding letter and NIV case sheets match official templates and generate printable HTML', () => {
   const dengueEntries = [
-    { id: 'DEN_1', patientName: 'TEST PATIENT', village: 'भादा', age: 29, sex: 'MALE', dateCollection: '2026-04-10', dengueResult: 'Positive' }
+    {
+      id: 'DEN_1',
+      patientName: 'PUNUM MOHAN KATRE',
+      mobile: '9689545581',
+      village: 'भादा',
+      age: 26,
+      sex: 'FEMALE',
+      patientRegNo: '27-36970252',
+      dateOnset: '2026-12-29',
+      dateCollection: '2026-12-30',
+      dengueResult: 'Negative'
+    },
+    {
+      id: 'DEN_2',
+      patientName: 'ASIF JINDA SHAIKH',
+      mobile: '7773993861',
+      village: 'वडजी',
+      age: 34,
+      sex: 'MALE',
+      patientRegNo: '27-36970393',
+      dateOnset: '2026-12-30',
+      dateCollection: '2026-12-30',
+      dengueResult: 'Negative'
+    }
   ];
-  const gmc = H.generateGmcForwardingLetter({ dengueEntries }, '2026-04-10', 'OUT/101');
-  assert.equal(gmc.success, true);
-  assert.ok(gmc.html.includes('OUT/101'));
-  assert.ok(gmc.html.includes('TEST PATIENT'));
 
-  const niv = H.generateNivCaseHistorySheets({ dengueEntries }, ['DEN_1']);
+  const gmc = H.generateGmcForwardingLetter({ dengueEntries }, '2026-12-30', 'OUT/101');
+  assert.equal(gmc.success, true);
+  assert.equal(gmc.count, 2);
+  assert.ok(gmc.html.includes('महाराष्ट्र शासन'));
+  assert.ok(gmc.html.includes('प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर'));
+  assert.ok(gmc.html.includes('जा.क्र. प्राआकें/भादा/डेंगी-नमुने/'));
+  assert.ok(gmc.html.includes('OUT/101'));
+  assert.ok(gmc.html.includes('दिनांक: 30-12-2026'));
+  assert.ok(gmc.html.includes('प्रयोगशाळा अधिकारी'));
+  assert.ok(gmc.html.includes('शासकीय वैद्यकीय महाविद्यालय (GMC)'));
+  assert.ok(gmc.html.includes('PUNUM MOHAN KATRE'));
+  assert.ok(gmc.html.includes('ASIF JINDA SHAIKH'));
+  assert.ok(gmc.html.includes('Dr. Patil S.S.'));
+
+  const gmcBlankOutward = H.generateGmcForwardingLetter({ dengueEntries }, '2026-12-30', '');
+  assert.equal(gmcBlankOutward.success, true);
+  assert.ok(gmcBlankOutward.html.includes('/2026'));
+  assert.ok(!gmcBlankOutward.html.includes('/2026/2026'));
+
+  const niv = H.generateNivCaseHistorySheets({ dengueEntries }, ['DEN_1', 'DEN_2']);
   assert.equal(niv.success, true);
-  assert.ok(niv.html.includes('NATIONAL INSTITUTE OF VIROLOGY'));
+  assert.equal(niv.count, 2);
+  assert.ok(niv.html.includes('National Institute of Virology'));
+  assert.ok(niv.html.includes('20 A Dr. Ambedkar Road Post Box No 11 Pune 411 001'));
+  assert.ok(niv.html.includes('Case history sheet for Dengue / Chikungunya fever'));
+  assert.ok(niv.html.includes('Information Required to Accompany Specimen:-'));
+  assert.ok(niv.html.includes('27-36970252'));
+  assert.ok(niv.html.includes('29-12-2026'));
+  assert.ok(niv.html.includes('30-12-2026'));
+  assert.ok(niv.html.includes('10. Haemorrhagic Manifestation'));
+  assert.ok(niv.html.includes('Signature of Medical Officer'));
+  assert.ok(niv.html.includes('9689686901'));
+  assert.ok(niv.html.includes('page-break-after:always'));
 });
 
 test('buildStaticExportPayload resolves every export & template endpoint cleanly', () => {

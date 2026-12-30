@@ -1,0 +1,856 @@
+(function () {
+  'use strict';
+
+  const API_BASE = '/api/water-samples';
+  const STEPS = [
+    { num: 1, title: 'Subcenter' },
+    { num: 2, title: 'Sources' },
+    { num: 3, title: 'Dual Reg' },
+    { num: 4, title: 'BIO/CHEM Forms' },
+    { num: 5, title: 'Stickers' },
+    { num: 6, title: 'Dispatch' },
+    { num: 7, title: 'Upload' },
+    { num: 8, title: 'Metadata' },
+    { num: 9, title: 'View/DL' },
+    { num: 10, title: 'Complete' }
+  ];
+
+  const STATUS_BADGE = {
+    'Pending': 'bg-slate-100 text-slate-700 border-slate-200',
+    'In Progress': 'bg-sky-50 text-sky-800 border-sky-200',
+    'Form Generated': 'bg-blue-50 text-blue-800 border-blue-200',
+    'Sticker Printed': 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    'Sent to Laboratory': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    'Report Received': 'bg-violet-50 text-violet-800 border-violet-200',
+    'Report Uploaded': 'bg-teal-50 text-teal-800 border-teal-200',
+    'Completed': 'bg-emerald-50 text-emerald-800 border-emerald-200'
+  };
+
+  const state = {
+    statusInfo: null,
+    currentStep: 1,
+    activeMainTab: 'workflow',
+    subcenters: [],
+    selectedSubcenter: null,
+    waterSources: [],
+    selectedSourceIds: new Set(),
+    samples: [],
+    examinations: [],
+    reports: [],
+    selectedSampleId: '',
+    lastCopyText: ''
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function todayIso() { return new Date().toISOString().slice(0, 10); }
+
+  function escapeHtml(val) {
+    return String(val == null ? '' : val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getActor() {
+    return String($('actorNameInput')?.value || 'PHC Staff').trim() || 'PHC Staff';
+  }
+
+  function showToast(message, kind = 'info') {
+    const container = $('toastContainer');
+    if (!container) return;
+    const colors = {
+      success: 'bg-emerald-900 border-emerald-400 text-white',
+      error: 'bg-red-900 border-red-400 text-white',
+      warning: 'bg-amber-900 border-amber-400 text-white',
+      info: 'bg-slate-900 border-teal-400 text-white'
+    };
+    const el = document.createElement('div');
+    el.className = `px-4 py-2.5 rounded-lg shadow-lg border-l-4 text-xs font-semibold flex items-center justify-between gap-3 ${colors[kind] || colors.info}`;
+    const span = document.createElement('span');
+    span.textContent = message;
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'text-white/70 hover:text-white font-bold cursor-pointer';
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', () => el.remove());
+    el.append(span, closeBtn);
+    container.appendChild(el);
+    setTimeout(() => el.remove(), 5000);
+  }
+
+  async function apiFetch(path, options = {}) {
+    const headers = Object.assign(
+      { 'x-actor-name': getActor() },
+      options.body ? { 'Content-Type': 'application/json' } : {},
+      options.headers || {}
+    );
+    const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    const text = await res.text();
+    let json;
+    try { json = JSON.parse(text); } catch { throw new Error(`Unexpected response (${res.status}).`); }
+    if (!res.ok || json.success === false) {
+      const err = new Error(json.error || `Request failed (${res.status})`);
+      err.code = json.code;
+      err.status = res.status;
+      throw err;
+    }
+    return json;
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  function renderStatusBadge(status) {
+    const cls = STATUS_BADGE[status] || STATUS_BADGE.Pending;
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold whitespace-nowrap ${cls}">${escapeHtml(status || 'Pending')}</span>`;
+  }
+
+  function renderTypeBadge(type) {
+    if (type === 'Bacteriological') {
+      return '<span class="inline-flex items-center px-2 py-0.5 rounded bg-tealphc-100 text-tealphc-800 border border-teal-200 text-[10px] font-bold">BIO • जैविक</span>';
+    }
+    if (type === 'Chemical') {
+      return '<span class="inline-flex items-center px-2 py-0.5 rounded bg-chem-100 text-chem-800 border border-amber-200 text-[10px] font-bold">CHEM • रासायनिक</span>';
+    }
+    return '<span class="text-slate-400">—</span>';
+  }
+
+  function renderStepper() {
+    const row = $('stepperRow');
+    row.innerHTML = '';
+    STEPS.forEach((step) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `step-btn px-2 py-2 rounded-lg border text-left cursor-pointer ${
+        state.currentStep === step.num ? 'active' : step.num < state.currentStep ? 'done' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+      }`;
+      const numEl = document.createElement('div');
+      numEl.className = 'text-[10px] font-bold uppercase opacity-80';
+      numEl.textContent = `Step ${step.num}`;
+      const titleEl = document.createElement('div');
+      titleEl.className = 'text-xs font-bold truncate';
+      titleEl.textContent = step.title;
+      btn.append(numEl, titleEl);
+      btn.addEventListener('click', () => goToStep(step.num));
+      row.appendChild(btn);
+    });
+  }
+
+  function switchMainTab(tabName) {
+    state.activeMainTab = tabName;
+    document.querySelectorAll('.main-tab-btn').forEach((btn) => {
+      const active = btn.getAttribute('data-main-tab') === tabName;
+      btn.className = active
+        ? 'main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-800 text-white cursor-pointer'
+        : 'main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer';
+    });
+    $('tabWorkflow').classList.toggle('hidden', tabName !== 'workflow');
+    $('tabDashboard').classList.toggle('hidden', tabName !== 'dashboard');
+    $('tabHistory').classList.toggle('hidden', tabName !== 'history');
+    if (tabName === 'dashboard') loadDashboard();
+    if (tabName === 'history') loadActivityHistory();
+  }
+
+  function goToStep(stepNum) {
+    state.currentStep = Math.max(1, Math.min(10, Number(stepNum) || 1));
+    switchMainTab('workflow');
+    renderStepper();
+    document.querySelectorAll('.step-panel').forEach((p) => p.classList.add('hidden'));
+    const target = $(`stepPanel${state.currentStep}`);
+    if (target) target.classList.remove('hidden');
+
+    if (state.currentStep === 2) renderWaterSourcesTable();
+    if (state.currentStep === 3) renderRegistrationPreview();
+    if (state.currentStep === 7) updateStep7FolderHint();
+    if (state.currentStep === 8) renderDualMetadataCards();
+    if (state.currentStep === 9) renderReportsTable();
+    if (state.currentStep === 10) loadStep10Details();
+  }
+
+  function setActiveSample(sampleId) {
+    state.selectedSampleId = String(sampleId || '').trim();
+    const bar = $('selectedSampleBar');
+    if (state.selectedSampleId) {
+      bar.classList.remove('hidden');
+      $('selectedSampleLabel').textContent = state.selectedSampleId;
+    } else {
+      bar.classList.add('hidden');
+    }
+    syncSelects();
+  }
+
+  function syncSelects() {
+    ['step4SampleSelect', 'step5SampleSelect', 'step8SampleSelect', 'step10SampleSelect'].forEach((id) => {
+      const sel = $(id);
+      if (!sel) return;
+      const desired = state.selectedSampleId || sel.value;
+      sel.innerHTML = '';
+      if (state.samples.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '-- No registered samples yet --';
+        sel.appendChild(opt);
+        return;
+      }
+      state.samples.forEach((s) => {
+        const opt = document.createElement('option');
+        opt.value = s.sample_id;
+        opt.textContent = `${s.sample_id} — ${s.village} (${s.overallStatus || s.status})`;
+        sel.appendChild(opt);
+      });
+      sel.value = desired && state.samples.some((s) => s.sample_id === desired) ? desired : state.samples[0].sample_id;
+    });
+
+    ['step6ExamSelect', 'step7ExamSelect'].forEach((id) => {
+      const sel = $(id);
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = '';
+      if (state.examinations.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '-- No examinations yet --';
+        sel.appendChild(opt);
+        return;
+      }
+      state.examinations.forEach((e) => {
+        const opt = document.createElement('option');
+        opt.value = e.examination_id;
+        const shortType = e.examination_type === 'Bacteriological' ? 'BIO' : 'CHEM';
+        opt.textContent = `${e.examination_id} [${shortType}] — ${e.status}`;
+        sel.appendChild(opt);
+      });
+      if (prev && state.examinations.some((e) => e.examination_id === prev)) {
+        sel.value = prev;
+      } else if (state.selectedSampleId) {
+        const first = state.examinations.find((e) => e.sample_id === state.selectedSampleId);
+        if (first) sel.value = first.examination_id;
+      }
+    });
+    updateStep7FolderHint();
+  }
+
+  function updateStep7FolderHint() {
+    const hint = $('step7FolderHint');
+    if (!hint) return;
+    const examId = $('step7ExamSelect')?.value || '';
+    const exam = state.examinations.find((e) => e.examination_id === examId);
+    if (!exam) { hint.textContent = ''; return; }
+    hint.textContent = `Target private Drive folder: Water Sample Reports/${exam.examination_type}/YYYY/MM`;
+  }
+
+  async function loadStatus() {
+    try {
+      const info = await apiFetch('/status');
+      state.statusInfo = info;
+      const issues = [];
+      if (!info.database?.supabaseConfigured) {
+        issues.push('Supabase credentials (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY) are missing.');
+      } else if (!info.database?.migrationApplied) {
+        issues.push(`Run 0003_water_sample_workflow.sql then 0004_dual_water_testing.sql in Supabase SQL Editor (missing: ${(info.database.missingTables || []).join(', ')}).`);
+      }
+      if (!info.googleDrive?.configured) {
+        issues.push('Configure private Google Drive uploader (WATER_SAMPLE_GAS_URL & WATER_SAMPLE_GAS_TOKEN using docs/water-sample-workflow-apps-script.gs).');
+      }
+      const banner = $('setupBanner');
+      if (issues.length > 0) {
+        banner.classList.remove('hidden');
+        $('setupBannerText').textContent = issues.join(' ');
+      } else {
+        banner.classList.add('hidden');
+      }
+    } catch (err) {
+      $('setupBanner').classList.remove('hidden');
+      $('setupBannerText').textContent = err.message;
+    }
+  }
+
+  async function loadSubcenters() {
+    try {
+      const data = await apiFetch('/subcenters');
+      state.subcenters = data.subcenters || [];
+    } catch {
+      state.subcenters = [];
+    }
+    const sel1 = $('step1SubcenterSelect');
+    const dashSel = $('dashSubcenterFilter');
+    sel1.innerHTML = '<option value="">-- Select Subcenter --</option>';
+    dashSel.innerHTML = '<option value="">All Subcenters</option>';
+    state.subcenters.forEach((sc) => {
+      const o1 = document.createElement('option');
+      o1.value = sc.id;
+      o1.textContent = sc.name;
+      sel1.appendChild(o1);
+      const o2 = document.createElement('option');
+      o2.value = sc.name;
+      o2.textContent = sc.name;
+      dashSel.appendChild(o2);
+    });
+  }
+
+  async function loadWaterSourcesForSelected() {
+    if (!state.selectedSubcenter) {
+      state.waterSources = [];
+      renderWaterSourcesTable();
+      return;
+    }
+    try {
+      const data = await apiFetch(`/water-sources?subcenter=${encodeURIComponent(state.selectedSubcenter.name)}`);
+      state.waterSources = data.sources || [];
+    } catch (err) {
+      state.waterSources = [];
+      showToast(err.message, 'warning');
+    }
+    renderWaterSourcesTable();
+  }
+
+  function renderWaterSourcesTable() {
+    $('step2SubcenterName').textContent = state.selectedSubcenter ? state.selectedSubcenter.name : '—';
+    const tbody = $('step2SourcesBody');
+    const term = String($('step2SourceSearch').value || '').trim().toLowerCase();
+    const filtered = state.waterSources.filter((s) => !term || `${s.sourceCode} ${s.village} ${s.sourceName} ${s.sourceType}`.toLowerCase().includes(term));
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">${state.selectedSubcenter ? 'No water sources found.' : 'Select a subcenter in Step 1 first.'}</td></tr>`;
+      $('step2SelectedCount').textContent = `${state.selectedSourceIds.size} source(s) selected`;
+      return;
+    }
+    tbody.innerHTML = filtered.map((src) => `
+      <tr class="hover:bg-slate-50">
+        <td class="px-3 py-2"><input type="checkbox" class="src-chk rounded border-slate-300" data-source-id="${escapeHtml(src.id)}" ${state.selectedSourceIds.has(src.id) ? 'checked' : ''}></td>
+        <td class="px-3 py-2 font-mono text-[11px] font-semibold text-slate-700">${escapeHtml(src.sourceCode || src.id)}</td>
+        <td class="px-3 py-2">${escapeHtml(src.village || '—')}</td>
+        <td class="px-3 py-2 font-medium text-slate-900">${escapeHtml(src.sourceName || '—')}</td>
+        <td class="px-3 py-2">${escapeHtml(src.sourceType || '—')}</td>
+        <td class="px-3 py-2">${escapeHtml(src.ownership || '—')}</td>
+      </tr>`).join('');
+
+    tbody.querySelectorAll('.src-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const sid = chk.getAttribute('data-source-id');
+        if (chk.checked) state.selectedSourceIds.add(sid);
+        else state.selectedSourceIds.delete(sid);
+        $('step2SelectedCount').textContent = `${state.selectedSourceIds.size} source(s) selected`;
+      });
+    });
+    $('step2SelectedCount').textContent = `${state.selectedSourceIds.size} source(s) selected`;
+  }
+
+  function renderRegistrationPreview() {
+    const box = $('step3PreviewList');
+    const selectedSources = state.waterSources.filter((s) => state.selectedSourceIds.has(s.id));
+    if (!state.selectedSubcenter || selectedSources.length === 0) {
+      box.textContent = 'Select sources in Step 2 to review dual registration (BIO + CHEM auto-created for each).';
+      return;
+    }
+    box.innerHTML = `<div class="font-bold text-slate-800 mb-1">${escapeHtml(state.selectedSubcenter.name)} — ${selectedSources.length} source(s) → will create ${selectedSources.length * 2} examinations:</div>` +
+      selectedSources.map((s, i) => `<div>${i + 1}. <strong>${escapeHtml(s.sourceName)}</strong> (${escapeHtml(s.village)}) → <span class="text-tealphc-800 font-semibold">-BIO</span> + <span class="text-chem-800 font-semibold">-CHEM</span></div>`).join('');
+  }
+
+  async function loadSamplesAndExams() {
+    if (state.statusInfo && !state.statusInfo.database?.migrationApplied) {
+      state.samples = [];
+      state.examinations = [];
+      state.reports = [];
+      syncSelects();
+      return;
+    }
+    try {
+      const [sRes, rRes] = await Promise.all([apiFetch('/samples'), apiFetch('/reports')]);
+      state.samples = sRes.samples || [];
+      state.examinations = sRes.examinations || [];
+      state.reports = rRes.reports || [];
+    } catch {
+      state.samples = [];
+      state.examinations = [];
+      state.reports = [];
+    }
+    syncSelects();
+  }
+
+  async function loadDashboard() {
+    if (state.statusInfo && !state.statusInfo.database?.migrationApplied) {
+      ['kpiTotalSamples', 'kpiTotalBio', 'kpiTotalChem', 'kpiBioPending', 'kpiChemPending', 'kpiBioUploaded', 'kpiChemUploaded', 'kpiCompleted'].forEach((id) => {
+        $(id).textContent = '0';
+      });
+      $('registryCountLabel').textContent = 'Migration pending';
+      $('registryTableBody').innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-600">Review and run <strong>0003_water_sample_workflow.sql</strong> and <strong>0004_dual_water_testing.sql</strong> in Supabase SQL Editor to activate live dual testing.</td></tr>';
+      return;
+    }
+
+    const params = new URLSearchParams();
+    if ($('dashSubcenterFilter').value) params.set('subcenter', $('dashSubcenterFilter').value);
+    if ($('dashFromDate').value) params.set('fromDate', $('dashFromDate').value);
+    if ($('dashToDate').value) params.set('toDate', $('dashToDate').value);
+    if ($('dashStatusFilter').value) params.set('status', $('dashStatusFilter').value);
+    if ($('dashSearch').value.trim()) params.set('search', $('dashSearch').value.trim());
+
+    try {
+      const data = await apiFetch(`/dashboard?${params.toString()}`);
+      const m = data.metrics || {};
+      $('kpiTotalSamples').textContent = m.totalWaterSamples ?? 0;
+      $('kpiTotalBio').textContent = m.totalBacteriologicalExaminations ?? 0;
+      $('kpiTotalChem').textContent = m.totalChemicalExaminations ?? 0;
+      $('kpiBioPending').textContent = m.bacteriologicalReportsPending ?? 0;
+      $('kpiChemPending').textContent = m.chemicalReportsPending ?? 0;
+      $('kpiBioUploaded').textContent = m.bacteriologicalReportsUploaded ?? 0;
+      $('kpiChemUploaded').textContent = m.chemicalReportsUploaded ?? 0;
+      $('kpiCompleted').textContent = m.fullyCompletedSamples ?? 0;
+
+      const list = data.samples || [];
+      $('registryCountLabel').textContent = `${list.length} sample(s)`;
+      const tbody = $('registryTableBody');
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">No samples match current filters.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map((s) => {
+        const bio = s.bacteriological;
+        const chem = s.chemical;
+        return `<tr class="hover:bg-slate-50">
+          <td class="px-3 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">${escapeHtml(s.sample_id)}</td>
+          <td class="px-3 py-2.5"><div>${escapeHtml(s.subcenter_name)}</div><div class="text-slate-500">${escapeHtml(s.village)}</div></td>
+          <td class="px-3 py-2.5 font-medium">${escapeHtml(s.water_source_name)}</td>
+          <td class="px-3 py-2.5 whitespace-nowrap">${escapeHtml(s.collection_date)}</td>
+          <td class="px-3 py-2.5">${bio ? `<div class="font-mono text-[10px] text-tealphc-800">${escapeHtml(bio.examination_id)}</div>${renderStatusBadge(bio.status)}` : '—'}</td>
+          <td class="px-3 py-2.5">${chem ? `<div class="font-mono text-[10px] text-chem-800">${escapeHtml(chem.examination_id)}</div>${renderStatusBadge(chem.status)}` : '—'}</td>
+          <td class="px-3 py-2.5">${renderStatusBadge(s.overallStatus || s.status)}</td>
+          <td class="px-3 py-2.5 text-right whitespace-nowrap">
+            <button type="button" class="open-sample-btn text-xs font-semibold text-tealphc-700 hover:underline cursor-pointer" data-sample-id="${escapeHtml(s.sample_id)}">Manage</button>
+          </td>
+        </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('.open-sample-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setActiveSample(btn.getAttribute('data-sample-id'));
+          goToStep(4);
+        });
+      });
+    } catch (err) {
+      $('registryTableBody').innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-amber-800">${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  function renderSingleMetaCard(title, badgeHtml, exam, rep) {
+    if (!exam) return `<div class="font-bold mb-1">${title}</div><p class="text-slate-500">No examination record.</p>`;
+    if (!rep) return `<div class="flex items-center justify-between mb-2"><strong>${title}</strong>${badgeHtml}</div><div class="font-mono text-xs mb-1">${escapeHtml(exam.examination_id)}</div><p class="text-slate-600">No report uploaded yet for this examination.</p>`;
+    return `<div class="flex items-center justify-between mb-2"><strong>${title}</strong>${badgeHtml}</div>
+      <div class="space-y-1">
+        <div><span class="text-slate-500 font-semibold">Sample ID:</span> <span class="font-mono font-bold">${escapeHtml(rep.sample_id)}</span></div>
+        <div><span class="text-slate-500 font-semibold">Examination ID:</span> <span class="font-mono font-bold">${escapeHtml(rep.examination_id)}</span></div>
+        <div><span class="text-slate-500 font-semibold">Drive File ID:</span> <span class="font-mono break-all">${escapeHtml(rep.drive_file_id)}</span></div>
+        <div><span class="text-slate-500 font-semibold">File Name:</span> ${escapeHtml(rep.file_name)}</div>
+        <div><span class="text-slate-500 font-semibold">Folder:</span> ${escapeHtml(rep.folder_path || `Water Sample Reports/${rep.examination_type}`)}</div>
+        <div><span class="text-slate-500 font-semibold">MIME / Size:</span> ${escapeHtml(rep.mime_type)} • ${escapeHtml(rep.file_size_display || `${rep.file_size_bytes} B`)}</div>
+        <div><span class="text-slate-500 font-semibold">Uploaded:</span> ${escapeHtml(formatDateTime(rep.upload_date))} by ${escapeHtml(rep.uploaded_by)}</div>
+      </div>`;
+  }
+
+  function renderDualMetadataCards() {
+    const sampleId = $('step8SampleSelect').value;
+    const sample = state.samples.find((s) => s.sample_id === sampleId);
+    const bio = sample?.bacteriological || state.examinations.find((e) => e.sample_id === sampleId && e.examination_type === 'Bacteriological');
+    const chem = sample?.chemical || state.examinations.find((e) => e.sample_id === sampleId && e.examination_type === 'Chemical');
+    const bioRep = bio ? state.reports.find((r) => r.examination_id === bio.examination_id) : null;
+    const chemRep = chem ? state.reports.find((r) => r.examination_id === chem.examination_id) : null;
+    $('step8BioCard').innerHTML = renderSingleMetaCard('Bacteriological Report', renderTypeBadge('Bacteriological'), bio, bioRep);
+    $('step8ChemCard').innerHTML = renderSingleMetaCard('Chemical Report', renderTypeBadge('Chemical'), chem, chemRep);
+  }
+
+  function renderReportsTable() {
+    const filterType = $('step9TypeFilter').value;
+    const filtered = state.reports.filter((r) => !filterType || r.examination_type === filterType);
+    const tbody = $('step9ReportsBody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">No laboratory reports uploaded yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = filtered.map((r) => `<tr class="hover:bg-slate-50">
+      <td class="px-3 py-2 font-mono"><div class="font-bold">${escapeHtml(r.sample_id)}</div><div class="text-[10px] text-slate-500">${escapeHtml(r.examination_id || '')}</div></td>
+      <td class="px-3 py-2">${renderTypeBadge(r.examination_type)}</td>
+      <td class="px-3 py-2 font-medium">${escapeHtml(r.file_name)}</td>
+      <td class="px-3 py-2 text-[11px] text-slate-600">${escapeHtml(r.folder_path || '')}</td>
+      <td class="px-3 py-2 font-mono text-[10px] break-all max-w-[160px]">${escapeHtml(r.drive_file_id)}</td>
+      <td class="px-3 py-2 text-right whitespace-nowrap space-x-2">
+        <button type="button" class="view-rep-btn text-xs font-semibold text-tealphc-700 hover:underline cursor-pointer" data-file-id="${escapeHtml(r.drive_file_id)}" data-file-name="${escapeHtml(r.file_name)}" data-mime="${escapeHtml(r.mime_type)}">Preview</button>
+        <a href="${API_BASE}/reports/${encodeURIComponent(r.drive_file_id)}/download" class="text-xs font-semibold text-sky-700 hover:underline">Download</a>
+      </td>
+    </tr>`).join('');
+    tbody.querySelectorAll('.view-rep-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openPrivateReportModal(btn.getAttribute('data-file-id'), btn.getAttribute('data-file-name'), btn.getAttribute('data-mime')));
+    });
+  }
+
+  async function loadStep10Details() {
+    const sampleId = $('step10SampleSelect').value;
+    const summary = $('step10DualSummary');
+    const timeline = $('step10Timeline');
+    if (!sampleId) {
+      summary.innerHTML = '<div class="border border-slate-200 rounded-xl p-4 bg-slate-50 text-xs text-slate-600">No registered sample selected.</div>';
+      timeline.innerHTML = '';
+      return;
+    }
+    try {
+      const data = await apiFetch(`/samples/${encodeURIComponent(sampleId)}`);
+      const s = data.sample;
+      const bio = s.bacteriological;
+      const chem = s.chemical;
+      summary.innerHTML = `
+        <div class="border border-slate-200 rounded-xl p-4 bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <div class="font-mono font-bold text-sm text-slate-900">${escapeHtml(s.sample_id)}</div>
+            <div class="text-slate-600">${escapeHtml(s.subcenter_name)} • ${escapeHtml(s.village)} • ${escapeHtml(s.water_source_name)}</div>
+          </div>
+          <div class="flex items-center gap-2"><span class="text-slate-500 font-semibold">Overall Status:</span>${renderStatusBadge(s.overallStatus || s.status)}</div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          ${[bio, chem].filter(Boolean).map((e) => {
+            const isBio = e.examination_type === 'Bacteriological';
+            const canComplete = Boolean(e.activeReport) && e.status !== 'Completed';
+            return `<div class="border ${isBio ? 'border-teal-200 bg-tealphc-50/40' : 'border-amber-200 bg-chem-50/40'} rounded-xl p-4 text-xs space-y-2">
+              <div class="flex items-center justify-between">${renderTypeBadge(e.examination_type)}${renderStatusBadge(e.status)}</div>
+              <div class="font-mono font-bold text-slate-900">${escapeHtml(e.examination_id)}</div>
+              <div>${e.activeReport ? `Report linked: <strong>${escapeHtml(e.activeReport.file_name)}</strong>` : '<span class="text-amber-700 font-semibold">Report upload pending</span>'}</div>
+              <button type="button" class="complete-exam-btn px-3 py-1.5 rounded-lg text-xs font-semibold ${canComplete ? 'bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}" data-exam-id="${escapeHtml(e.examination_id)}" ${canComplete ? '' : 'disabled'}>
+                ${e.status === 'Completed' ? 'Completed' : 'Mark Examination Completed'}
+              </button>
+            </div>`;
+          }).join('')}
+        </div>`;
+
+      summary.querySelectorAll('.complete-exam-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const eid = btn.getAttribute('data-exam-id');
+          try {
+            await apiFetch(`/examinations/${encodeURIComponent(eid)}/complete`, { method: 'POST' });
+            await loadSamplesAndExams();
+            await loadStep10Details();
+            showToast(`${eid} marked Completed.`, 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+
+      const logs = data.activity || [];
+      timeline.innerHTML = logs.length === 0
+        ? '<p class="text-xs text-slate-500">No stage transitions logged yet.</p>'
+        : logs.map((l) => `<div class="border border-slate-200 rounded-lg p-2.5 bg-white text-xs flex flex-wrap justify-between gap-2">
+            <div><span class="font-bold text-tealphc-800">${escapeHtml(l.action)}</span> ${l.examination_id ? `<span class="font-mono text-[10px] text-slate-500">${escapeHtml(l.examination_id)}</span>` : ''}<div class="text-slate-700 mt-0.5">${escapeHtml(l.details)}</div></div>
+            <div class="text-right text-slate-500 whitespace-nowrap"><div class="font-semibold text-slate-700">${escapeHtml(l.actor)}</div><div>${escapeHtml(formatDateTime(l.created_at))}</div></div>
+          </div>`).join('');
+    } catch (err) {
+      summary.textContent = err.message;
+    }
+  }
+
+  async function loadActivityHistory() {
+    const tbody = $('historyTableBody');
+    if (state.statusInfo && !state.statusInfo.database?.migrationApplied) {
+      tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-600">Execute migrations <strong>0003</strong> and <strong>0004</strong> in Supabase SQL Editor to record workflow history.</td></tr>';
+      return;
+    }
+    try {
+      const data = await apiFetch('/activity-log?limit=200');
+      const logs = data.logs || [];
+      if (logs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No activity recorded yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = logs.map((l) => `<tr class="hover:bg-slate-50">
+        <td class="px-3 py-2 whitespace-nowrap text-slate-600">${escapeHtml(formatDateTime(l.created_at))}</td>
+        <td class="px-3 py-2 font-mono"><div class="font-semibold">${escapeHtml(l.sample_id)}</div><div class="text-[10px] text-slate-500">${escapeHtml(l.examination_id || '')}</div></td>
+        <td class="px-3 py-2">${renderTypeBadge(l.examination_type)}</td>
+        <td class="px-3 py-2 font-bold text-tealphc-800">${escapeHtml(l.action)}</td>
+        <td class="px-3 py-2">${escapeHtml(l.details)}</td>
+        <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(l.actor)}</td>
+      </tr>`).join('');
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-amber-800">${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  function openModal({ title, downloadUrl = '', copyText = '', bodyEl }) {
+    $('previewModalTitle').textContent = title;
+    const dl = $('previewModalDownload');
+    if (downloadUrl) { dl.href = downloadUrl; dl.classList.remove('hidden'); } else dl.classList.add('hidden');
+    state.lastCopyText = copyText || '';
+    $('previewModalCopy').classList.toggle('hidden', !copyText);
+    const body = $('previewModalBody');
+    body.innerHTML = '';
+    body.appendChild(bodyEl);
+    $('previewModal').classList.add('open');
+  }
+
+  function closeModal() {
+    $('previewModal').classList.remove('open');
+    $('previewModalBody').innerHTML = '';
+  }
+
+  function openPrivateReportModal(driveFileId, fileName, mimeType) {
+    const viewUrl = `${API_BASE}/reports/${encodeURIComponent(driveFileId)}/view`;
+    const downloadUrl = `${API_BASE}/reports/${encodeURIComponent(driveFileId)}/download`;
+    let node;
+    if (String(mimeType || '').startsWith('image/')) {
+      node = document.createElement('img');
+      node.src = viewUrl;
+      node.alt = fileName || 'Laboratory report';
+      node.className = 'max-w-full max-h-[75vh] mx-auto rounded shadow bg-white';
+    } else {
+      node = document.createElement('iframe');
+      node.src = viewUrl;
+      node.title = fileName || 'Laboratory Report';
+      node.className = 'w-full h-[75vh] bg-white rounded border border-slate-200';
+    }
+    openModal({ title: `Private Report: ${fileName || driveFileId}`, downloadUrl, bodyEl: node });
+  }
+
+  async function openTextDocModal(title, url) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Failed to load ${title}`);
+      const text = await res.text();
+      const pre = document.createElement('pre');
+      pre.className = 'bg-slate-900 text-slate-100 text-xs p-4 rounded-lg overflow-auto max-h-[72vh] whitespace-pre font-mono';
+      pre.textContent = text;
+      openModal({ title, downloadUrl: url, copyText: text, bodyEl: pre });
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  function resolveExamId(sampleId, examType) {
+    const match = state.examinations.find((e) => e.sample_id === sampleId && e.examination_type === examType);
+    if (match) return match.examination_id;
+    return `${sampleId}-${examType === 'Bacteriological' ? 'BIO' : 'CHEM'}`;
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('.main-tab-btn').forEach((btn) => btn.addEventListener('click', () => switchMainTab(btn.getAttribute('data-main-tab'))));
+    document.querySelectorAll('[data-go-step]').forEach((btn) => btn.addEventListener('click', () => goToStep(Number(btn.getAttribute('data-go-step')))));
+    $('actorNameInput').addEventListener('change', () => { try { localStorage.setItem('wsw_actor_name', getActor()); } catch {} });
+    $('refreshAllBtn').addEventListener('click', async () => {
+      await loadStatus();
+      await loadSubcenters();
+      await loadSamplesAndExams();
+      if (state.activeMainTab === 'dashboard') await loadDashboard();
+      if (state.activeMainTab === 'history') await loadActivityHistory();
+      showToast('Data refreshed.', 'info');
+    });
+    $('clearSelectedSampleBtn').addEventListener('click', () => setActiveSample(''));
+    $('viewSql0003Btn').addEventListener('click', () => openTextDocModal('0003_water_sample_workflow.sql', '/supabase/migrations/0003_water_sample_workflow.sql'));
+    $('viewSql0004Btn').addEventListener('click', () => openTextDocModal('0004_dual_water_testing.sql', '/supabase/migrations/0004_dual_water_testing.sql'));
+    $('viewGasCodeBtn').addEventListener('click', () => openTextDocModal('water-sample-workflow-apps-script.gs', '/docs/water-sample-workflow-apps-script.gs'));
+    $('previewModalClose').addEventListener('click', closeModal);
+    $('previewModal').addEventListener('click', (e) => { if (e.target === $('previewModal')) closeModal(); });
+    $('previewModalCopy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(state.lastCopyText); showToast('Copied to clipboard.', 'success'); }
+      catch { showToast('Copy failed. Please copy manually.', 'warning'); }
+    });
+
+    // Step 1 & 2
+    $('step1SubcenterSelect').addEventListener('change', async () => {
+      state.selectedSubcenter = state.subcenters.find((s) => s.id === $('step1SubcenterSelect').value) || null;
+      state.selectedSourceIds.clear();
+      $('step1SubcenterInfo').textContent = state.selectedSubcenter ? `Headquarter: ${state.selectedSubcenter.headquarter || '—'} • Villages: ${(state.selectedSubcenter.villages || []).length}` : '';
+      await loadWaterSourcesForSelected();
+    });
+    $('step1NextBtn').addEventListener('click', () => state.selectedSubcenter ? goToStep(2) : showToast('Select a subcenter first.', 'warning'));
+    $('step2SourceSearch').addEventListener('input', renderWaterSourcesTable);
+    $('step2SelectAllBtn').addEventListener('click', () => { state.waterSources.forEach((s) => state.selectedSourceIds.add(s.id)); renderWaterSourcesTable(); });
+    $('step2ClearAllBtn').addEventListener('click', () => { state.selectedSourceIds.clear(); renderWaterSourcesTable(); });
+    $('step2NextBtn').addEventListener('click', () => state.selectedSourceIds.size > 0 ? goToStep(3) : showToast('Select at least one water source.', 'warning'));
+
+    // Step 3: Dual Register
+    $('step3RegisterBtn').addEventListener('click', async () => {
+      if (!state.selectedSubcenter) return showToast('Select a subcenter first.', 'warning');
+      const selectedSources = state.waterSources.filter((s) => state.selectedSourceIds.has(s.id));
+      if (selectedSources.length === 0) return showToast('Select at least one water source.', 'warning');
+      const box = $('step3ResultBox');
+      try {
+        const res = await apiFetch('/samples/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            subcenterId: state.selectedSubcenter.id,
+            subcenterName: state.selectedSubcenter.name,
+            collectionDate: $('step3CollectionDate').value,
+            remarks: $('step3Remarks').value,
+            sources: selectedSources.map((s) => ({
+              waterSourceId: s.id,
+              waterSourceCode: s.sourceCode,
+              waterSourceName: s.sourceName,
+              waterSourceType: s.sourceType,
+              village: s.village
+            }))
+          })
+        });
+        box.className = 'border border-emerald-200 bg-emerald-50 text-emerald-900 rounded-lg p-3 text-xs';
+        box.textContent = res.message;
+        box.classList.remove('hidden');
+        await loadSamplesAndExams();
+        if (res.registered?.[0]) setActiveSample(res.registered[0].sample_id);
+        state.selectedSourceIds.clear();
+        showToast(res.message, 'success');
+      } catch (err) {
+        box.className = 'border border-amber-200 bg-amber-50 text-amber-900 rounded-lg p-3 text-xs';
+        box.textContent = err.message;
+        box.classList.remove('hidden');
+        showToast(err.message, 'error');
+      }
+    });
+
+    // Step 4: Separate Forms
+    $('step4PreviewBtn').addEventListener('click', async () => {
+      const sampleId = $('step4SampleSelect').value;
+      const examType = $('step4ExamType').value;
+      if (!sampleId) return showToast('Select a registered sample.', 'warning');
+      const examId = resolveExamId(sampleId, examType);
+      const labName = $('step4LabName').value.trim();
+      $('step4FormFrame').src = `${API_BASE}/examinations/${encodeURIComponent(examId)}/lab-form?labName=${encodeURIComponent(labName)}&preparedBy=${encodeURIComponent(getActor())}`;
+      try {
+        await apiFetch(`/examinations/${encodeURIComponent(examId)}/form-generated`, { method: 'POST', body: JSON.stringify({ labName }) });
+        await loadSamplesAndExams();
+        showToast(`${examType} form generated (${examId}).`, 'success');
+      } catch (err) { showToast(err.message, 'warning'); }
+    });
+    $('step4PrintBtn').addEventListener('click', () => {
+      const win = $('step4FormFrame').contentWindow;
+      if (win && $('step4FormFrame').src) { win.focus(); win.print(); } else showToast('Click "Preview & Log" first.', 'warning');
+    });
+    $('step4DownloadBtn').addEventListener('click', () => {
+      const sampleId = $('step4SampleSelect').value;
+      if (!sampleId) return showToast('Select a registered sample.', 'warning');
+      const examId = resolveExamId(sampleId, $('step4ExamType').value);
+      const a = document.createElement('a');
+      a.href = `${API_BASE}/examinations/${encodeURIComponent(examId)}/lab-form?download=1&labName=${encodeURIComponent($('step4LabName').value.trim())}`;
+      a.download = `request_${examId}.html`;
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+
+    // Step 5: Separate Stickers
+    $('step5PreviewBtn').addEventListener('click', async () => {
+      const sampleId = $('step5SampleSelect').value;
+      if (!sampleId) return showToast('Select a registered sample.', 'warning');
+      const mode = $('step5StickerMode').value;
+      const query = mode === 'ALL' ? `sampleId=${encodeURIComponent(sampleId)}` : `sampleId=${encodeURIComponent(sampleId)}&type=${encodeURIComponent(mode)}`;
+      $('step5StickerFrame').src = `${API_BASE}/examinations/stickers?${query}`;
+      const targets = state.examinations.filter((e) => e.sample_id === sampleId && (mode === 'ALL' || e.examination_type === mode));
+      try {
+        await Promise.all(targets.map((e) => apiFetch(`/examinations/${encodeURIComponent(e.examination_id)}/sticker-printed`, { method: 'POST' })));
+        await loadSamplesAndExams();
+        showToast(`Stickers generated (${targets.map((t) => t.examination_id).join(', ')}).`, 'success');
+      } catch (err) { showToast(err.message, 'warning'); }
+    });
+    $('step5PrintBtn').addEventListener('click', () => {
+      const win = $('step5StickerFrame').contentWindow;
+      if (win && $('step5StickerFrame').src) { win.focus(); win.print(); } else showToast('Click "Generate & Log Stickers" first.', 'warning');
+    });
+
+    // Step 6: Independent Dispatch
+    $('step6DispatchBtn').addEventListener('click', async () => {
+      const examId = $('step6ExamSelect').value;
+      if (!examId) return showToast('Select an Examination ID.', 'warning');
+      try {
+        await apiFetch(`/examinations/${encodeURIComponent(examId)}/dispatch`, {
+          method: 'POST',
+          body: JSON.stringify({ dispatchDate: $('step6DispatchDate').value, labName: $('step6LabName').value.trim(), remarks: $('step6Remarks').value.trim() })
+        });
+        await loadSamplesAndExams();
+        showToast(`${examId} marked Sent to Laboratory.`, 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+    $('step6MarkReceivedBtn').addEventListener('click', async () => {
+      const examId = $('step6ExamSelect').value;
+      if (!examId) return showToast('Select an Examination ID.', 'warning');
+      try {
+        await apiFetch(`/examinations/${encodeURIComponent(examId)}/mark-report-received`, { method: 'POST' });
+        await loadSamplesAndExams();
+        showToast(`${examId} marked Report Received.`, 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+
+    // Step 7: Separate Upload
+    $('step7ExamSelect').addEventListener('change', updateStep7FolderHint);
+    $('step7ReplaceCheckbox').addEventListener('change', () => $('step7ReplaceReason').classList.toggle('hidden', !$('step7ReplaceCheckbox').checked));
+    $('step7UploadBtn').addEventListener('click', async () => {
+      const examinationId = $('step7ExamSelect').value;
+      const file = $('step7FileInput').files?.[0];
+      const feedback = $('step7UploadFeedback');
+      if (!examinationId) return showToast('Select an Examination ID (-BIO or -CHEM).', 'warning');
+      if (!file) return showToast('Choose a PDF, JPG, JPEG, or PNG report file.', 'warning');
+      if (file.size > 15 * 1024 * 1024) return showToast('File exceeds 15 MB limit.', 'error');
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (!['pdf', 'jpg', 'jpeg', 'png'].includes(ext)) return showToast('Allowed formats: PDF, JPG, JPEG, PNG.', 'error');
+
+      const btn = $('step7UploadBtn');
+      btn.disabled = true; btn.textContent = 'Uploading...';
+      try {
+        const base64Data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Failed to read file.'));
+          reader.readAsDataURL(file);
+        });
+        const res = await apiFetch('/reports/upload', {
+          method: 'POST',
+          body: JSON.stringify({
+            examinationId,
+            fileName: file.name,
+            mimeType: file.type,
+            fileData: base64Data,
+            replaceExisting: $('step7ReplaceCheckbox').checked,
+            replacementReason: $('step7ReplaceReason').value.trim()
+          })
+        });
+        feedback.className = 'border border-emerald-200 bg-emerald-50 text-emerald-900 rounded-lg p-3 text-xs';
+        feedback.textContent = `${res.message} Folder: ${res.report?.folder_path || '—'} | Drive ID: ${res.report?.drive_file_id || '—'}`;
+        feedback.classList.remove('hidden');
+        $('step7FileInput').value = '';
+        await loadSamplesAndExams();
+        showToast(res.message, 'success');
+      } catch (err) {
+        feedback.className = 'border border-red-200 bg-red-50 text-red-900 rounded-lg p-3 text-xs';
+        feedback.textContent = err.message;
+        feedback.classList.remove('hidden');
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Upload Private Report';
+      }
+    });
+
+    $('step8SampleSelect').addEventListener('change', () => { setActiveSample($('step8SampleSelect').value); renderDualMetadataCards(); });
+    $('step9TypeFilter').addEventListener('change', renderReportsTable);
+    $('step10SampleSelect').addEventListener('change', () => { setActiveSample($('step10SampleSelect').value); loadStep10Details(); });
+    $('dashApplyBtn').addEventListener('click', loadDashboard);
+    $('dashResetBtn').addEventListener('click', () => {
+      $('dashSubcenterFilter').value = '';
+      $('dashFromDate').value = '';
+      $('dashToDate').value = '';
+      $('dashStatusFilter').value = '';
+      $('dashSearch').value = '';
+      loadDashboard();
+    });
+    $('refreshHistoryBtn').addEventListener('click', loadActivityHistory);
+  }
+
+  async function init() {
+    try { const saved = localStorage.getItem('wsw_actor_name'); if (saved) $('actorNameInput').value = saved; } catch {}
+    $('step3CollectionDate').value = todayIso();
+    $('step6DispatchDate').value = todayIso();
+    renderStepper();
+    bindEvents();
+    await loadStatus();
+    await loadSubcenters();
+    await loadSamplesAndExams();
+    goToStep(1);
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
