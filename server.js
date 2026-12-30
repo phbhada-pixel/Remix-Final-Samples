@@ -174,6 +174,7 @@ import {
   deleteVillageFromSupabase,
   syncBatchMonthMasterToSupabase,
   syncTransferHistoryToSupabase,
+  deleteTransferHistoryFromSupabase,
   saveAppConfigToSupabase,
   syncWaterSourceToSupabase,
   deleteWaterSourceFromSupabase,
@@ -187,7 +188,12 @@ import {
 import {
   REQUIRED_DRIVE_EMAIL,
   extractBearerToken,
-  uploadFileToGoogleDrive
+  uploadFileToGoogleDrive,
+  getAppsScriptDriveUrl,
+  getAppsScriptUploadToken,
+  isValidAppsScriptUrl,
+  uploadFileViaAppsScript,
+  validateReportFileBuffer
 } from './services/googleDriveService.js';
 
 let lastSupabaseSyncTime = 0;
@@ -432,6 +438,7 @@ app.get('/api/rpc', (req, res) => {
     schemaReady: isSupabaseConfigured() && lastSupabaseError === null,
     lastErrorCode: lastSupabaseError?.code || null,
     requiredDriveEmail: REQUIRED_DRIVE_EMAIL,
+    appsScriptConfigured: Boolean(getAppsScriptDriveUrl()),
     counts: {
       bsDataEntry: bsDataEntry.length,
       villageDetails: villageDetails.length,
@@ -442,6 +449,26 @@ app.get('/api/rpc', (req, res) => {
       waterSources: nwbdcpWaterSources.length
     }
   });
+});
+
+// Public Google Drive auto-upload config (never exposes secrets/tokens)
+app.get('/api/drive/config', (req, res) => {
+  const url = getAppsScriptDriveUrl();
+  res.json({
+    requiredDriveEmail: REQUIRED_DRIVE_EMAIL,
+    appsScriptConfigured: Boolean(url),
+    appsScriptUrl: url
+  });
+});
+
+// Serve ready-to-copy Google Apps Script uploader code for one-time setup
+app.get(['/docs/google-apps-script-drive-uploader.gs', '/api/drive/apps-script-code'], (req, res) => {
+  const gsPath = path.join(__dirname, 'docs', 'google-apps-script-drive-uploader.gs');
+  if (fs.existsSync(gsPath)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.sendFile(gsPath);
+  }
+  return res.status(404).send('Apps Script template not found');
 });
 
 // View generated reports (HTML / Print View)
@@ -1435,20 +1462,15 @@ app.post('/api/rpc', async (req, res) => {
         const [targetMonth] = args;
         const monthStr = typeof targetMonth === 'string' ? targetMonth : (targetMonth && typeof targetMonth === 'object' ? (targetMonth.monthName || targetMonth.name || '') : '');
         const clean = s => String(s || '').trim();
-        let monthObj = null;
-        if (monthStr) {
-          monthObj = monthMaster.find(m => clean(m.name) === clean(monthStr));
-        }
-        if (!monthObj) {
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          monthObj = monthMaster.find(m => m.f1Start && m.f2End && today >= new Date(m.f1Start) && today <= new Date(m.f2End)) || monthMaster[today.getMonth()] || monthMaster[0];
-        }
+        const resolvedDash = monthStr
+          ? resolveMonthEntry(monthStr)
+          : (resolveMonthEntry(monthMaster.find(m => m.f1Start && m.f2End && new Date() >= new Date(m.f1Start) && new Date() <= new Date(m.f2End))?.name) || resolveMonthEntry(monthMaster[new Date().getMonth()]?.name || monthMaster[0]?.name));
+        let monthObj = (resolvedDash && resolvedDash.monthObj) || monthMaster.find(m => clean(m.name) === clean(monthStr)) || monthMaster[0];
         if (!monthObj) {
           monthObj = { name: "सप्टेंबर २०२६", newOpd: 0, feverCases: 0, bloodSmears: 0, treatedCases: 0, chloroquineSpent: 0, f1Start: new Date(2026, 8, 1), f2End: new Date(2026, 8, 30) };
         }
+        const priorMonths = (resolvedDash && resolvedDash.priorMonths) || [];
 
-        const targetIdx = Math.max(0, monthMaster.indexOf(monthObj));
         let priorOpdSum = 0;
         let priorFeverSum = 0;
         let priorSmearsSum = 0;
@@ -1461,9 +1483,9 @@ app.post('/api/rpc', async (req, res) => {
         let priorAnmFn2Sum = 0;
         let priorAnmSum = 0;
 
-        for (let i = 0; i < targetIdx; i++) {
-          const p = monthMaster[i];
-          priorOpdSum += parseInt(p.newOpd != null ? p.newOpd : (p.opd || 0)) || 0;
+        for (let i = 0; i < priorMonths.length; i++) {
+          const p = priorMonths[i];
+          priorOpdSum += Math.max(0, parseInt(p.newOpd != null ? p.newOpd : (p.opd || 0)) || 0);
           priorFeverSum += parseInt(p.feverCases) || 0;
           priorSmearsSum += parseInt(p.bloodSmears) || 0;
           priorTreatedSum += parseInt(p.treatedCases) || 0;
@@ -1972,11 +1994,9 @@ app.post('/api/rpc', async (req, res) => {
 
       case 'getMonthIndicators': {
         const [monthName] = args;
-        const clean = s => String(s || '').trim();
-        let mIdx = monthMaster.findIndex(m => clean(m.name) === clean(monthName));
-        if (mIdx === -1) mIdx = 8; // Default September 2026
-        const monthObj = monthMaster[mIdx];
-        const priorMonths = monthMaster.slice(0, mIdx);
+        const resolved = resolveMonthEntry(monthName) || resolveMonthEntry(monthMaster[8]?.name || monthMaster[0]?.name);
+        const monthObj = (resolved && resolved.monthObj) || monthMaster[0];
+        const priorMonths = (resolved && resolved.priorMonths) || [];
 
         // Calculate dynamic OPD Blood Smears directly from villagewise entries
         const opdSummary = getOpdBsVillagewiseSummary(monthObj.name);
@@ -1995,14 +2015,16 @@ app.post('/api/rpc', async (req, res) => {
         recalculateAllMonthProgressives();
         saveDbToDisk();
 
-        const priorOpdSum = monthObj.priorOpdSum != null ? monthObj.priorOpdSum : priorMonths.reduce((s, m) => s + (parseInt(m.newOpd) || 0), 0);
+        const priorOpdSum = monthObj.priorOpdSum != null
+          ? monthObj.priorOpdSum
+          : priorMonths.reduce((s, m) => s + (Math.max(0, parseInt(m.newOpd != null ? m.newOpd : (m.opd || 0)) || 0)), 0);
         const priorSmearsSum = monthObj.priorSmearsSum != null ? monthObj.priorSmearsSum : priorMonths.reduce((s, m) => s + (parseInt(m.bloodSmears) || 0), 0);
         const priorFeverSum = priorSmearsSum;
         const priorTreatedSum = priorSmearsSum;
         const priorCqSum = monthObj.priorCqSum != null ? monthObj.priorCqSum : priorMonths.reduce((s, m) => s + (parseInt(m.chloroquineSpent) || 0), 0);
 
-        const newOpd = monthObj.newOpd != null ? parseInt(monthObj.newOpd) : 0;
-        const progNewOpd = monthObj.progNewOpd != null ? parseInt(monthObj.progNewOpd) : (priorOpdSum + newOpd);
+        const newOpd = Math.max(0, parseInt(monthObj.newOpd != null ? monthObj.newOpd : (monthObj.opd || 0)) || 0);
+        const progNewOpd = priorOpdSum + newOpd;
 
         const progBloodSmears = monthObj.progBloodSmears != null ? parseInt(monthObj.progBloodSmears) : (priorSmearsSum + bloodSmears);
         const feverCases = bloodSmears;
@@ -2084,13 +2106,25 @@ app.post('/api/rpc', async (req, res) => {
           return res.status(400).json({ error: 'महिन्याचे नाव आवश्यक आहे (Month name is required).' });
         }
         const clean = s => String(s || '').trim();
-        const monthObj = monthMaster.find(m => clean(m.name) === clean(indicatorData.monthName));
+        let monthObj = monthMaster.find(m => clean(m.name) === clean(indicatorData.monthName));
         if (!monthObj) {
-          return res.status(404).json({ error: `महिना '${indicatorData.monthName}' सापडला नाही.` });
+          const resolved = resolveMonthEntry(indicatorData.monthName);
+          if (!resolved || !resolved.monthObj) {
+            return res.status(404).json({ error: `महिना '${indicatorData.monthName}' सापडला नाही.` });
+          }
+          monthObj = resolved.monthObj;
+          if (resolved.isSynthetic) {
+            delete monthObj.isSynthetic;
+            monthMaster.push(monthObj);
+          }
         }
 
         const opdIn = indicatorData.newOpd !== undefined ? indicatorData.newOpd : indicatorData.opd;
-        if (opdIn !== undefined) monthObj.newOpd = parseInt(opdIn) || 0;
+        if (opdIn !== undefined) {
+          const opdVal = Math.max(0, parseInt(opdIn) || 0);
+          monthObj.newOpd = opdVal;
+          monthObj.opd = opdVal;
+        }
 
         // Auto-resolve Blood Smears: from input or from OPD villagewise summary
         const opdSummary = getOpdBsVillagewiseSummary(monthObj.name);
@@ -2355,6 +2389,11 @@ app.post('/api/rpc', async (req, res) => {
         if (result.success && result.employee) {
           syncMasterData();
           await syncEmployeeMasterToSupabase(result.employee);
+          if (result.joiningRecord) {
+            await syncTransferHistoryToSupabase(result.joiningRecord);
+          } else if (result.removeJoiningId) {
+            await deleteTransferHistoryFromSupabase(result.removeJoiningId);
+          }
         }
         break;
       }
@@ -2611,17 +2650,21 @@ const ALLOWED_REPORT_MIME = {
 
 app.post(['/api/nwbdcp/upload-report-copy', '/api/drive/upload-report-copy'], async (req, res) => {
   try {
+    const { sampleId, fileData, fileName, module = 'NWBDCP', replacementReason = '', appsScriptUrl = '' } = req.body || {};
     const accessToken = extractBearerToken(req);
-    if (!accessToken) {
+    const serverAppsScriptUrl = getAppsScriptDriveUrl();
+    const clientAppsScriptUrl = isValidAppsScriptUrl(appsScriptUrl) ? String(appsScriptUrl).trim() : '';
+    const effectiveAppsScriptUrl = serverAppsScriptUrl || clientAppsScriptUrl;
+
+    if (!effectiveAppsScriptUrl && !accessToken) {
       return res.status(401).json({
         success: false,
         code: 'GOOGLE_AUTH_REQUIRED',
         requiredDriveEmail: REQUIRED_DRIVE_EMAIL,
-        error: `⚠️ फाईल Google Drive (${REQUIRED_DRIVE_EMAIL}) वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.`
+        error: `⚠️ फाईल Google Drive (${REQUIRED_DRIVE_EMAIL}) वर अपलोड करण्यासाठी आधी "Auto-Upload सेटअप" (Sign-In शिवाय) किंवा "Sign in with Google" पूर्ण करा.`
       });
     }
 
-    const { sampleId, fileData, fileName, module = 'NWBDCP', replacementReason = '' } = req.body || {};
     if (!fileData || !fileName) {
       return res.status(400).json({ success: false, error: '⚠️ कृपया अहवालाची प्रत (फाईल) निवडा.' });
     }
@@ -2639,23 +2682,32 @@ app.post(['/api/nwbdcp/upload-report-copy', '/api/drive/upload-report-copy'], as
       ? String(fileData).split(';base64,')[1]
       : String(fileData);
     const fileBuffer = Buffer.from(base64Clean, 'base64');
-    if (!fileBuffer.length) {
-      return res.status(400).json({ success: false, error: '⚠️ फाईल डेटा रिकामा किंवा अवैध आहे.' });
-    }
-    if (fileBuffer.length > 15 * 1024 * 1024) {
-      return res.status(400).json({ success: false, error: '⚠️ फाईलचा आकार १५ MB पेक्षा जास्त असू शकत नाही.' });
+    const sigCheck = validateReportFileBuffer(fileBuffer, ext);
+    if (!sigCheck.valid) {
+      return res.status(400).json({ success: false, error: sigCheck.error });
     }
 
     const normalizedModule = String(module || 'NWBDCP').toUpperCase() === 'DENGUE' ? 'DENGUE' : 'NWBDCP';
-    const uploaded = await uploadFileToGoogleDrive({
-      accessToken,
-      sampleId,
-      fileName,
-      fileBuffer,
-      ext,
-      mimeType: ALLOWED_REPORT_MIME[ext],
-      module: normalizedModule
-    });
+    const uploaded = effectiveAppsScriptUrl
+      ? await uploadFileViaAppsScript({
+          appsScriptUrl: effectiveAppsScriptUrl,
+          uploadToken: effectiveAppsScriptUrl === serverAppsScriptUrl ? getAppsScriptUploadToken() : '',
+          sampleId,
+          fileName,
+          fileBuffer,
+          ext,
+          mimeType: ALLOWED_REPORT_MIME[ext],
+          module: normalizedModule
+        })
+      : await uploadFileToGoogleDrive({
+          accessToken,
+          sampleId,
+          fileName,
+          fileBuffer,
+          ext,
+          mimeType: ALLOWED_REPORT_MIME[ext],
+          module: normalizedModule
+        });
 
     const reportCopy = await recordGoogleDriveFileInSupabase({
       sampleId,

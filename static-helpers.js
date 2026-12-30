@@ -444,6 +444,7 @@
       category: deriveEmpCategory(e.designation, e.category),
       bsCode: e.bsCode || '',
       mobile: e.mobile || '',
+      startDate: e.startDate || '',
       villageList: Array.isArray(e.villageList) ? [...e.villageList] : []
     }));
   }
@@ -474,12 +475,19 @@
       ? monthMaster
       : createDefaultMonthMaster2026();
     list.forEach((m, idx) => {
+      if (!m) return;
       if (!m.f1Start) {
-        const spec = MONTH_SPECS_2026[idx] || { days: 30, f1EndDay: 15 };
-        m.f1Start = new Date(2026, idx, 1);
-        m.f1End = new Date(2026, idx, spec.f1EndDay);
-        m.f2Start = new Date(2026, idx, spec.f1EndDay + 1);
-        m.f2End = new Date(2026, idx, spec.days, 23, 59, 59);
+        const parsed = parseMonthAndYear(m.name);
+        const year = parsed ? parsed.year : 2026;
+        const mIdx = parsed ? parsed.monthIndex : (idx % 12);
+        const isLeap = (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+        const specDays = (MONTH_SPECS_2026[mIdx] && MONTH_SPECS_2026[mIdx].days) || 30;
+        const days = mIdx === 1 ? (isLeap ? 29 : 28) : specDays;
+        const f1EndDay = mIdx === 1 ? (isLeap ? 15 : 14) : 15;
+        m.f1Start = new Date(year, mIdx, 1);
+        m.f1End = new Date(year, mIdx, f1EndDay);
+        m.f2Start = new Date(year, mIdx, f1EndDay + 1);
+        m.f2End = new Date(year, mIdx, days, 23, 59, 59);
       }
     });
     return list;
@@ -487,71 +495,159 @@
 
   function recalculateAllMonthProgressives(monthMaster) {
     const list = ensureMonthRanges(monthMaster);
-    let priorOpd = 0, priorFever = 0, priorSmears = 0, priorTreated = 0, priorCq = 0;
-    let priorMpwFn1 = 0, priorMpwFn2 = 0, priorMpw = 0;
-    let priorAnmFn1 = 0, priorAnmFn2 = 0, priorAnm = 0;
-    let priorAsha = 0;
+    const byYear = new Map();
+    list.forEach((m, idx) => {
+      if (!m) return;
+      const parsed = parseMonthAndYear(m.name);
+      const year = parsed ? parsed.year : 2026;
+      const monthIndex = parsed ? parsed.monthIndex : idx;
+      if (!byYear.has(year)) byYear.set(year, []);
+      byYear.get(year).push({ m, monthIndex });
+    });
 
-    list.forEach(m => {
-      m.priorOpdSum = priorOpd;
-      m.priorFeverSum = priorFever;
-      m.priorSmearsSum = priorSmears;
-      m.priorTreatedSum = priorTreated;
-      m.priorCqSum = priorCq;
-      m.priorMpwFn1Sum = priorMpwFn1;
-      m.priorMpwFn2Sum = priorMpwFn2;
-      m.priorMpwSum = priorMpw;
-      m.priorAnmFn1Sum = priorAnmFn1;
-      m.priorAnmFn2Sum = priorAnmFn2;
-      m.priorAnmSum = priorAnm;
-      m.priorAshaSum = priorAsha;
+    byYear.forEach(entries => {
+      entries.sort((a, b) => a.monthIndex - b.monthIndex);
+      let priorOpd = 0, priorFever = 0, priorSmears = 0, priorTreated = 0, priorCq = 0;
+      let priorMpwFn1 = 0, priorMpwFn2 = 0, priorMpw = 0;
+      let priorAnmFn1 = 0, priorAnmFn2 = 0, priorAnm = 0;
+      let priorAsha = 0;
 
-      const opd = toInt(m.newOpd, 0);
-      const smears = m.bloodSmears != null ? toInt(m.bloodSmears, 0) : toInt(m.feverCases, 0);
-      m.bloodSmears = smears;
-      m.feverCases = smears;
-      m.treatedCases = smears;
-      const cq = toInt(m.chloroquineSpent, 0);
+      entries.forEach(({ m }) => {
+        m.priorOpdSum = priorOpd;
+        m.priorFeverSum = priorFever;
+        m.priorSmearsSum = priorSmears;
+        m.priorTreatedSum = priorTreated;
+        m.priorCqSum = priorCq;
+        m.priorMpwFn1Sum = priorMpwFn1;
+        m.priorMpwFn2Sum = priorMpwFn2;
+        m.priorMpwSum = priorMpw;
+        m.priorAnmFn1Sum = priorAnmFn1;
+        m.priorAnmFn2Sum = priorAnmFn2;
+        m.priorAnmSum = priorAnm;
+        m.priorAshaSum = priorAsha;
 
-      const mFn1 = toInt(m.mpwFn1, 0);
-      const mFn2 = toInt(m.mpwFn2, 0);
-      const mTot = toInt(m.mpwHomeVisits, 0) || (mFn1 + mFn2);
-      m.mpwHomeVisits = mTot;
+        const opdRaw = m.newOpd != null ? m.newOpd : (m.opd != null ? m.opd : 0);
+        const opd = Math.max(0, toInt(opdRaw, 0));
+        m.newOpd = opd;
+        m.opd = opd;
+        const smears = Math.max(0, m.bloodSmears != null ? toInt(m.bloodSmears, 0) : toInt(m.feverCases, 0));
+        m.bloodSmears = smears;
+        m.feverCases = smears;
+        m.treatedCases = smears;
+        const cq = Math.max(0, toInt(m.chloroquineSpent != null ? m.chloroquineSpent : m.chloroquine, 0));
+        m.chloroquineSpent = cq;
 
-      const aFn1 = toInt(m.anmFn1, 0);
-      const aFn2 = toInt(m.anmFn2, 0);
-      const aTot = toInt(m.anmHomeVisits, 0) || (aFn1 + aFn2);
-      m.anmHomeVisits = aTot;
+        const mFn1 = Math.max(0, toInt(m.mpwFn1, 0));
+        const mFn2 = Math.max(0, toInt(m.mpwFn2, 0));
+        const mTot = (mFn1 + mFn2 > 0) ? (mFn1 + mFn2) : Math.max(0, toInt(m.mpwHomeVisits, 0));
+        m.mpwFn1 = mFn1;
+        m.mpwFn2 = mFn2;
+        m.mpwHomeVisits = mTot;
 
-      const asha = toInt(m.ashaHomeVisits, 0);
+        const aFn1 = Math.max(0, toInt(m.anmFn1, 0));
+        const aFn2 = Math.max(0, toInt(m.anmFn2, 0));
+        const aTot = (aFn1 + aFn2 > 0) ? (aFn1 + aFn2) : Math.max(0, toInt(m.anmHomeVisits, 0));
+        m.anmFn1 = aFn1;
+        m.anmFn2 = aFn2;
+        m.anmHomeVisits = aTot;
 
-      priorOpd += opd;
-      priorSmears += smears;
-      priorFever = priorSmears;
-      priorTreated = priorSmears;
-      priorCq += cq;
-      priorMpwFn1 += mFn1;
-      priorMpwFn2 += mFn2;
-      priorMpw += mTot;
-      priorAnmFn1 += aFn1;
-      priorAnmFn2 += aFn2;
-      priorAnm += aTot;
-      priorAsha += asha;
+        const asha = Math.max(0, toInt(m.ashaHomeVisits, 0));
 
-      m.progNewOpd = priorOpd;
-      m.progBloodSmears = priorSmears;
-      m.progFeverCases = priorFever;
-      m.progTreatedCases = priorTreated;
-      m.progChloroquineSpent = priorCq;
-      m.progMpwFn1 = priorMpwFn1;
-      m.progMpwFn2 = priorMpwFn2;
-      m.progMpwHomeVisits = priorMpw;
-      m.progAnmFn1 = priorAnmFn1;
-      m.progAnmFn2 = priorAnmFn2;
-      m.progAnmHomeVisits = priorAnm;
-      m.progAshaHomeVisits = priorAsha;
+        priorOpd += opd;
+        priorSmears += smears;
+        priorFever = priorSmears;
+        priorTreated = priorSmears;
+        priorCq += cq;
+        priorMpwFn1 += mFn1;
+        priorMpwFn2 += mFn2;
+        priorMpw += mTot;
+        priorAnmFn1 += aFn1;
+        priorAnmFn2 += aFn2;
+        priorAnm += aTot;
+        priorAsha += asha;
+
+        m.progNewOpd = priorOpd;
+        m.progOpd = priorOpd;
+        m.progBloodSmears = priorSmears;
+        m.progFeverCases = priorFever;
+        m.progTreatedCases = priorTreated;
+        m.progChloroquineSpent = priorCq;
+        m.progMpwFn1 = priorMpwFn1;
+        m.progMpwFn2 = priorMpwFn2;
+        m.progMpwHomeVisits = priorMpw;
+        m.progAnmFn1 = priorAnmFn1;
+        m.progAnmFn2 = priorAnmFn2;
+        m.progAnmHomeVisits = priorAnm;
+        m.progAshaHomeVisits = priorAsha;
+      });
     });
     return list;
+  }
+
+  function normalizeMonthIndicatorUpdate(monthMaster, indicatorData) {
+    if (!indicatorData || !indicatorData.monthName) {
+      return { success: false, message: 'महिना माहिती आवश्यक आहे.' };
+    }
+    const list = ensureMonthRanges(monthMaster);
+    const resolved = resolveMonthEntry(list, indicatorData.monthName);
+    if (!resolved || !resolved.monthObj) {
+      return { success: false, message: `महिना '${indicatorData.monthName}' सापडला नाही.` };
+    }
+    const target = resolved.monthObj;
+    if (resolved.isSynthetic) {
+      delete target.isSynthetic;
+      list.push(target);
+      list.sort((a, b) => {
+        const pa = parseMonthAndYear(a && a.name) || { year: 2026, monthIndex: 99 };
+        const pb = parseMonthAndYear(b && b.name) || { year: 2026, monthIndex: 99 };
+        if (pa.year !== pb.year) return pa.year - pb.year;
+        return pa.monthIndex - pb.monthIndex;
+      });
+    }
+
+    const opdIn = indicatorData.newOpd !== undefined ? indicatorData.newOpd : indicatorData.opd;
+    if (opdIn !== undefined) {
+      const opdVal = Math.max(0, toInt(opdIn, 0));
+      target.newOpd = opdVal;
+      target.opd = opdVal;
+    }
+
+    const cqIn = indicatorData.chloroquineSpent !== undefined ? indicatorData.chloroquineSpent : indicatorData.chloroquine;
+    if (cqIn !== undefined) {
+      target.chloroquineSpent = Math.max(0, toInt(cqIn, 0));
+    }
+
+    if (indicatorData.bloodSmears !== undefined || indicatorData.feverCases !== undefined || indicatorData.treatedCases !== undefined) {
+      const bsVal = indicatorData.bloodSmears !== undefined
+        ? toInt(indicatorData.bloodSmears, 0)
+        : (indicatorData.feverCases !== undefined ? toInt(indicatorData.feverCases, 0) : toInt(indicatorData.treatedCases, 0));
+      const cleanBs = Math.max(0, bsVal);
+      target.bloodSmears = cleanBs;
+      target.feverCases = cleanBs;
+      target.treatedCases = cleanBs;
+    }
+    if (indicatorData.bloodSmearsManual !== undefined) {
+      target.bloodSmearsManual = Boolean(indicatorData.bloodSmearsManual);
+    }
+
+    if (indicatorData.mpwFn1 !== undefined) target.mpwFn1 = Math.max(0, toInt(indicatorData.mpwFn1, 0));
+    if (indicatorData.mpwFn2 !== undefined) target.mpwFn2 = Math.max(0, toInt(indicatorData.mpwFn2, 0));
+    if (indicatorData.mpwFn1 !== undefined || indicatorData.mpwFn2 !== undefined) {
+      target.mpwHomeVisits = toInt(target.mpwFn1, 0) + toInt(target.mpwFn2, 0);
+    } else if (indicatorData.mpwHomeVisits !== undefined) {
+      target.mpwHomeVisits = Math.max(0, toInt(indicatorData.mpwHomeVisits, 0));
+    }
+
+    if (indicatorData.anmFn1 !== undefined) target.anmFn1 = Math.max(0, toInt(indicatorData.anmFn1, 0));
+    if (indicatorData.anmFn2 !== undefined) target.anmFn2 = Math.max(0, toInt(indicatorData.anmFn2, 0));
+    if (indicatorData.anmFn1 !== undefined || indicatorData.anmFn2 !== undefined) {
+      target.anmHomeVisits = toInt(target.anmFn1, 0) + toInt(target.anmFn2, 0);
+    } else if (indicatorData.anmHomeVisits !== undefined) {
+      target.anmHomeVisits = Math.max(0, toInt(indicatorData.anmHomeVisits, 0));
+    }
+
+    recalculateAllMonthProgressives(list);
+    return { success: true, monthObj: target, monthMaster: list };
   }
 
   function reconcileVillageDetailsWithBsData(bsDataEntry, villageDetails) {
@@ -765,9 +861,9 @@
 
   function computeMonthIndicatorsData({ monthMaster, bsDataEntry, villageDetails, monthName }) {
     const mList = ensureMonthRanges(monthMaster);
-    let mIdx = mList.findIndex(m => cleanStr(m.name) === cleanStr(monthName));
-    if (mIdx === -1) mIdx = mList.findIndex(m => cleanStr(m.name).includes('सप्टेंबर')) >= 0 ? mList.findIndex(m => cleanStr(m.name).includes('सप्टेंबर')) : 0;
-    const monthObj = mList[mIdx] || mList[0];
+    const resolved = resolveMonthEntry(mList, monthName) || resolveMonthEntry(mList, 'सप्टेंबर २०२६');
+    const monthObj = (resolved && resolved.monthObj) || mList[0];
+    const priorMonths = (resolved && resolved.priorMonths) || [];
     const opdSummary = getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, monthObj.name);
 
     if (opdSummary.monthlyTotal > 0 && (!monthObj.bloodSmears || monthObj.bloodSmears === 0 || !monthObj.bloodSmearsManual)) {
@@ -780,13 +876,14 @@
 
     recalculateAllMonthProgressives(mList);
 
-    const priorMonths = mList.slice(0, mIdx);
-    const priorOpdSum = monthObj.priorOpdSum != null ? toInt(monthObj.priorOpdSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.newOpd, 0), 0);
+    const priorOpdSum = monthObj.priorOpdSum != null
+      ? toInt(monthObj.priorOpdSum, 0)
+      : priorMonths.reduce((s, m) => s + toInt(m.newOpd != null ? m.newOpd : m.opd, 0), 0);
     const priorSmearsSum = monthObj.priorSmearsSum != null ? toInt(monthObj.priorSmearsSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.bloodSmears, 0), 0);
     const priorCqSum = monthObj.priorCqSum != null ? toInt(monthObj.priorCqSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.chloroquineSpent, 0), 0);
 
-    const newOpd = toInt(monthObj.newOpd, 0);
-    const progNewOpd = monthObj.progNewOpd != null ? toInt(monthObj.progNewOpd, 0) : (priorOpdSum + newOpd);
+    const newOpd = Math.max(0, toInt(monthObj.newOpd != null ? monthObj.newOpd : monthObj.opd, 0));
+    const progNewOpd = priorOpdSum + newOpd;
     const progBloodSmears = monthObj.progBloodSmears != null ? toInt(monthObj.progBloodSmears, 0) : (priorSmearsSum + bloodSmears);
     const chloroquineSpent = toInt(monthObj.chloroquineSpent, 0);
     const progChloroquineSpent = monthObj.progChloroquineSpent != null ? toInt(monthObj.progChloroquineSpent, 0) : (priorCqSum + chloroquineSpent);
@@ -843,9 +940,9 @@
 
   function computeMonthlyDashboardData({ monthMaster, bsDataEntry, villageDetails, subcenterMaster, dengueEntries, selectedMonth }) {
     const mList = ensureMonthRanges(monthMaster);
-    let mIdx = mList.findIndex(m => cleanStr(m.name) === cleanStr(selectedMonth));
-    if (mIdx === -1) mIdx = new Date().getMonth();
-    const mObj = mList[mIdx] || mList[0];
+    const resolved = resolveMonthEntry(mList, selectedMonth) || resolveMonthEntry(mList, mList[new Date().getMonth()] && mList[new Date().getMonth()].name);
+    const mObj = (resolved && resolved.monthObj) || mList[0];
+    const priorMonths = (resolved && resolved.priorMonths) || [];
 
     reconcileVillageDetailsWithBsData(bsDataEntry, villageDetails);
     recalculateAllMonthProgressives(mList);
@@ -858,8 +955,9 @@
       recalculateAllMonthProgressives(mList);
     }
 
-    const priorMonths = mList.slice(0, mIdx);
-    const priorOpd = mObj.priorOpdSum != null ? toInt(mObj.priorOpdSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.newOpd, 0), 0);
+    const priorOpd = mObj.priorOpdSum != null
+      ? toInt(mObj.priorOpdSum, 0)
+      : priorMonths.reduce((s, m) => s + toInt(m.newOpd != null ? m.newOpd : m.opd, 0), 0);
     const priorSmears = mObj.priorSmearsSum != null ? toInt(mObj.priorSmearsSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.bloodSmears, 0), 0);
     const priorCq = mObj.priorCqSum != null ? toInt(mObj.priorCqSum, 0) : priorMonths.reduce((s, m) => s + toInt(m.chloroquineSpent, 0), 0);
 
@@ -871,8 +969,8 @@
     const priorAnmFn2 = mObj.priorAnmFn2Sum != null ? toInt(mObj.priorAnmFn2Sum, 0) : priorMonths.reduce((s, m) => s + toInt(m.anmFn2, 0), 0);
     const priorAnm = mObj.priorAnmSum != null ? toInt(mObj.priorAnmSum, 0) : (priorAnmFn1 + priorAnmFn2);
 
-    const newOpd = toInt(mObj.newOpd, 0);
-    const progNewOpd = mObj.progNewOpd != null ? toInt(mObj.progNewOpd, 0) : (priorOpd + newOpd);
+    const newOpd = Math.max(0, toInt(mObj.newOpd != null ? mObj.newOpd : mObj.opd, 0));
+    const progNewOpd = priorOpd + newOpd;
 
     const bloodSmears = toInt(mObj.bloodSmears, 0) || (opdSummary.monthlyTotal > 0 ? opdSummary.monthlyTotal : 0);
     const progBloodSmears = mObj.progBloodSmears != null ? toInt(mObj.progBloodSmears, 0) : (priorSmears + bloodSmears);
@@ -898,8 +996,9 @@
     const progAnmFn2 = priorAnmFn2 + anmFn2;
     const progAnm = priorAnm + anmTot;
 
-    const startD = parseDateSafe(mObj.f1Start) || new Date(2026, mIdx, 1);
-    const endD = parseDateSafe(mObj.f2End) || new Date(2026, mIdx + 1, 0, 23, 59, 59);
+    const fallbackIdx = Math.max(0, mList.indexOf(mObj));
+    const startD = (resolved && resolved.startDate) || parseDateSafe(mObj.f1Start) || new Date(2026, fallbackIdx, 1);
+    const endD = (resolved && resolved.endDate) || parseDateSafe(mObj.f2End) || new Date(2026, fallbackIdx + 1, 0, 23, 59, 59);
     endD.setHours(23, 59, 59, 999);
 
     let fieldSmears = 0;
@@ -1815,7 +1914,83 @@
     };
   }
 
-  function saveEmployee({ employees, villages }, empData) {
+  function isJoiningRecord(t) {
+    if (!t) return false;
+    const ord = String(t.orderNo || t.orderNumber || t.order_no || '').trim().toUpperCase();
+    const id = String(t.id || '').trim().toUpperCase();
+    return ord === 'JOINING' || id.startsWith('JOIN_');
+  }
+
+  function buildJoiningRecord(emp, startDateRaw) {
+    if (!emp || !emp.id || !startDateRaw) return null;
+    const dt = normalizeTransferDateInput(startDateRaw);
+    if (!dt || !dt.dateInput) return null;
+    const isoDate = dt.dateInput; // YYYY-MM-DD
+    return {
+      id: `JOIN_${emp.id}`,
+      employeeId: String(emp.id),
+      employeeName: String(emp.employeeName || ''),
+      designation: String(emp.designation || ''),
+      fromUpkendra: '',
+      toUpkendra: String(emp.upkendra || ''),
+      previousVillages: [],
+      newVillages: Array.isArray(emp.villageList) ? [...emp.villageList] : [],
+      oldBsCode: '',
+      bsCode: String(emp.bsCode || ''),
+      orderNo: 'JOINING',
+      orderNumber: 'JOINING',
+      reason: 'रुजू दिनांक (Joining / Start Date)',
+      date: `${isoDate}T12:00:00.000Z`,
+      timestamp: `${isoDate}T12:00:00.000Z`,
+      dateFormatted: dt.dateFormatted,
+      startDate: isoDate
+    };
+  }
+
+  function getEmployeeStartDate(emp, transfers) {
+    const trList = Array.isArray(transfers) ? transfers : [];
+    const empId = emp && emp.id ? String(emp.id) : '';
+    const empNameKey = emp && (emp.employeeName || emp.name) ? normEmpKey(emp.employeeName || emp.name) : '';
+    const direct = emp && emp.startDate ? String(emp.startDate).trim() : '';
+    if (direct) {
+      const dt = normalizeTransferDateInput(direct);
+      if (dt && dt.dateInput) return dt.dateInput;
+    }
+    const joinRec = trList.find(t =>
+      isJoiningRecord(t) && (
+        (empId && String(t.employeeId || t.employee_id || '') === empId) ||
+        (empNameKey && normEmpKey(t.employeeName || t.employee_name) === empNameKey)
+      )
+    );
+    if (joinRec) {
+      const dt = normalizeTransferDateInput(joinRec.startDate || joinRec.date || joinRec.timestamp || joinRec.transferDate || joinRec.dateFormatted);
+      if (dt && dt.dateInput) return dt.dateInput;
+    }
+    return '';
+  }
+
+  function applyJoiningStartDates(employees, transfers) {
+    const empList = Array.isArray(employees) ? employees : [];
+    const trList = Array.isArray(transfers) ? transfers : [];
+    empList.forEach(emp => {
+      if (!emp) return;
+      const joinRec = trList.find(t =>
+        isJoiningRecord(t) && (
+          (emp.id && String(t.employeeId || t.employee_id || '') === String(emp.id)) ||
+          (emp.employeeName && normEmpKey(t.employeeName || t.employee_name) === normEmpKey(emp.employeeName))
+        )
+      );
+      if (joinRec) {
+        const dt = normalizeTransferDateInput(joinRec.startDate || joinRec.date || joinRec.timestamp || joinRec.transferDate || joinRec.dateFormatted);
+        if (dt && dt.dateInput) {
+          emp.startDate = dt.dateInput;
+        }
+      }
+    });
+    return empList;
+  }
+
+  function saveEmployee({ employees, villages, transfers }, empData) {
     const empList = Array.isArray(employees) ? employees : [];
     const vilList = Array.isArray(villages) ? villages : [];
     if (!empData || !cleanStr(empData.employeeName || empData.name)) {
@@ -1825,9 +2000,16 @@
     const upkendra = cleanStr(empData.upkendra) || 'भादा';
     const desig = cleanStr(empData.designation) || 'आरोग्य सेवक (MPW)';
     const cat = deriveEmpCategory(desig, empData.category);
+    const hasVillageProp = Object.prototype.hasOwnProperty.call(empData, 'villageList') || Object.prototype.hasOwnProperty.call(empData, 'appliedVillages');
     const villageArr = Array.isArray(empData.villageList || empData.appliedVillages)
       ? (empData.villageList || empData.appliedVillages).map(v => cleanStr(v)).filter(Boolean)
       : String(empData.villages || '').split(',').map(v => v.trim()).filter(Boolean);
+    const hasStartDateProp = Object.prototype.hasOwnProperty.call(empData, 'startDate');
+    let normStartDate = '';
+    if (hasStartDateProp && cleanStr(empData.startDate)) {
+      const dt = normalizeTransferDateInput(empData.startDate);
+      normStartDate = (dt && dt.dateInput) ? dt.dateInput : '';
+    }
 
     let emp = empList.find(e => (empData.id && String(e.id) === String(empData.id)));
     if (!emp && !empData.id) {
@@ -1839,9 +2021,16 @@
       emp.upkendra = upkendra;
       emp.designation = desig;
       emp.category = cat;
-      emp.bsCode = cleanStr(empData.bsCode) || emp.bsCode;
-      emp.mobile = cleanStr(empData.mobile) || emp.mobile || '';
-      if (villageArr.length > 0 || empData.villageList || empData.appliedVillages) {
+      if (Object.prototype.hasOwnProperty.call(empData, 'bsCode')) {
+        emp.bsCode = cleanStr(empData.bsCode) || emp.bsCode;
+      }
+      if (Object.prototype.hasOwnProperty.call(empData, 'mobile')) {
+        emp.mobile = cleanStr(empData.mobile);
+      }
+      if (hasStartDateProp) {
+        emp.startDate = normStartDate;
+      }
+      if (hasVillageProp || villageArr.length > 0) {
         emp.villageList = villageArr;
       }
     } else {
@@ -1853,9 +2042,34 @@
         category: cat,
         bsCode: cleanStr(empData.bsCode) || String(100 + empList.length + 1),
         mobile: cleanStr(empData.mobile) || '',
+        startDate: hasStartDateProp ? normStartDate : '',
         villageList: villageArr
       };
       empList.push(emp);
+    }
+
+    let joiningRecord = null;
+    let removeJoiningId = null;
+    if (hasStartDateProp) {
+      const joinId = `JOIN_${emp.id}`;
+      if (emp.startDate) {
+        joiningRecord = buildJoiningRecord(emp, emp.startDate);
+        if (Array.isArray(transfers) && joiningRecord) {
+          const existingIdx = transfers.findIndex(t => t && (t.id === joinId || (isJoiningRecord(t) && String(t.employeeId || '') === String(emp.id))));
+          if (existingIdx >= 0) transfers[existingIdx] = joiningRecord;
+          else transfers.push(joiningRecord);
+        }
+      } else {
+        removeJoiningId = joinId;
+        if (Array.isArray(transfers)) {
+          for (let i = transfers.length - 1; i >= 0; i--) {
+            const t = transfers[i];
+            if (t && (t.id === joinId || (isJoiningRecord(t) && String(t.employeeId || '') === String(emp.id)))) {
+              transfers.splice(i, 1);
+            }
+          }
+        }
+      }
     }
 
     villageArr.forEach(vName => {
@@ -1874,6 +2088,8 @@
     return {
       success: true,
       employee: emp,
+      joiningRecord,
+      removeJoiningId,
       masterData,
       message: `कर्मचारी '${emp.employeeName}' यांची माहिती यशस्वीरित्या जतन झाली!`
     };
@@ -1949,10 +2165,13 @@
     const parsed = parseDateSafe(dateInput);
     const d = (parsed && !isNaN(parsed.getTime())) ? parsed : new Date();
     const pad = n => String(n).padStart(2, '0');
-    const dateIso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T12:00:00.000Z`;
+    const ymd = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const dateIso = `${ymd}T12:00:00.000Z`;
     return {
       date: d,
       iso: dateIso,
+      isoDate: dateIso,
+      dateInput: ymd,
       dateFormatted: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
     };
   }
@@ -1972,11 +2191,17 @@
   function getEmployeeTransferInfo(transfers, employeeName, subcenter) {
     const list = Array.isArray(transfers) ? transfers : [];
     const targetName = normEmpKey(employeeName);
-    if (!targetName) return { hasTransfer: false, allTransfers: [], relevantTransfer: null, dateFormatted: '' };
+    if (!targetName) return { hasTransfer: false, allTransfers: [], relevantTransfer: null, dateFormatted: '', joiningDate: '', joiningDateFormatted: '' };
 
-    const matching = list.filter(t => t && normEmpKey(t.employeeName) === targetName);
+    const matchingAll = list.filter(t => t && normEmpKey(t.employeeName || t.employee_name) === targetName);
+    const joinRec = matchingAll.find(isJoiningRecord) || null;
+    const joinNorm = joinRec ? normalizeTransferDateInput(joinRec.startDate || joinRec.date || joinRec.timestamp || joinRec.transferDate || joinRec.dateFormatted) : null;
+    const joiningDate = joinNorm ? joinNorm.dateInput : '';
+    const joiningDateFormatted = joinNorm ? joinNorm.dateFormatted : '';
+
+    const matching = matchingAll.filter(t => !isJoiningRecord(t));
     if (!matching.length) {
-      return { hasTransfer: false, allTransfers: [], relevantTransfer: null, dateFormatted: '' };
+      return { hasTransfer: false, allTransfers: [], relevantTransfer: null, dateFormatted: '', joiningDate, joiningDateFormatted };
     }
 
     const sorted = [...matching].sort((a, b) => {
@@ -2016,34 +2241,109 @@
       dateFormatted: df,
       isOutOfPhc: isOutOfPhcUpkendra(toUp),
       orderNo: rel.orderNo || rel.orderNumber || rel.order_no || '',
-      reason: rel.reason || ''
+      reason: rel.reason || '',
+      joiningDate,
+      joiningDateFormatted
     };
   }
 
-  function buildTransferRegisterFooterHtml(transfers, employeeName, subcenter) {
+  function getEmployeeActivePeriod(emp, transfers, subcenter) {
+    const empName = (emp && (emp.employeeName || emp.name)) || '';
+    const trInfo = getEmployeeTransferInfo(transfers, empName, subcenter);
+    const startIso = getEmployeeStartDate(emp, transfers) || trInfo.joiningDate || '';
+    let startDate = null;
+    let startDateFormatted = '';
+    if (startIso) {
+      const sd = parseDateSafe(startIso);
+      if (sd) {
+        startDate = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate(), 0, 0, 0, 0);
+        const pad = n => String(n).padStart(2, '0');
+        startDateFormatted = `${pad(startDate.getDate())}/${pad(startDate.getMonth() + 1)}/${startDate.getFullYear()}`;
+      }
+    }
+
+    let endDate = null;
+    let endDateIso = '';
+    let endDateFormatted = '';
+    const endRec = trInfo.outgoingFromSubcenter || (trInfo.isOutOfPhc ? trInfo.relevantTransfer : null);
+    if (endRec) {
+      const normEnd = normalizeTransferDateInput(endRec.dateFormatted || endRec.date || endRec.timestamp || endRec.transferDate);
+      if (normEnd && normEnd.dateInput) {
+        const ed = parseDateSafe(normEnd.dateInput);
+        if (ed) {
+          endDate = new Date(ed.getFullYear(), ed.getMonth(), ed.getDate(), 23, 59, 59, 999);
+          endDateIso = normEnd.dateInput;
+          endDateFormatted = normEnd.dateFormatted;
+        }
+      }
+    }
+
+    return {
+      startDate,
+      endDate,
+      startDateIso: startIso,
+      endDateIso,
+      startDateFormatted,
+      endDateFormatted,
+      isOutOfPhc: Boolean(trInfo.isOutOfPhc)
+    };
+  }
+
+  function isEmployeeActiveInPeriod(emp, transfers, periodStart, periodEnd, subcenter) {
+    const active = getEmployeeActivePeriod(emp, transfers, subcenter);
+    const pStart = periodStart ? parseDateSafe(periodStart) : null;
+    const pEnd = periodEnd ? parseDateSafe(periodEnd) : null;
+    if (active.startDate && pEnd) {
+      const pEndDay = new Date(pEnd.getFullYear(), pEnd.getMonth(), pEnd.getDate(), 23, 59, 59, 999);
+      if (pEndDay < active.startDate) return false;
+    }
+    if (active.endDate && pStart) {
+      const pStartDay = new Date(pStart.getFullYear(), pStart.getMonth(), pStart.getDate(), 0, 0, 0, 0);
+      if (pStartDay > active.endDate) return false;
+    }
+    return true;
+  }
+
+  function buildTransferRegisterFooterHtml(transfers, employeeName, subcenter, empStartDate) {
     const info = getEmployeeTransferInfo(transfers, employeeName, subcenter);
-    if (!info.hasTransfer) return '';
+    let rowsHtml = '';
 
-    const tList = info.outgoingFromSubcenter ? [info.outgoingFromSubcenter] : info.allTransfers;
-    const lines = tList.map(t => {
-      const toUp = t.toUpkendra || t.toSubcenter || t.new_upkendra || '';
-      const fromUp = t.fromUpkendra || t.fromSubcenter || t.old_upkendra || '';
-      const df = t.dateFormatted || (t.date || t.timestamp || t.transferDate ? normalizeTransferDateInput(t.date || t.timestamp || t.transferDate).dateFormatted : '-');
-      const outPhc = isOutOfPhcUpkendra(toUp);
-      const badge = outPhc
-        ? `<span style="background:#fed7d7; color:#9b2c2c; padding:1px 7px; border-radius:4px; font-weight:700;">${escapeHtmlLocal(toUp)}</span>`
-        : `<span style="background:#bee3f8; color:#2b6cb0; padding:1px 7px; border-radius:4px; font-weight:700;">${escapeHtmlLocal(fromUp)} → ${escapeHtmlLocal(toUp)}</span>`;
-      const orderPart = (t.orderNo || t.orderNumber || t.order_no) ? ` | आदेश क्र.: <b>${escapeHtmlLocal(t.orderNo || t.orderNumber || t.order_no)}</b>` : '';
-      const reasonPart = t.reason ? ` | कारण: ${escapeHtmlLocal(t.reason)}` : '';
-      return `<div style="margin-top:2px;">📅 <b>बदली दिनांक: ${escapeHtmlLocal(df)}</b> &nbsp; ${badge}${orderPart}${reasonPart}</div>`;
-    }).join('');
+    const joinIso = empStartDate || info.joiningDate || '';
+    if (joinIso) {
+      const joinDt = normalizeTransferDateInput(joinIso);
+      if (joinDt && joinDt.dateFormatted) {
+        rowsHtml += `<tr style="background:#f0fff4; border-top:1.5px solid #68d391;">
+          <td colspan="6" style="text-align:left; padding:6px 10px; font-size:12px; color:#22543d;">
+            📅 <b>रुजू दिनांक (Start Date): ${escapeHtmlLocal(joinDt.dateFormatted)}</b>
+          </td>
+        </tr>`;
+      }
+    }
 
-    return `<tr style="background:#fffaf0; border-top:2px solid #ed8936;">
-      <td colspan="6" style="text-align:left; padding:8px 10px; font-size:12px; color:#744210;">
-        <div style="font-weight:700; color:#c05621; margin-bottom:2px;">🔄 बदली नोंद व दिनांक (Transfer Date)</div>
-        ${lines}
-      </td>
-    </tr>`;
+    if (info.hasTransfer) {
+      const tList = info.outgoingFromSubcenter ? [info.outgoingFromSubcenter] : info.allTransfers;
+      const lines = tList.map(t => {
+        const toUp = t.toUpkendra || t.toSubcenter || t.new_upkendra || '';
+        const fromUp = t.fromUpkendra || t.fromSubcenter || t.old_upkendra || '';
+        const df = t.dateFormatted || (t.date || t.timestamp || t.transferDate ? normalizeTransferDateInput(t.date || t.timestamp || t.transferDate).dateFormatted : '-');
+        const outPhc = isOutOfPhcUpkendra(toUp);
+        const badge = outPhc
+          ? `<span style="background:#fed7d7; color:#9b2c2c; padding:1px 7px; border-radius:4px; font-weight:700;">${escapeHtmlLocal(toUp)}</span>`
+          : `<span style="background:#bee3f8; color:#2b6cb0; padding:1px 7px; border-radius:4px; font-weight:700;">${escapeHtmlLocal(fromUp)} → ${escapeHtmlLocal(toUp)}</span>`;
+        const orderPart = (t.orderNo || t.orderNumber || t.order_no) ? ` | आदेश क्र.: <b>${escapeHtmlLocal(t.orderNo || t.orderNumber || t.order_no)}</b>` : '';
+        const reasonPart = t.reason ? ` | कारण: ${escapeHtmlLocal(t.reason)}` : '';
+        return `<div style="margin-top:2px;">📅 <b>बदली दिनांक: ${escapeHtmlLocal(df)}</b> &nbsp; ${badge}${orderPart}${reasonPart}</div>`;
+      }).join('');
+
+      rowsHtml += `<tr style="background:#fffaf0; border-top:2px solid #ed8936;">
+        <td colspan="6" style="text-align:left; padding:8px 10px; font-size:12px; color:#744210;">
+          <div style="font-weight:700; color:#c05621; margin-bottom:2px;">🔄 बदली नोंद व दिनांक (Transfer Date)</div>
+          ${lines}
+        </td>
+      </tr>`;
+    }
+
+    return rowsHtml;
   }
 
   function formatRegisterYearLabel(selectedYear) {
@@ -2112,15 +2412,32 @@
       return byKey.get(k);
     };
 
-    // 1. Current active employees (in selected subcenter, or all)
-    empList.forEach(e => {
-      if (!e || !e.employeeName) return;
-      if (isAllSc || normEmpKey(e.upkendra) === normSc) {
-        ensure(e.employeeName, e.upkendra);
+    const rawYearAscii = toAsciiDigits(String(selectedYear == null ? '' : selectedYear)).trim();
+    const isNumericYear = rawYearAscii && rawYearAscii.toLowerCase() !== 'all' && rawYearAscii !== 'सर्व' && rawYearAscii !== 'सर्व वर्षे' && !isNaN(parseInt(rawYearAscii, 10));
+    const yrNum = isNumericYear ? parseInt(rawYearAscii, 10) : null;
+    const yrStart = yrNum ? new Date(yrNum, 0, 1, 0, 0, 0, 0) : null;
+    const yrEnd = yrNum ? new Date(yrNum, 11, 31, 23, 59, 59, 999) : null;
+    const bsEmpKeys = new Set();
+
+    // 1. Track any employee with historical BS work in this subcenter (keeps previous work accessible!)
+    bsList.forEach(row => {
+      if (!Array.isArray(row) || !row[3]) return;
+      if (isAllSc || normEmpKey(row[2]) === normSc) {
+        bsEmpKeys.add(normEmpKey(row[3]));
       }
     });
 
-    // 2. Any employee with historical BS work in this subcenter (keeps previous work accessible!)
+    // 2. Current active employees (only if active during selectedYear, or has BS work in selectedYear)
+    empList.forEach(e => {
+      if (!e || !e.employeeName) return;
+      if (!isAllSc && normEmpKey(e.upkendra) !== normSc) return;
+      if (yrNum && !bsEmpKeys.has(normEmpKey(e.employeeName))) {
+        if (!isEmployeeActiveInPeriod(e, trList, yrStart, yrEnd, isAllSc ? '' : rawSc)) return;
+      }
+      ensure(e.employeeName, e.upkendra);
+    });
+
+    // 3. Employees with BS work in selected subcenter/year
     bsList.forEach(row => {
       if (!Array.isArray(row) || !row[3]) return;
       if (isAllSc || normEmpKey(row[2]) === normSc) {
@@ -2128,13 +2445,16 @@
       }
     });
 
-    // 3. Any employee transferred FROM this subcenter (even if 0 BS entries in current snapshot)
+    // 4. Any real transfer outgoing FROM this subcenter (exclude JOINING records)
     trList.forEach(t => {
-      if (!t || !t.employeeName) return;
+      if (!t || !t.employeeName || isJoiningRecord(t)) return;
       const fromSc = t.fromUpkendra || t.fromSubcenter || t.old_upkendra || '';
-      if (isAllSc || normEmpKey(fromSc) === normSc) {
-        ensure(t.employeeName, fromSc);
+      if (!isAllSc && normEmpKey(fromSc) !== normSc) return;
+      if (yrNum && !bsEmpKeys.has(normEmpKey(t.employeeName))) {
+        const empObj = empList.find(e => e && normEmpKey(e.employeeName) === normEmpKey(t.employeeName)) || { employeeName: t.employeeName };
+        if (!isEmployeeActiveInPeriod(empObj, trList, yrStart, yrEnd, isAllSc ? '' : rawSc)) return;
       }
+      ensure(t.employeeName, fromSc);
     });
 
     return Array.from(byKey.values());
@@ -3807,6 +4127,7 @@
     isOpdEntry,
     reconcileVillageDetailsWithBsData,
     recalculateAllMonthProgressives,
+    normalizeMonthIndicatorUpdate,
     getOpdBsVillagewiseSummary,
     computeMonthIndicatorsData,
     computeMonthlyDashboardData,
@@ -3832,6 +4153,12 @@
     isOutOfPhcUpkendra,
     buildOutOfPhcLabel,
     normalizeTransferDateInput,
+    isJoiningRecord,
+    buildJoiningRecord,
+    getEmployeeStartDate,
+    applyJoiningStartDates,
+    getEmployeeActivePeriod,
+    isEmployeeActiveInPeriod,
     getEmployeeTransferInfo,
     buildTransferRegisterFooterHtml,
     formatRegisterYearLabel,

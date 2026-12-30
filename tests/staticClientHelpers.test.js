@@ -568,5 +568,196 @@ test('Employee Register year filtering isolates 2025, 2026, and All years cleanl
   assert.ok(emps2026.some(e => e.employeeName === 'श्री पाटील'));
 });
 
+test('saveEmployee manages startDate via schema-safe JOINING records and allows editing/clearing old employee fields', () => {
+  const employees = [
+    {
+      id: 'EMP_024',
+      employeeName: 'श्रीमती वंदना कांबळे',
+      designation: 'आशा स्वयंसेविका (ASHA)',
+      category: 'ASHA',
+      upkendra: 'प्रा.आ.केंद्राबाहेर बदली (Budhoda)',
+      bsCode: '54F1V1',
+      mobile: '9876543210',
+      startDate: '',
+      villageList: []
+    }
+  ];
+  const villages = [];
+  const transfers = [
+    {
+      id: 'TR_1',
+      employeeId: 'EMP_024',
+      employeeName: 'श्रीमती वंदना कांबळे',
+      fromUpkendra: 'भादा',
+      toUpkendra: 'प्रा.आ.केंद्राबाहेर बदली (Budhoda)',
+      orderNo: 'जा.क्र. 10/2026',
+      date: '2026-10-31T12:00:00.000Z',
+      dateFormatted: '31/10/2026'
+    }
+  ];
 
+  // 1. Set startDate and clear mobile on old transferred-out employee
+  const resSet = H.saveEmployee(
+    { employees, villages, transfers },
+    {
+      id: 'EMP_024',
+      employeeName: 'श्रीमती वंदना कांबळे',
+      designation: 'आशा स्वयंसेविका (ASHA)',
+      upkendra: 'प्रा.आ.केंद्राबाहेर बदली (Budhoda)',
+      bsCode: '54F1V1',
+      mobile: '',
+      startDate: '2026-02-15',
+      appliedVillages: []
+    }
+  );
+  assert.equal(resSet.success, true);
+  assert.equal(employees[0].startDate, '2026-02-15');
+  assert.equal(employees[0].mobile, '');
+  assert.equal(employees[0].upkendra, 'प्रा.आ.केंद्राबाहेर बदली (Budhoda)');
+  assert.equal(resSet.removeJoiningId, null);
+  assert.ok(resSet.joiningRecord);
+  assert.equal(resSet.joiningRecord.id, 'JOIN_EMP_024');
+  assert.equal(resSet.joiningRecord.orderNo, 'JOINING');
+  assert.equal(resSet.joiningRecord.dateFormatted, '15/02/2026');
+  assert.equal(resSet.joiningRecord.startDate, '2026-02-15');
+  assert.equal(transfers.filter(H.isJoiningRecord).length, 1);
+
+  // 2. Verify live Supabase payload for NVBDCP_Employees omits start_date
+  const empDb = H.mapEmployeeToDb(employees[0]);
+  assert.equal(Object.prototype.hasOwnProperty.call(empDb, 'start_date'), false);
+
+  // 3. Verify applyJoiningStartDates hydrates from JOINING record
+  const freshEmps = [{ id: 'EMP_024', employeeName: 'श्रीमती वंदना कांबळे', upkendra: 'प्रा.आ.केंद्राबाहेर बदली (Budhoda)' }];
+  H.applyJoiningStartDates(freshEmps, transfers);
+  assert.equal(freshEmps[0].startDate, '2026-02-15');
+  assert.equal(H.getEmployeeStartDate(freshEmps[0], transfers), '2026-02-15');
+
+  // 4. Update startDate in-place (no duplicate JOINING record)
+  const resUpd = H.saveEmployee(
+    { employees, villages, transfers },
+    {
+      id: 'EMP_024',
+      employeeName: 'श्रीमती वंदना कांबळे',
+      designation: 'आशा स्वयंसेविका (ASHA)',
+      upkendra: 'प्रा.आ.केंद्राबाहेर बदली (Budhoda)',
+      startDate: '2026-03-01',
+      appliedVillages: []
+    }
+  );
+  assert.equal(resUpd.success, true);
+  assert.equal(employees[0].startDate, '2026-03-01');
+  assert.equal(transfers.filter(H.isJoiningRecord).length, 1);
+  assert.equal(transfers.find(H.isJoiningRecord).dateFormatted, '01/03/2026');
+
+  // 5. Transfer info ignores JOINING as a transfer while exposing joiningDate
+  const trInfo = H.getEmployeeTransferInfo(transfers, 'श्रीमती वंदना कांबळे', 'भादा');
+  assert.equal(trInfo.hasTransfer, true);
+  assert.equal(trInfo.allTransfers.length, 1);
+  assert.equal(trInfo.joiningDate, '2026-03-01');
+  assert.equal(trInfo.joiningDateFormatted, '01/03/2026');
+
+  // 6. Active period & register filtering
+  const active = H.getEmployeeActivePeriod(employees[0], transfers, 'भादा');
+  assert.equal(active.startDateIso, '2026-03-01');
+  assert.equal(active.startDateFormatted, '01/03/2026');
+  assert.equal(active.endDateIso, '2026-10-31');
+  assert.equal(active.endDateFormatted, '31/10/2026');
+  assert.equal(H.isEmployeeActiveInPeriod(employees[0], transfers, '2026-02-01', '2026-02-28', 'भादा'), false);
+  assert.equal(H.isEmployeeActiveInPeriod(employees[0], transfers, '2026-03-01', '2026-03-31', 'भादा'), true);
+  assert.equal(H.isEmployeeActiveInPeriod(employees[0], transfers, '2026-10-01', '2026-10-31', 'भादा'), true);
+  assert.equal(H.isEmployeeActiveInPeriod(employees[0], transfers, '2026-11-01', '2026-11-30', 'भादा'), false);
+
+  // Register dropdown excludes employee with zero BS rows outside active year
+  const newEmp = { id: 'EMP_NEW', employeeName: 'श्री नवीन सेवक', upkendra: 'भादा', startDate: '2026-03-01' };
+  const joinOnlyTransfers = [H.buildJoiningRecord(newEmp, '2026-03-01')];
+  const reg2025 = H.getEmployeesForRegisterSubcenter([newEmp], [], joinOnlyTransfers, 'भादा', '2025');
+  assert.equal(reg2025.some(e => e.employeeName === 'श्री नवीन सेवक'), false);
+  const reg2026 = H.getEmployeesForRegisterSubcenter([newEmp], [], joinOnlyTransfers, 'भादा', '2026');
+  assert.equal(reg2026.some(e => e.employeeName === 'श्री नवीन सेवक'), true);
+
+  // 7. Register footer HTML renders green joining row separately from orange transfer row
+  const joinOnlyFooter = H.buildTransferRegisterFooterHtml(joinOnlyTransfers, 'श्री नवीन सेवक', 'भादा', '2026-03-01');
+  assert.ok(joinOnlyFooter.includes('रुजू दिनांक (Start Date): 01/03/2026'));
+  assert.equal(joinOnlyFooter.includes('बदली नोंद व दिनांक'), false);
+
+  const bothFooter = H.buildTransferRegisterFooterHtml(transfers, 'श्रीमती वंदना कांबळे', 'भादा', '2026-03-01');
+  assert.ok(bothFooter.includes('रुजू दिनांक (Start Date): 01/03/2026'));
+  assert.ok(bothFooter.includes('बदली दिनांक: 31/10/2026'));
+
+  // 8. Clearing startDate removes JOINING record cleanly and returns removeJoiningId
+  const resClear = H.saveEmployee(
+    { employees, villages, transfers },
+    {
+      id: 'EMP_024',
+      employeeName: 'श्रीमती वंदना कांबळे',
+      designation: 'आशा स्वयंसेविका (ASHA)',
+      upkendra: 'प्रा.आ.केंद्राबाहेर बदली (Budhoda)',
+      startDate: '',
+      appliedVillages: []
+    }
+  );
+  assert.equal(resClear.success, true);
+  assert.equal(employees[0].startDate, '');
+  assert.equal(resClear.joiningRecord, null);
+  assert.equal(resClear.removeJoiningId, 'JOIN_EMP_024');
+  assert.equal(transfers.filter(H.isJoiningRecord).length, 0);
+});
+
+test('normalizeMonthIndicatorUpdate syncs opd/newOpd, updates downstream progressives, supports zero, and isolates years', () => {
+  const monthMaster = H.createDefaultMonthMaster2026();
+  monthMaster[0].newOpd = 300;
+  monthMaster[0].opd = 300;
+
+  // 1. Payload sending `opd` updates both `newOpd` and `opd`, recalculates progressive, and maps to Supabase
+  const res1 = H.normalizeMonthIndicatorUpdate(monthMaster, {
+    monthName: 'सप्टेंबर २०२६',
+    opd: 470,
+    progOpd: 9999, // stale client-supplied progOpd must be recomputed accurately
+    chloroquineSpent: 35,
+    mpwFn1: 10,
+    mpwFn2: 15,
+    anmFn1: 8,
+    anmFn2: 12
+  });
+  assert.equal(res1.success, true);
+  assert.equal(res1.monthObj.newOpd, 470);
+  assert.equal(res1.monthObj.opd, 470);
+  assert.equal(res1.monthObj.priorOpdSum, 300);
+  assert.equal(res1.monthObj.progNewOpd, 770);
+  assert.equal(res1.monthObj.progOpd, 770);
+  const dbRow = H.mapMonthToDb(res1.monthObj);
+  assert.equal(dbRow.new_opd, 470);
+  assert.equal(dbRow.prog_new_opd, 770);
+
+  // Dashboard & indicator readers match saved value
+  const ind = H.computeMonthIndicatorsData({ monthMaster, bsDataEntry: [], villageDetails: [], monthName: 'सप्टेंबर २०२६' });
+  assert.equal(ind.data.newOpd, 470);
+  assert.equal(ind.data.progNewOpd, 770);
+  const dash = H.computeMonthlyDashboardData({ monthMaster, bsDataEntry: [], villageDetails: [], subcenterMaster: [], dengueEntries: [], selectedMonth: 'सप्टेंबर २०२६' });
+  assert.equal(dash.data.newOpd.monthly, 470);
+  assert.equal(dash.data.newOpd.progressive, 770);
+
+  // 2. Updating an earlier month propagates cleanly to later months
+  H.normalizeMonthIndicatorUpdate(monthMaster, { monthName: 'जानेवारी २०२६', opd: 500 });
+  const septAfter = monthMaster.find(m => m.name === 'सप्टेंबर २०२६');
+  assert.equal(septAfter.priorOpdSum, 500);
+  assert.equal(septAfter.progNewOpd, 970);
+
+  // 3. Setting opd to 0 persists 0 cleanly instead of keeping old non-zero value
+  H.normalizeMonthIndicatorUpdate(monthMaster, { monthName: 'सप्टेंबर २०२६', opd: 0, progOpd: 970 });
+  assert.equal(septAfter.newOpd, 0);
+  assert.equal(septAfter.opd, 0);
+  assert.equal(septAfter.progNewOpd, 500);
+
+  // 4. Adding/updating a 2025 month does NOT pollute 2026 progressives
+  const res2025 = H.normalizeMonthIndicatorUpdate(monthMaster, { monthName: 'डिसेंबर २०२५', newOpd: 1200 });
+  assert.equal(res2025.success, true);
+  assert.equal(res2025.monthObj.name, 'डिसेंबर २०२५');
+  assert.equal(res2025.monthObj.newOpd, 1200);
+  assert.equal(res2025.monthObj.progNewOpd, 1200);
+
+  const jan2026 = monthMaster.find(m => m.name === 'जानेवारी २०२६');
+  assert.equal(jan2026.priorOpdSum, 0);
+  assert.equal(jan2026.progNewOpd, 500);
+});
 

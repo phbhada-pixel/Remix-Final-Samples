@@ -2083,10 +2083,14 @@ export function syncMasterData() {
   masterData.length = 0;
   employeeMaster.forEach(e => {
     masterData.push({
+      id: e.id || '',
       upkendra: e.upkendra,
       employeeName: e.employeeName,
       designation: e.designation,
+      category: e.category || '',
       bsCode: e.bsCode,
+      mobile: e.mobile || '',
+      startDate: e.startDate || '',
       villageList: Array.isArray(e.villageList) ? [...e.villageList] : []
     });
   });
@@ -2357,13 +2361,18 @@ export function saveEmployee(data) {
     data.designation?.includes("वैद्यकीय") || data.designation?.includes("MO") ? "MO" : "MPW"
   );
 
+  const hasStartDate = Object.prototype.hasOwnProperty.call(data, 'startDate');
+  const normStartIso = (hasStartDate && data.startDate) ? String(data.startDate).trim().slice(0, 10) : '';
+  const validStartIso = /^\d{4}-\d{2}-\d{2}$/.test(normStartIso) ? normStartIso : '';
+
   if (emp) {
     emp.employeeName = data.employeeName.trim();
     if (data.upkendra) emp.upkendra = data.upkendra.trim();
     if (data.designation) emp.designation = data.designation.trim();
     emp.category = category;
     if (data.bsCode) emp.bsCode = data.bsCode.trim();
-    if (data.mobile) emp.mobile = data.mobile.trim();
+    if (Object.prototype.hasOwnProperty.call(data, 'mobile')) emp.mobile = String(data.mobile || '').trim();
+    if (hasStartDate) emp.startDate = validStartIso;
     if (Array.isArray(data.villageList)) emp.villageList = [...data.villageList];
   } else {
     const newId = data.id || `EMP_${Date.now()}`;
@@ -2375,14 +2384,60 @@ export function saveEmployee(data) {
       category: category,
       bsCode: data.bsCode || String(100 + employeeMaster.length + 1),
       mobile: data.mobile || "",
+      startDate: validStartIso,
       villageList: Array.isArray(data.villageList) ? [...data.villageList] : []
     };
     employeeMaster.push(emp);
   }
 
+  let joiningRecord = null;
+  let removeJoiningId = null;
+  if (hasStartDate) {
+    const joinId = `JOIN_${emp.id}`;
+    if (emp.startDate) {
+      const [yy, mm, dd] = emp.startDate.split('-');
+      joiningRecord = {
+        id: joinId,
+        employeeId: emp.id,
+        employeeName: emp.employeeName,
+        designation: emp.designation,
+        fromUpkendra: '',
+        toUpkendra: emp.upkendra,
+        previousVillages: [],
+        newVillages: Array.isArray(emp.villageList) ? [...emp.villageList] : [],
+        oldBsCode: '',
+        bsCode: emp.bsCode || '',
+        orderNo: 'JOINING',
+        orderNumber: 'JOINING',
+        reason: 'रुजू दिनांक (Joining / Start Date)',
+        date: `${emp.startDate}T12:00:00.000Z`,
+        timestamp: `${emp.startDate}T12:00:00.000Z`,
+        dateFormatted: `${dd}/${mm}/${yy}`,
+        startDate: emp.startDate
+      };
+      const existingIdx = transferHistory.findIndex(t => t && (t.id === joinId || (String(t.orderNo || '').toUpperCase() === 'JOINING' && String(t.employeeId || '') === String(emp.id))));
+      if (existingIdx >= 0) transferHistory[existingIdx] = joiningRecord;
+      else transferHistory.push(joiningRecord);
+    } else {
+      removeJoiningId = joinId;
+      for (let i = transferHistory.length - 1; i >= 0; i--) {
+        const t = transferHistory[i];
+        if (t && (t.id === joinId || (String(t.orderNo || '').toUpperCase() === 'JOINING' && String(t.employeeId || '') === String(emp.id)))) {
+          transferHistory.splice(i, 1);
+        }
+      }
+    }
+  }
+
   syncMasterData();
   saveDbToDisk();
-  return { success: true, message: `कर्मचारी '${emp.employeeName}' यशस्वीरित्या जतन झाले!`, employee: emp };
+  return {
+    success: true,
+    message: `कर्मचारी '${emp.employeeName}' यशस्वीरित्या जतन झाले!`,
+    employee: emp,
+    joiningRecord,
+    removeJoiningId
+  };
 }
 
 // Delete employee
@@ -4741,92 +4796,130 @@ export function reconcileVillageDetailsWithBsData() {
 
 export function recalculateAllMonthProgressives() {
   reconcileVillageDetailsWithBsData();
-  let runOpd = 0;
-  let runSmears = 0;
-  let runCq = 0;
-  let runMpwFn1 = 0;
-  let runMpwFn2 = 0;
-  let runMpw = 0;
-  let runAnmFn1 = 0;
-  let runAnmFn2 = 0;
-  let runAnm = 0;
-  let runAsha = 0;
-
-  for (let i = 0; i < monthMaster.length; i++) {
-    const m = monthMaster[i];
-
-    // Auto-populate Blood Smears from OPD section (बाह्यरुग्ण विभाग रक्त नमुने) for this month from bsDataEntry
-    const opdSummary = getOpdBsVillagewiseSummary(m.name);
-    if (opdSummary && opdSummary.monthlyTotal > 0) {
-      m.bloodSmears = opdSummary.monthlyTotal;
+  const MARATHI_MONTHS = [
+    'जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून',
+    'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'
+  ];
+  const ENG_KEYS = {
+    jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
+    may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11
+  };
+  const toAscii = s => String(s || '').replace(/[०-९]/g, d => String('०१२३४५६७८९'.indexOf(d)));
+  const parseMeta = (name, fallbackIdx) => {
+    const raw = toAscii(String(name || '').trim());
+    const ym = raw.match(/\b(20\d{2})\b/);
+    const year = ym ? parseInt(ym[1], 10) : 2026;
+    let monthIndex = MARATHI_MONTHS.findIndex(mn => raw.includes(mn));
+    if (monthIndex === -1) {
+      const low = raw.toLowerCase();
+      for (const [k, idx] of Object.entries(ENG_KEYS)) {
+        if (low.includes(k)) { monthIndex = idx; break; }
+      }
     }
+    return { year, monthIndex: monthIndex >= 0 ? monthIndex : fallbackIdx };
+  };
 
-    // "tasech 🩸 घेतलेले रक्त नमुणे (Blood Smears)=🌡️ तापाचे रुग्ण (Fever Cases)=💊 उपचारीत रुग्ण (Treated Cases)"
-    const mSmears = parseInt(m.bloodSmears) || 0;
-    m.bloodSmears = mSmears;
-    m.feverCases = mSmears;
-    m.treatedCases = mSmears;
+  const byYear = new Map();
+  monthMaster.forEach((m, idx) => {
+    if (!m) return;
+    const meta = parseMeta(m.name, idx);
+    if (!byYear.has(meta.year)) byYear.set(meta.year, []);
+    byYear.get(meta.year).push({ m, monthIndex: meta.monthIndex });
+  });
 
-    const mOpd = parseInt(m.newOpd != null ? m.newOpd : (m.opd || 0)) || 0;
-    const mCq = parseInt(m.chloroquineSpent) || 0;
+  byYear.forEach(entries => {
+    entries.sort((a, b) => a.monthIndex - b.monthIndex);
+    let runOpd = 0;
+    let runSmears = 0;
+    let runCq = 0;
+    let runMpwFn1 = 0;
+    let runMpwFn2 = 0;
+    let runMpw = 0;
+    let runAnmFn1 = 0;
+    let runAnmFn2 = 0;
+    let runAnm = 0;
+    let runAsha = 0;
 
-    const mMpwFn1 = parseInt(m.mpwFn1) || 0;
-    const mMpwFn2 = parseInt(m.mpwFn2) || 0;
-    const mMpw = (m.mpwHomeVisits != null && m.mpwHomeVisits > 0 && mMpwFn1 + mMpwFn2 === 0)
-      ? parseInt(m.mpwHomeVisits)
-      : (mMpwFn1 + mMpwFn2);
-    m.mpwFn1 = mMpwFn1;
-    m.mpwFn2 = mMpwFn2;
-    m.mpwHomeVisits = mMpw;
+    for (let i = 0; i < entries.length; i++) {
+      const m = entries[i].m;
 
-    const mAnmFn1 = parseInt(m.anmFn1) || 0;
-    const mAnmFn2 = parseInt(m.anmFn2) || 0;
-    const mAnm = (m.anmHomeVisits != null && m.anmHomeVisits > 0 && mAnmFn1 + mAnmFn2 === 0)
-      ? parseInt(m.anmHomeVisits)
-      : (mAnmFn1 + mAnmFn2);
-    m.anmFn1 = mAnmFn1;
-    m.anmFn2 = mAnmFn2;
-    m.anmHomeVisits = mAnm;
+      // Auto-populate Blood Smears from OPD section (बाह्यरुग्ण विभाग रक्त नमुने) for this month from bsDataEntry
+      const opdSummary = getOpdBsVillagewiseSummary(m.name);
+      if (opdSummary && opdSummary.monthlyTotal > 0) {
+        m.bloodSmears = opdSummary.monthlyTotal;
+      }
 
-    const mAsha = parseInt(m.ashaHomeVisits) || 0;
+      // "tasech 🩸 घेतलेले रक्त नमुणे (Blood Smears)=🌡️ तापाचे रुग्ण (Fever Cases)=💊 उपचारीत रुग्ण (Treated Cases)"
+      const mSmears = parseInt(m.bloodSmears) || 0;
+      m.bloodSmears = mSmears;
+      m.feverCases = mSmears;
+      m.treatedCases = mSmears;
 
-    m.priorOpdSum = runOpd;
-    m.priorFeverSum = runSmears;
-    m.priorSmearsSum = runSmears;
-    m.priorTreatedSum = runSmears;
-    m.priorCqSum = runCq;
-    m.priorMpwFn1Sum = runMpwFn1;
-    m.priorMpwFn2Sum = runMpwFn2;
-    m.priorMpwSum = runMpw;
-    m.priorAnmFn1Sum = runAnmFn1;
-    m.priorAnmFn2Sum = runAnmFn2;
-    m.priorAnmSum = runAnm;
-    m.priorAshaSum = runAsha;
+      const mOpd = Math.max(0, parseInt(m.newOpd != null ? m.newOpd : (m.opd || 0)) || 0);
+      m.newOpd = mOpd;
+      m.opd = mOpd;
+      const mCq = Math.max(0, parseInt(m.chloroquineSpent) || 0);
 
-    runOpd += mOpd;
-    runSmears += mSmears;
-    runCq += mCq;
-    runMpwFn1 += mMpwFn1;
-    runMpwFn2 += mMpwFn2;
-    runMpw += mMpw;
-    runAnmFn1 += mAnmFn1;
-    runAnmFn2 += mAnmFn2;
-    runAnm += mAnm;
-    runAsha += mAsha;
+      const mMpwFn1 = parseInt(m.mpwFn1) || 0;
+      const mMpwFn2 = parseInt(m.mpwFn2) || 0;
+      const mMpw = (m.mpwHomeVisits != null && m.mpwHomeVisits > 0 && mMpwFn1 + mMpwFn2 === 0)
+        ? parseInt(m.mpwHomeVisits)
+        : (mMpwFn1 + mMpwFn2);
+      m.mpwFn1 = mMpwFn1;
+      m.mpwFn2 = mMpwFn2;
+      m.mpwHomeVisits = mMpw;
 
-    m.progNewOpd = runOpd;
-    m.progFeverCases = runSmears;
-    m.progBloodSmears = runSmears;
-    m.progTreatedCases = runSmears;
-    m.progChloroquineSpent = runCq;
-    m.progMpwFn1 = runMpwFn1;
-    m.progMpwFn2 = runMpwFn2;
-    m.progMpwHomeVisits = runMpw;
-    m.progAnmFn1 = runAnmFn1;
-    m.progAnmFn2 = runAnmFn2;
-    m.progAnmHomeVisits = runAnm;
-    m.progAshaHomeVisits = runAsha;
-  }
+      const mAnmFn1 = parseInt(m.anmFn1) || 0;
+      const mAnmFn2 = parseInt(m.anmFn2) || 0;
+      const mAnm = (m.anmHomeVisits != null && m.anmHomeVisits > 0 && mAnmFn1 + mAnmFn2 === 0)
+        ? parseInt(m.anmHomeVisits)
+        : (mAnmFn1 + mAnmFn2);
+      m.anmFn1 = mAnmFn1;
+      m.anmFn2 = mAnmFn2;
+      m.anmHomeVisits = mAnm;
+
+      const mAsha = parseInt(m.ashaHomeVisits) || 0;
+
+      m.priorOpdSum = runOpd;
+      m.priorFeverSum = runSmears;
+      m.priorSmearsSum = runSmears;
+      m.priorTreatedSum = runSmears;
+      m.priorCqSum = runCq;
+      m.priorMpwFn1Sum = runMpwFn1;
+      m.priorMpwFn2Sum = runMpwFn2;
+      m.priorMpwSum = runMpw;
+      m.priorAnmFn1Sum = runAnmFn1;
+      m.priorAnmFn2Sum = runAnmFn2;
+      m.priorAnmSum = runAnm;
+      m.priorAshaSum = runAsha;
+
+      runOpd += mOpd;
+      runSmears += mSmears;
+      runCq += mCq;
+      runMpwFn1 += mMpwFn1;
+      runMpwFn2 += mMpwFn2;
+      runMpw += mMpw;
+      runAnmFn1 += mAnmFn1;
+      runAnmFn2 += mAnmFn2;
+      runAnm += mAnm;
+      runAsha += mAsha;
+
+      m.progNewOpd = runOpd;
+      m.progOpd = runOpd;
+      m.progFeverCases = runSmears;
+      m.progBloodSmears = runSmears;
+      m.progTreatedCases = runSmears;
+      m.progChloroquineSpent = runCq;
+      m.progMpwFn1 = runMpwFn1;
+      m.progMpwFn2 = runMpwFn2;
+      m.progMpwHomeVisits = runMpw;
+      m.progAnmFn1 = runAnmFn1;
+      m.progAnmFn2 = runAnmFn2;
+      m.progAnmHomeVisits = runAnm;
+      m.progAshaHomeVisits = runAsha;
+    }
+  });
 }
 
 // Runtime state is hydrated exclusively from Supabase PostgreSQL on server requests/startup.

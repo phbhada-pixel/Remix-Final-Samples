@@ -317,9 +317,9 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
     const D47 = monthObj.name;
 
     // OPD calculations (मासिक व प्रगत)
-    const D1 = monthObj.newOpd != null ? parseInt(monthObj.newOpd) : 0; // नवीन बाह्यरुग्ण मासिक
-    const priorOpd = priorMonths.reduce((sum, m) => sum + (parseInt(m.newOpd != null ? m.newOpd : (m.opd || 0)) || 0), 0);
-    const D2 = monthObj.progNewOpd != null && parseInt(monthObj.progNewOpd) > 0 ? parseInt(monthObj.progNewOpd) : (priorOpd + D1); // नवीन बाह्यरुग्ण प्रगत (स्वयं-गणना: मागील बेरीज + चालू महिना)
+    const D1 = Math.max(0, parseInt(monthObj.newOpd != null ? monthObj.newOpd : (monthObj.opd || 0), 10) || 0); // नवीन बाह्यरुग्ण मासिक
+    const priorOpd = priorMonths.reduce((sum, m) => sum + (Math.max(0, parseInt(m.newOpd != null ? m.newOpd : (m.opd || 0), 10) || 0)), 0);
+    const D2 = priorOpd + D1; // नवीन बाह्यरुग्ण प्रगत (स्वयं-गणना: मागील बेरीज + चालू महिना)
 
     // Dynamic OPD BS from villagewise entries (villageDetails & bsDataEntry)
     const opdSummary = getOpdBsVillagewiseSummary(monthObj.name);
@@ -2144,10 +2144,34 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee, s
     };
     const escapeHtmlReport = (s) => String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const isJoiningRec = (t) => {
+      if (!t) return false;
+      const ord = String(t.orderNo || t.orderNumber || t.order_no || '').trim().toUpperCase();
+      const id = String(t.id || '').trim().toUpperCase();
+      return ord === 'JOINING' || id.startsWith('JOIN_');
+    };
     const buildTransferFooterRowHtml = (scName, empName) => {
       const list = Array.isArray(transferHistory) ? transferHistory : [];
-      const matching = list.filter(t => t && clean(t.employeeName) === clean(empName));
-      if (!matching.length) return '';
+      const matchingAll = list.filter(t => t && clean(t.employeeName) === clean(empName));
+      const empObj = (Array.isArray(employeeMaster) ? employeeMaster : []).find(e => e && clean(e.employeeName) === clean(empName)) || null;
+      const joinRec = matchingAll.find(isJoiningRec) || null;
+      let startDisplay = '';
+      if (empObj && empObj.startDate) {
+        const sd = parseDateSafe(empObj.startDate);
+        if (sd) startDisplay = formatDateDisplay(sd);
+      } else if (joinRec) {
+        startDisplay = joinRec.dateFormatted || formatDateDisplay(joinRec.date || joinRec.timestamp || joinRec.transferDate) || '';
+      }
+      let outHtml = '';
+      if (startDisplay) {
+        outHtml += `<tr style="background:#f0fff4; border-top:1.5px solid #68d391;">
+          <td colspan="6" style="text-align:left; padding:6px 10px; font-size:12px; color:#22543d;">
+            📅 <b>रुजू दिनांक (Start Date): ${escapeHtmlReport(startDisplay)}</b>
+          </td>
+        </tr>`;
+      }
+      const matching = matchingAll.filter(t => !isJoiningRec(t));
+      if (!matching.length) return outHtml;
       const sorted = [...matching].sort((a, b) => {
         const da = parseDateSafe(a.date || a.timestamp || a.transferDate || a.dateFormatted);
         const db = parseDateSafe(b.date || b.timestamp || b.transferDate || b.dateFormatted);
@@ -2166,12 +2190,13 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee, s
         const reasonPart = t.reason ? ` | कारण: ${escapeHtmlReport(t.reason)}` : '';
         return `<div style="margin-top:2px;">📅 <b>बदली दिनांक: ${escapeHtmlReport(df)}</b> &nbsp; ${badge}${orderPart}${reasonPart}</div>`;
       }).join('');
-      return `<tr style="background:#fffaf0; border-top:2px solid #ed8936;">
+      outHtml += `<tr style="background:#fffaf0; border-top:2px solid #ed8936;">
         <td colspan="6" style="text-align:left; padding:8px 10px; font-size:12px; color:#744210;">
           <div style="font-weight:700; color:#c05621; margin-bottom:2px;">🔄 बदली नोंद व दिनांक (Transfer Date)</div>
           ${lines}
         </td>
       </tr>`;
+      return outHtml;
     };
 
     let contentHtml = '';
@@ -2366,16 +2391,54 @@ export function generateEmployeeRegisterWebApp(filterUpkendra, filterEmployee, s
 // 4. कारणे दाखवा नोटीस (Show Cause Notices)
 export function getDefaulterListForMonth(selectedMonthDisplay) {
   try {
-    const monthObj = monthMaster.find(m => cleanStr(m.name) === cleanStr(selectedMonthDisplay));
-    if (!monthObj) return { success: false, message: 'महिना सापडला नाही.' };
+    const resolved = resolveMonthEntry(selectedMonthDisplay);
+    if (!resolved) return { success: false, message: 'महिना सापडला नाही.' };
 
-    const startDate = monthObj.f1Start;
-    const endDate = monthObj.f2End;
+    const startDate = resolved.startDate;
+    const endDate = resolved.endDate;
+    const trList = Array.isArray(transferHistory) ? transferHistory : [];
+    const isJoiningRec = (t) => {
+      if (!t) return false;
+      const ord = String(t.orderNo || t.orderNumber || t.order_no || '').trim().toUpperCase();
+      const id = String(t.id || '').trim().toUpperCase();
+      return ord === 'JOINING' || id.startsWith('JOIN_');
+    };
+    const isOutOfPhcLocal = (val) => {
+      const s = String(val || '').trim();
+      const low = s.toLowerCase();
+      return s.includes('प्रा.आ.केंद्राबाहेर') || low.includes('out of phc') || low.includes('outofphc') || low.includes('out_of_phc');
+    };
+    const isActiveDuringMonth = (emp) => {
+      const empId = emp && emp.id ? String(emp.id) : '';
+      const empNameClean = cleanStr(emp && emp.employeeName);
+      // 1. Check joining/start date
+      let startD = emp && emp.startDate ? parseDateSafe(emp.startDate) : null;
+      if (!startD) {
+        const jRec = trList.find(t => isJoiningRec(t) && ((empId && String(t.employeeId || '') === empId) || (empNameClean && cleanStr(t.employeeName) === empNameClean)));
+        if (jRec) startD = parseDateSafe(jRec.startDate || jRec.date || jRec.timestamp || jRec.transferDate || jRec.dateFormatted);
+      }
+      if (startD) {
+        const startDay = new Date(startD.getFullYear(), startD.getMonth(), startD.getDate(), 0, 0, 0, 0);
+        if (endDate < startDay) return false;
+      }
+      // 2. Check Out-of-PHC transfer date
+      const outTransfers = trList.filter(t => !isJoiningRec(t) && isOutOfPhcLocal(t.toUpkendra || t.toSubcenter) && cleanStr(t.employeeName) === empNameClean);
+      if (outTransfers.length > 0) {
+        const latestOut = outTransfers.sort((a, b) => (parseDateSafe(b.date || b.timestamp || b.transferDate || b.dateFormatted)?.getTime() || 0) - (parseDateSafe(a.date || a.timestamp || a.transferDate || a.dateFormatted)?.getTime() || 0))[0];
+        const outD = parseDateSafe(latestOut.date || latestOut.timestamp || latestOut.transferDate || latestOut.dateFormatted);
+        if (outD) {
+          const outDay = new Date(outD.getFullYear(), outD.getMonth(), outD.getDate(), 23, 59, 59, 999);
+          if (startDate > outDay) return false;
+        }
+      }
+      return true;
+    };
 
     const defaulters = [];
     masterData.forEach(emp => {
       const post = emp.designation || '';
       if (post.includes('आशा') || post.includes('वैद्यकीय अधिकारी') || post.includes('औषध') || emp.bsCode === '54P') return;
+      if (!isActiveDuringMonth(emp)) return;
 
       const isAnm = post.includes('आरोग्य सेविका') || post.includes('anm') || post.includes('सहायिका');
       const target = isAnm ? 40 : 50;
@@ -2383,7 +2446,8 @@ export function getDefaulterListForMonth(selectedMonthDisplay) {
       let total = 0;
       const days = new Set();
       bsDataEntry.forEach(r => {
-        const rDate = new Date(r[1]);
+        const rDate = parseDateSafe(r[1]);
+        if (!rDate) return;
         if ((cleanStr(r[3]) === cleanStr(emp.employeeName) || r[5] === emp.bsCode) && rDate >= startDate && rDate <= endDate) {
           total += (parseInt(r[9]) || 0);
           days.add(formatDateDisplay(rDate));

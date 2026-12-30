@@ -775,6 +775,19 @@ export async function fetchAllDataFromSupabase() {
       .map(mapDbToMonth)
       .sort((a, b) => a.sortOrder - b.sortOrder);
 
+    const transferList = transferRows.map(mapDbToTransfer);
+    const employeeList = empRows.map(mapDbToEmployee);
+    employeeList.forEach(emp => {
+      const joinRec = transferList.find(t =>
+        (String(t.orderNo || '').toUpperCase() === 'JOINING' || String(t.id || '').startsWith('JOIN_')) &&
+        (String(t.employeeId || '') === String(emp.id) || String(t.employeeName || '').trim() === String(emp.employeeName || '').trim())
+      );
+      if (joinRec && joinRec.date) {
+        const iso = String(joinRec.date).slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) emp.startDate = iso;
+      }
+    });
+
     return {
       success: true,
       bsList: bsRows.map(mapDbToBsRow),
@@ -782,9 +795,9 @@ export async function fetchAllDataFromSupabase() {
       dengueList: dengueRows.map(mapDbToDengue),
       monthList,
       subcenterList: subRows.map(mapDbToSubcenter),
-      employeeList: empRows.map(mapDbToEmployee),
+      employeeList,
       villageMasterList: vilMasterRows.map(mapDbToVillageMaster),
-      transferList: transferRows.map(mapDbToTransfer),
+      transferList,
       configMap: {}
     };
   } catch (err) {
@@ -1012,6 +1025,18 @@ export async function syncTransferHistoryToSupabase(transferObj) {
     return { success: true };
   } catch (err) {
     console.error('[SupabaseStore] syncTransferHistoryToSupabase error:', err.message);
+    return { success: false, code: err.code, error: err.message };
+  }
+}
+
+export async function deleteTransferHistoryFromSupabase(transferId) {
+  try {
+    const client = assertSupabaseConfigured();
+    const { error } = await client.from(SUPABASE_TABLES.transferHistory).delete().eq('id', String(transferId));
+    if (error) throw error;
+    return { success: true };
+  } catch (err) {
+    console.error('[SupabaseStore] deleteTransferHistoryFromSupabase error:', err.message);
     return { success: false, code: err.code, error: err.message };
   }
 }

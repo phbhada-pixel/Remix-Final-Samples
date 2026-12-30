@@ -281,6 +281,7 @@
           category: e.category || '',
           bsCode: e.bsCode || '',
           mobile: e.mobile || '',
+          startDate: e.startDate || '',
           villageList: Array.isArray(e.villageList) ? e.villageList : []
         }));
       }
@@ -397,7 +398,9 @@
               f2Start: d.f2_start ? toDateObj(d.f2_start) : null,
               f2End: d.f2_end ? toDateObj(d.f2_end) : null,
               newOpd: Number(d.new_opd) || 0,
+              opd: Number(d.new_opd) || 0,
               progNewOpd: Number(d.prog_new_opd) || 0,
+              progOpd: Number(d.prog_new_opd) || 0,
               mpwFn1: Number(d.mpw_fn1) || 0,
               mpwFn2: Number(d.mpw_fn2) || 0,
               mpwHomeVisits: Number(d.mpw_home_visits) || 0,
@@ -433,7 +436,20 @@
               priorAnmFn2Sum: Number(d.prior_anm_fn2_sum) || 0,
               priorAnmSum: Number(d.prior_anm_sum) || 0,
               priorAshaSum: Number(d.prior_asha_sum) || 0
-            })).sort((a, b) => monthIdx(a.name) - monthIdx(b.name));
+            })).sort((a, b) => {
+              const H = window.StaticClientHelpers;
+              if (H && typeof H.parseMonthAndYear === 'function') {
+                const pa = H.parseMonthAndYear(a.name) || { year: 2026, monthIndex: monthIdx(a.name) };
+                const pb = H.parseMonthAndYear(b.name) || { year: 2026, monthIndex: monthIdx(b.name) };
+                if (pa.year !== pb.year) return pa.year - pb.year;
+                return pa.monthIndex - pb.monthIndex;
+              }
+              return monthIdx(a.name) - monthIdx(b.name);
+            });
+            if (window.StaticClientHelpers && typeof window.StaticClientHelpers.recalculateAllMonthProgressives === 'function') {
+              window.StaticClientHelpers.recalculateAllMonthProgressives(clientMonthMaster);
+            }
+            setLocalStore('monthMaster', clientMonthMaster);
           }
 
           if (Array.isArray(bsRows) && bsRows.length > 0) {
@@ -514,6 +530,10 @@
                 reason: d.reason || ''
               };
             });
+            if (window.StaticClientHelpers && typeof window.StaticClientHelpers.applyJoiningStartDates === 'function') {
+              window.StaticClientHelpers.applyJoiningStartDates(clientEmployees, clientTransfers);
+              rebuildClientMasterFromEmployees(clientEmployees);
+            }
           }
 
           if (typeof window !== 'undefined') {
@@ -969,9 +989,9 @@
   const D47 = monthObj.name || selectedMonthDisplay;
 
   // OPD calculations (मासिक व प्रगत)
-  const D1 = monthObj.newOpd != null ? parseInt(monthObj.newOpd) : 0;
-  const priorOpd = priorMonths.reduce((sum, m) => sum + (parseInt(m.newOpd != null ? m.newOpd : (m.opd || 0)) || 0), 0);
-  const D2 = monthObj.progNewOpd != null && parseInt(monthObj.progNewOpd) > 0 ? parseInt(monthObj.progNewOpd) : (priorOpd + D1);
+  const D1 = Math.max(0, parseInt(monthObj.newOpd != null ? monthObj.newOpd : (monthObj.opd || 0), 10) || 0);
+  const priorOpd = priorMonths.reduce((sum, m) => sum + (Math.max(0, parseInt(m.newOpd != null ? m.newOpd : (m.opd || 0), 10) || 0)), 0);
+  const D2 = priorOpd + D1;
 
   // Helper OPD
   function isOpdEntry(upkendra, employeeName, designation, bsCode) {
@@ -2826,25 +2846,14 @@
             if (!indicatorData || !indicatorData.monthName) {
               return { result: { success: false, message: 'महिना माहिती आवश्यक आहे.' } };
             }
-            const cleanM = cleanMonthString(indicatorData.monthName);
             if (!Array.isArray(clientMonthMaster) || clientMonthMaster.length === 0) {
               clientMonthMaster = window.StaticClientHelpers.createDefaultMonthMaster2026();
             }
-            let existing = clientMonthMaster.find(m => cleanMonthString(m.name) === cleanM);
-            if (existing) {
-              Object.assign(existing, indicatorData);
-            } else {
-              existing = { ...indicatorData, name: indicatorData.monthName };
-              clientMonthMaster.push(existing);
+            const updRes = window.StaticClientHelpers.normalizeMonthIndicatorUpdate(clientMonthMaster, indicatorData);
+            if (!updRes || !updRes.success) {
+              return { result: { success: false, message: (updRes && updRes.message) || 'महिना माहिती जतन करता आली नाही.' } };
             }
-            const smearsVal = parseInt(existing.bloodSmears, 10) || parseInt(existing.feverCases, 10) || 0;
-            existing.bloodSmears = smearsVal;
-            existing.feverCases = smearsVal;
-            existing.treatedCases = smearsVal;
-            if (indicatorData.bloodSmearsManual !== undefined) {
-              existing.bloodSmearsManual = Boolean(indicatorData.bloodSmearsManual);
-            }
-            window.StaticClientHelpers.recalculateAllMonthProgressives(clientMonthMaster);
+            setLocalStore('monthMaster', clientMonthMaster);
 
             const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
             if (cfg) {
@@ -2857,8 +2866,8 @@
             return {
               result: {
                 success: true,
-                message: '✅ ' + indicatorData.monthName + ' ची निर्देशक माहिती Supabase मध्ये यशस्वीरित्या सेव्ह झाली!',
-                data: existing
+                message: '✅ ' + updRes.monthObj.name + ' ची निर्देशक माहिती यशस्वीरित्या सेव्ह झाली!',
+                data: updRes.monthObj
               }
             };
           }
@@ -3126,8 +3135,9 @@
                   rows += '<tr><td>' + (idx + 1) + '</td><td>' + formatDateDisplayLocal(r[1]) + '</td><td><b>' + (r[6] || '') + '</b></td><td>' + (r[7] || 1) + '</td><td>' + (r[8] || c) + '</td><td><b>' + c + '</b></td></tr>';
                 });
 
+                const empObjForFooter = clientEmployees.find(e => e && clean(e.employeeName) === clean(empName)) || null;
                 const transferFooterRow = (H && typeof H.buildTransferRegisterFooterHtml === 'function')
-                  ? H.buildTransferRegisterFooterHtml(clientTransfers, empName, scName)
+                  ? H.buildTransferRegisterFooterHtml(clientTransfers, empName, scName, empObjForFooter ? empObjForFooter.startDate : '')
                   : '';
 
                 contentHtml += '<div style="margin-top:10px; border:1px solid #cbd5e0; border-radius:6px; padding:12px; background:#ffffff;">' +
@@ -3162,22 +3172,27 @@
 
           case 'getDefaulterListForMonth': {
             const [selectedMonth] = args;
+            const H = window.StaticClientHelpers;
             const mName = cleanMonthString(selectedMonth) || getDefaultMonthName();
+            const resolved = (H && typeof H.resolveMonthEntry === 'function')
+              ? H.resolveMonthEntry(clientMonthMaster, mName)
+              : null;
             const mIdx = clientMonthMaster.findIndex(m => cleanMonthString(m.name) === mName);
             const mObj = (mIdx !== -1 ? clientMonthMaster[mIdx] : clientMonthMaster[8]) || {};
 
-            const startDate = mObj.f1Start ? new Date(mObj.f1Start) : new Date(2026, 8, 1);
-            const endDate = mObj.f2End ? new Date(mObj.f2End) : new Date(2026, 8, 30, 23, 59, 59);
+            const startDate = resolved ? resolved.startDate : (mObj.f1Start ? new Date(mObj.f1Start) : new Date(2026, 8, 1));
+            const endDate = resolved ? resolved.endDate : (mObj.f2End ? new Date(mObj.f2End) : new Date(2026, 8, 30, 23, 59, 59));
 
             const monthBs = clientBsData.filter(r => {
-              const d = new Date(r[1]);
-              return d >= startDate && d <= endDate;
+              const d = (H && H.parseDateSafe) ? H.parseDateSafe(r[1]) : new Date(r[1]);
+              return d && !isNaN(d.getTime()) && d >= startDate && d <= endDate;
             });
 
             const defaulters = [];
             clientMasterData.forEach(emp => {
               const post = emp.designation || '';
               if (post.includes('आशा') || post.includes('वैद्यकीय') || post.includes('औषध') || emp.bsCode === '54P') return;
+              if (H && typeof H.isEmployeeActiveInPeriod === 'function' && !H.isEmployeeActiveInPeriod(emp, clientTransfers, startDate, endDate, '')) return;
               const isAnm = post.includes('आरोग्य सेविका') || post.includes('anm') || post.includes('सहायिका');
               const target = isAnm ? 40 : 50;
 
@@ -3186,7 +3201,8 @@
               monthBs.forEach(r => {
                 if (matchEmpRowLocal(r, emp)) {
                   total += (parseInt(r[9]) || 0);
-                  dates.add(r[1].slice(0, 10));
+                  const dStr = (r[1] instanceof Date) ? r[1].toISOString().slice(0, 10) : String(r[1] || '').slice(0, 10);
+                  if (dStr) dates.add(dStr);
                 }
               });
 
@@ -3925,13 +3941,19 @@
 
           case 'saveEmployee': {
             const [empData] = args;
-            const res = window.StaticClientHelpers.saveEmployee({ employees: clientEmployees, villages: clientVillages }, empData);
+            const res = window.StaticClientHelpers.saveEmployee({ employees: clientEmployees, villages: clientVillages, transfers: clientTransfers }, empData);
             if (res.success && res.employee) {
               rebuildClientMasterFromEmployees(clientEmployees);
               const cfg = staticSupabaseCfg || await loadStaticSupabaseConfig();
               if (cfg) {
                 const upRes = await sbRestUpsert('NVBDCP_Employees', [window.StaticClientHelpers.mapEmployeeToDb(res.employee)], 'id');
                 if (!upRes.success) return { result: { success: false, message: upRes.error } };
+                if (res.joiningRecord) {
+                  const jRes = await sbRestUpsert('NVBDCP_TransferHistory', [window.StaticClientHelpers.mapTransferToDb(res.joiningRecord)], 'id');
+                  if (!jRes.success) return { result: { success: false, message: jRes.error } };
+                } else if (res.removeJoiningId) {
+                  await sbRestDelete('NVBDCP_TransferHistory', `id=eq.${encodeURIComponent(String(res.removeJoiningId))}`);
+                }
               }
             }
             return { result: res };
@@ -8775,6 +8797,34 @@
               </div>
 
               <div id="indicatorStatus" style="margin-top:14px; font-weight:bold; display:none; text-align:center; padding:12px; border-radius:8px;"></div>
+
+              <!-- Live Print Preview Container for Monthly OPD Indicators -->
+              <div id="indicatorReportPreviewBox" style="display:none; margin-top:18px; background:#ffffff; border:2px solid #2b6cb0; border-radius:12px; padding:16px; box-shadow:0 6px 18px rgba(43,108,176,0.12);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:2px solid #e2e8f0; padding-bottom:10px; margin-bottom:12px;">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span style="font-size:20px;">🖨️</span>
+                    <div>
+                      <h4 style="margin:0; color:#1e40af; font-size:15px; font-weight:800;">मासिक अहवाल प्रिंट प्रिव्ह्यू (<span id="indicatorReportMonthTitle"></span>)</h4>
+                      <p style="margin:2px 0 0 0; font-size:11.5px; color:#64748b;">जतन केलेल्या नवीन बाह्यरुग्ण (OPD) व निर्देशक आकडेवारीसह अद्ययावत प्रत</p>
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <button type="button" onclick="printIndicatorReportFrame()" style="background:#00796b; color:#fff; border:none; border-radius:7px; padding:7px 14px; font-size:13px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                      <span>🖨️</span> प्रिंट घ्या
+                    </button>
+                    <a id="indicatorReportNewTabLink" href="#" target="_blank" style="background:#2563eb; color:#fff; text-decoration:none; border-radius:7px; padding:7px 14px; font-size:13px; font-weight:700; display:inline-flex; align-items:center; gap:5px;">
+                      <span>↗️</span> नवीन टॅबमध्ये उघडा
+                    </a>
+                    <button type="button" onclick="closeIndicatorReportPreview()" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; border-radius:7px; padding:7px 12px; font-size:13px; font-weight:700; cursor:pointer;">
+                      ✖ बंद करा
+                    </button>
+                  </div>
+                </div>
+                <div id="indicatorReportFrameLoader" style="display:none; text-align:center; padding:28px; font-weight:bold; color:#2b6cb0; background:#f8fafc; border-radius:8px; border:1px dashed #cbd5e1;">
+                  ⏳ मासिक अहवाल प्रिंट प्रिव्ह्यू तयार होत आहे...
+                </div>
+                <iframe id="indicatorReportIframe" style="width:100%; height:650px; border:1px solid #cbd5e0; border-radius:8px; background:#fff;"></iframe>
+              </div>
             </div>
 
           </div>
@@ -11066,9 +11116,15 @@
         </div>
       </div>
 
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>मोबाईल क्रमांक</label>
-        <input type="tel" id="empFormMobile" placeholder="उदा. 98xxxxxxxx" style="width:100%; padding:9px;">
+      <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap;">
+        <div class="form-group" style="flex:1; min-width:160px;">
+          <label for="empFormMobile">मोबाईल क्रमांक</label>
+          <input type="tel" id="empFormMobile" placeholder="उदा. 98xxxxxxxx" style="width:100%; padding:9px;">
+        </div>
+        <div class="form-group" style="flex:1; min-width:160px;">
+          <label for="empFormStartDate">रुजू दिनांक (Start Date)</label>
+          <input type="date" id="empFormStartDate" style="width:100%; padding:9px; border-radius:6px; border:1px solid #cbd5e0;">
+        </div>
       </div>
 
       <div class="form-group" style="margin-bottom:15px;">
@@ -11086,7 +11142,7 @@
 
       <div style="display:flex; justify-content:flex-end; gap:10px;">
         <button type="button" class="sheet-btn sheet-btn-secondary" onclick="closeAddEditEmployeeModal()">रद्द करा</button>
-        <button type="button" class="sheet-btn" id="btnSaveEmployee" style="background:#00796b;" onclick="submitSaveEmployee(this)">
+        <button type="button" class="sheet-btn" id="btnSaveEmployee" style="background:#00796b; color:#ffffff;" onclick="submitSaveEmployee(this)">
           💾 कर्मचारी सेव्ह करा
         </button>
       </div>
@@ -14265,12 +14321,36 @@
       updateMrdQuickEditHints();
     }
 
+    let mrdReportPreviewDirty = false;
+    let mrdLastBlobUrl = '';
+    let indicatorLastBlobUrl = '';
+
+    function invalidateMrdReportPreview(autoRefreshIfOpen) {
+      mrdReportPreviewDirty = true;
+      const previewBox = document.getElementById('mrdReportPreviewBox');
+      const iframe = document.getElementById('mrdReportIframe');
+      const isOpen = previewBox && previewBox.style.display !== 'none' && previewBox.style.display !== '';
+      if (iframe && !autoRefreshIfOpen) {
+        iframe.removeAttribute('srcdoc');
+        iframe.removeAttribute('src');
+      }
+      if (isOpen && autoRefreshIfOpen) {
+        generateMonthlyReportFromDashboard({ silent: true });
+      }
+    }
+
     function onMrdMonthChange(monthName) {
       currentMrdMonth = monthName;
+      invalidateMrdReportPreview(false);
       loadMonthlyReportDashboardData(monthName);
+      const previewBox = document.getElementById('mrdReportPreviewBox');
+      if (previewBox && previewBox.style.display !== 'none' && previewBox.style.display !== '') {
+        generateMonthlyReportFromDashboard({ silent: true });
+      }
     }
 
     function refreshMrdData() {
+      invalidateMrdReportPreview(true);
       loadMonthlyReportDashboardData(currentMrdMonth);
     }
 
@@ -14413,42 +14493,48 @@
             document.getElementById('mrdInpFeverM').value = count;
             document.getElementById('mrdInpTreatedM').value = count;
             onMrdQuickEditFieldChange('smears');
-            alert(`✅ बाह्यरुग्ण विभाग (OPD) रक्त नमुन्यांनुसार रक्त नमुने, तापाचे रुग्ण व उपचारीत रुग्ण (${count}) सेट झाले!`);
+            if (typeof showToast === 'function') {
+              showToast(`✅ बाह्यरुग्ण विभाग (OPD) रक्त नमुन्यांनुसार रक्त नमुने, तापाचे रुग्ण व उपचारीत रुग्ण (${count}) सेट झाले!`, 'success');
+            }
           }
         }
-      } else {
-        alert('गावनिहाय ओपीडी रक्त नमुन्यांची संख्या आढळली नाही.');
+      } else if (typeof showToast === 'function') {
+        showToast('गावनिहाय ओपीडी रक्त नमुन्यांची संख्या आढळली नाही.', 'warning');
       }
     }
 
     function saveMrdQuickEdit(btn) {
-      const smearsVal = parseInt(document.getElementById('mrdInpSmearsM').value) || 0;
-      const progSmears = parseInt(document.getElementById('mrdInpSmearsP').value) || 0;
+      const opdVal = Math.max(0, parseInt(document.getElementById('mrdInpOpdM').value) || 0);
+      const progOpdVal = Math.max(0, parseInt(document.getElementById('mrdInpOpdP').value) || 0);
+      const smearsVal = Math.max(0, parseInt(document.getElementById('mrdInpSmearsM').value) || 0);
+      const progSmears = Math.max(0, parseInt(document.getElementById('mrdInpSmearsP').value) || 0);
 
       const elMpwFn1 = document.getElementById('mrdInpMpwFn1');
       const elMpwFn2 = document.getElementById('mrdInpMpwFn2');
-      const mMpwFn1 = elMpwFn1 ? (parseInt(elMpwFn1.value) || 0) : 0;
-      const mMpwFn2 = elMpwFn2 ? (parseInt(elMpwFn2.value) || 0) : 0;
+      const mMpwFn1 = elMpwFn1 ? Math.max(0, parseInt(elMpwFn1.value) || 0) : 0;
+      const mMpwFn2 = elMpwFn2 ? Math.max(0, parseInt(elMpwFn2.value) || 0) : 0;
       const mMpwTot = mMpwFn1 + mMpwFn2;
 
       const elAnmFn1 = document.getElementById('mrdInpAnmFn1');
       const elAnmFn2 = document.getElementById('mrdInpAnmFn2');
-      const mAnmFn1 = elAnmFn1 ? (parseInt(elAnmFn1.value) || 0) : 0;
-      const mAnmFn2 = elAnmFn2 ? (parseInt(elAnmFn2.value) || 0) : 0;
+      const mAnmFn1 = elAnmFn1 ? Math.max(0, parseInt(elAnmFn1.value) || 0) : 0;
+      const mAnmFn2 = elAnmFn2 ? Math.max(0, parseInt(elAnmFn2.value) || 0) : 0;
       const mAnmTot = mAnmFn1 + mAnmFn2;
 
       const payload = {
         monthName: currentMrdMonth,
-        opd: parseInt(document.getElementById('mrdInpOpdM').value) || 0,
-        progOpd: parseInt(document.getElementById('mrdInpOpdP').value) || 0,
+        newOpd: opdVal,
+        opd: opdVal,
+        progNewOpd: progOpdVal,
+        progOpd: progOpdVal,
         feverCases: smearsVal,
         progFeverCases: progSmears,
         bloodSmears: smearsVal,
         progBloodSmears: progSmears,
         treatedCases: smearsVal,
         progTreatedCases: progSmears,
-        chloroquineSpent: parseInt(document.getElementById('mrdInpCqM').value) || 0,
-        progChloroquineSpent: parseInt(document.getElementById('mrdInpCqP').value) || 0,
+        chloroquineSpent: Math.max(0, parseInt(document.getElementById('mrdInpCqM').value) || 0),
+        progChloroquineSpent: Math.max(0, parseInt(document.getElementById('mrdInpCqP').value) || 0),
         mpwFn1: mMpwFn1,
         mpwFn2: mMpwFn2,
         mpwHomeVisits: mMpwTot,
@@ -14484,9 +14570,11 @@
             }
             // Update tablesData if loaded
             if (tablesData && tablesData.monthMaster) {
-              const target = tablesData.monthMaster.find(m => m.name === currentMrdMonth);
+              const target = tablesData.monthMaster.find(m => cleanMonthString(m.name) === cleanMonthString(currentMrdMonth));
               if (target) {
+                target.newOpd = payload.newOpd;
                 target.opd = payload.opd;
+                target.progNewOpd = payload.progNewOpd;
                 target.progOpd = payload.progOpd;
                 target.feverCases = payload.feverCases;
                 target.progFeverCases = payload.progFeverCases;
@@ -14505,8 +14593,17 @@
                 renderAllTables();
               }
             }
-            // Reload dashboard data
+            // Reload dashboard data, sync indicator form if matching, and refresh open Print Previews
             loadMonthlyReportDashboardData(currentMrdMonth);
+            invalidateMrdReportPreview(true);
+            const iSel = document.getElementById('indicatorMonthSelect');
+            if (iSel && cleanMonthString(iSel.value) === cleanMonthString(currentMrdMonth)) {
+              loadSelectedMonthIndicators(currentMrdMonth, { preserveStatus: true, skipPreviewRefresh: true });
+            }
+            const indPreviewBox = document.getElementById('indicatorReportPreviewBox');
+            if (indPreviewBox && indPreviewBox.style.display !== 'none' && indPreviewBox.style.display !== '') {
+              generateMonthlyReportFromIndicator({ silent: true });
+            }
             setTimeout(() => {
               if (st) st.style.display = 'none';
             }, 4000);
@@ -14532,7 +14629,8 @@
         .saveMonthIndicators(payload);
     }
 
-    function generateMonthlyReportFromDashboard() {
+    function generateMonthlyReportFromDashboard(opts) {
+      const silent = Boolean(opts && opts.silent);
       const month = currentMrdMonth || getDefaultMonthName();
       const previewBox = document.getElementById('mrdReportPreviewBox');
       const loader = document.getElementById('mrdReportFrameLoader');
@@ -14543,7 +14641,7 @@
 
       if (previewBox) {
         previewBox.style.display = 'block';
-        previewBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!silent) previewBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
       if (loader) loader.style.display = 'block';
       if (iframe) iframe.style.display = 'none';
@@ -14552,11 +14650,14 @@
         .withSuccessHandler(res => {
           if (loader) loader.style.display = 'none';
           if (res && res.success) {
+            mrdReportPreviewDirty = false;
             if (iframe) {
               iframe.style.display = 'block';
               if (res.html) {
+                iframe.removeAttribute('src');
                 iframe.srcdoc = res.html;
               } else if (res.url) {
+                iframe.removeAttribute('srcdoc');
                 iframe.src = res.url;
               }
             }
@@ -14564,8 +14665,12 @@
             if (res.url) {
               targetUrl = res.url;
             } else if (res.html) {
-              const blob = new Blob([res.html], { type: 'text/html' });
+              if (mrdLastBlobUrl) {
+                try { URL.revokeObjectURL(mrdLastBlobUrl); } catch (e) {}
+              }
+              const blob = new Blob([res.html], { type: 'text/html;charset=utf-8' });
               targetUrl = URL.createObjectURL(blob);
+              mrdLastBlobUrl = targetUrl;
             }
             if (targetUrl) {
               if (newTabLink) newTabLink.href = targetUrl;
@@ -14573,7 +14678,7 @@
               if (newTabLinkBottom) newTabLinkBottom.href = targetUrl;
             }
 
-            if (previewBox) {
+            if (previewBox && !silent) {
               previewBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
             const banner = document.getElementById('mrdReportGuidanceBanner');
@@ -14582,14 +14687,20 @@
               setTimeout(() => { if (banner) banner.style.boxShadow = ''; }, 4000);
             }
 
-            alert('✅ मासिक अहवाल यशस्वीरित्या तयार झाला आहे!\n\nखालील "संपूर्ण मासिक अहवाल थेट पूर्वावलोकन" विभागात जाऊन अहवालाची प्रिंट घ्या किंवा नवीन टॅबमध्ये उघडा.');
+            if (!silent && typeof showToast === 'function') {
+              showToast('✅ मासिक अहवाल प्रिंट प्रिव्ह्यू अद्ययावत झाला आहे!', 'success');
+            }
           } else {
-            alert('⚠️ अहवाल जनरेट करता आला नाही: ' + (res ? res.message : ''));
+            if (typeof showToast === 'function') {
+              showToast('⚠️ अहवाल जनरेट करता आला नाही: ' + (res ? res.message : ''), 'error');
+            }
           }
         })
         .withFailureHandler(err => {
           if (loader) loader.style.display = 'none';
-          alert('⚠️ सर्व्हर एरर: ' + err.message);
+          if (typeof showToast === 'function') {
+            showToast('⚠️ सर्व्हर एरर: ' + err.message, 'error');
+          }
         })
         .generateMonthlyReportWebApp(month);
     }
@@ -14602,7 +14713,7 @@
       if (previewBox.style.display === 'none' || previewBox.style.display === '') {
         previewBox.style.display = 'block';
         previewBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (!iframe.srcdoc) {
+        if (mrdReportPreviewDirty || !iframe || (!iframe.srcdoc && !iframe.getAttribute('src'))) {
           generateMonthlyReportFromDashboard();
         }
       } else {
@@ -14615,8 +14726,8 @@
       if (iframe && iframe.contentWindow) {
         iframe.contentWindow.focus();
         iframe.contentWindow.print();
-      } else {
-        alert('प्रिंट करण्यासाठी अहवाल पूर्वावलोकन लोड झालेले असणे आवश्यक आहे.');
+      } else if (typeof showToast === 'function') {
+        showToast('प्रिंट करण्यासाठी अहवाल पूर्वावलोकन लोड झालेले असणे आवश्यक आहे.', 'warning');
       }
     }
 
@@ -14761,10 +14872,6 @@
           const blobUrl = URL.createObjectURL(blob);
           statusDiv.style.color = "#38a169";
           statusDiv.innerHTML = res.message + `<br><br><a href="${blobUrl}" target="_blank" style="background:#00796b; color:white; padding:12px 22px; text-decoration:none; border-radius:8px; display:inline-flex; align-items:center; gap:8px; font-weight:bold; box-shadow:0 4px 6px rgba(0,121,107,0.25);">🖨️ अहवाल / पत्र उघडा (Print View)</a>`;
-          try {
-            const win = window.open(blobUrl, '_blank');
-            if (!win) console.log('Popup blocked, link shown in UI');
-          } catch (e) {}
         } else if (res.base64) {
           const byteCharacters = atob(res.base64);
           const byteNumbers = new Array(byteCharacters.length);
@@ -15432,14 +15539,19 @@
       switchToMonthlyIndicatorsTab(monthName);
     }
 
-    function loadSelectedMonthIndicators(monthName) {
+    function loadSelectedMonthIndicators(monthName, opts) {
+      const options = opts || {};
       monthName = cleanMonthString(monthName || (document.getElementById('indicatorMonthSelect') ? document.getElementById('indicatorMonthSelect').value : getDefaultMonthName()));
       const loader = document.getElementById('indicatorLoader');
       const content = document.getElementById('indicatorFormContent');
       const statusDiv = document.getElementById('indicatorStatus');
       if (loader) loader.style.display = 'block';
       if (content) content.style.opacity = '0.5';
-      if (statusDiv) statusDiv.style.display = 'none';
+      if (statusDiv && !options.preserveStatus) statusDiv.style.display = 'none';
+      const indPreviewBox = document.getElementById('indicatorReportPreviewBox');
+      if (!options.skipPreviewRefresh && indPreviewBox && indPreviewBox.style.display !== 'none' && indPreviewBox.style.display !== '') {
+        generateMonthlyReportFromIndicator({ silent: true, monthOverride: monthName });
+      }
 
       // Update preview titles immediately
       const prevName = document.getElementById('prevSelectedMonthName');
@@ -15768,10 +15880,14 @@
       }
       const mAnmTot = mAnmFn1 + mAnmFn2;
 
+      const opdVal = Math.max(0, opdNum);
+      const progOpdVal = Math.max(0, parseInt(document.getElementById('inpProgNewOpd').value) || 0);
       const payload = {
         monthName: monthName,
-        opd: parseInt(document.getElementById('inpNewOpd').value) || 0,
-        progOpd: parseInt(document.getElementById('inpProgNewOpd').value) || 0,
+        newOpd: opdVal,
+        opd: opdVal,
+        progNewOpd: progOpdVal,
+        progOpd: progOpdVal,
         feverCases: smearsVal,
         progFeverCases: progSmears,
         bloodSmears: smearsVal,
@@ -15790,6 +15906,8 @@
 
       const btnOpdSave = document.getElementById('btnSaveIndicators');
       const btnHomeSave = document.getElementById('btnSaveIndicatorsHome');
+      const origOpdBtnText = btnOpdSave ? btnOpdSave.textContent : '💾 संपूर्ण मासिक व गृहभेट डेटा जतन करा';
+      const origHomeBtnText = btnHomeSave ? btnHomeSave.textContent : '💾 गृहभेट व मासिक डेटा जतन करा';
       if (btnOpdSave) {
         btnOpdSave.disabled = true;
         btnOpdSave.textContent = 'जतन होत आहे... ⏳';
@@ -15815,11 +15933,11 @@
         .withSuccessHandler(res => {
           if (btnOpdSave) {
             btnOpdSave.disabled = false;
-            btnOpdSave.textContent = '💾 मासिक डेटा जतन करा (Save)';
+            btnOpdSave.textContent = origOpdBtnText;
           }
           if (btnHomeSave) {
             btnHomeSave.disabled = false;
-            btnHomeSave.textContent = '💾 गृहभेट व मासिक डेटा जतन करा (Save)';
+            btnHomeSave.textContent = origHomeBtnText;
           }
           if (res && res.success) {
             [statusDiv, statusDivHome].forEach(sd => {
@@ -15828,14 +15946,16 @@
                 sd.style.background = '#f0fff4';
                 sd.style.color = '#22543d';
                 sd.style.border = '1.5px solid #38a169';
-                sd.innerHTML = `✅ <b>अभिनंदन!</b> ${res.message || 'मासिक डेटा यशस्वीरित्या सुरक्षित जतन केला आहे.'} <br><span style="font-size:12px; font-weight:normal;">हा डेटा आता मासिक अहवाल पत्र आणि मास्टर टेबलमध्ये आपोआप अद्ययावत झाला आहे.</span>`;
+                sd.innerHTML = `✅ <b>अभिनंदन!</b> ${res.message || 'मासिक डेटा यशस्वीरित्या सुरक्षित जतन केला आहे.'} <br><span style="font-size:12px; font-weight:normal;">हा डेटा आता मासिक अहवाल प्रिंट प्रिव्ह्यू आणि मास्टर टेबलमध्ये आपोआप अद्ययावत झाला आहे.</span>`;
               }
             });
             // Update tablesData if loaded
             if (tablesData && tablesData.monthMaster) {
-              const target = tablesData.monthMaster.find(m => m.name === monthName);
+              const target = tablesData.monthMaster.find(m => cleanMonthString(m.name) === cleanMonthString(monthName));
               if (target) {
+                target.newOpd = payload.newOpd;
                 target.opd = payload.opd;
+                target.progNewOpd = payload.progNewOpd;
                 target.progOpd = payload.progOpd;
                 target.feverCases = payload.feverCases;
                 target.progFeverCases = payload.progFeverCases;
@@ -15854,6 +15974,14 @@
                 renderAllTables();
               }
             }
+            // Reload indicators, invalidate/refresh Dashboard Print Preview & open Indicator Print Preview
+            loadSelectedMonthIndicators(monthName, { preserveStatus: true, skipPreviewRefresh: true });
+            invalidateMrdReportPreview(true);
+            loadMonthlyReportDashboardData(currentMrdMonth || monthName);
+            const indPreviewBox = document.getElementById('indicatorReportPreviewBox');
+            if (indPreviewBox && indPreviewBox.style.display !== 'none' && indPreviewBox.style.display !== '') {
+              generateMonthlyReportFromIndicator({ silent: true, monthOverride: monthName });
+            }
           } else {
             [statusDiv, statusDivHome].forEach(sd => {
               if (sd) {
@@ -15869,11 +15997,11 @@
         .withFailureHandler(err => {
           if (btnOpdSave) {
             btnOpdSave.disabled = false;
-            btnOpdSave.textContent = '💾 मासिक डेटा जतन करा (Save)';
+            btnOpdSave.textContent = origOpdBtnText;
           }
           if (btnHomeSave) {
             btnHomeSave.disabled = false;
-            btnHomeSave.textContent = '💾 गृहभेट व मासिक डेटा जतन करा (Save)';
+            btnHomeSave.textContent = origHomeBtnText;
           }
           [statusDiv, statusDivHome].forEach(sd => {
             if (sd) {
@@ -15888,10 +16016,25 @@
         .saveMonthIndicators(payload);
     }
 
-    function generateMonthlyReportFromIndicator() {
-      const month = document.getElementById('indicatorMonthSelect').value || getDefaultMonthName();
+    function generateMonthlyReportFromIndicator(opts) {
+      const silent = Boolean(opts && opts.silent);
+      const month = (opts && opts.monthOverride) || (document.getElementById('indicatorMonthSelect') && document.getElementById('indicatorMonthSelect').value) || getDefaultMonthName();
       const statusDiv = document.getElementById('indicatorStatus');
-      if (statusDiv) {
+      const previewBox = document.getElementById('indicatorReportPreviewBox');
+      const loader = document.getElementById('indicatorReportFrameLoader');
+      const iframe = document.getElementById('indicatorReportIframe');
+      const newTabLink = document.getElementById('indicatorReportNewTabLink');
+      const titleSpan = document.getElementById('indicatorReportMonthTitle');
+      if (titleSpan) titleSpan.textContent = month;
+
+      if (previewBox) {
+        previewBox.style.display = 'block';
+        if (!silent) previewBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      if (loader) loader.style.display = 'block';
+      if (iframe) iframe.style.display = 'none';
+
+      if (statusDiv && !silent) {
         statusDiv.style.display = 'block';
         statusDiv.style.background = '#ebf8ff';
         statusDiv.style.color = '#2b6cb0';
@@ -15900,8 +16043,30 @@
       }
       google.script.run
         .withSuccessHandler(res => {
+          if (loader) loader.style.display = 'none';
           if (res && res.success) {
-            if (res.base64) {
+            if (res.html) {
+              if (indicatorLastBlobUrl) {
+                try { URL.revokeObjectURL(indicatorLastBlobUrl); } catch (e) {}
+              }
+              const blob = new Blob([res.html], { type: 'text/html;charset=utf-8' });
+              const blobUrl = URL.createObjectURL(blob);
+              indicatorLastBlobUrl = blobUrl;
+              if (iframe) {
+                iframe.style.display = 'block';
+                iframe.removeAttribute('src');
+                iframe.srcdoc = res.html;
+              }
+              if (newTabLink) newTabLink.href = blobUrl;
+              if (statusDiv && !silent) {
+                statusDiv.style.display = 'block';
+                statusDiv.style.background = '#f0fff4';
+                statusDiv.style.color = '#22543d';
+                statusDiv.style.border = '1.5px solid #38a169';
+                statusDiv.innerHTML = `✅ ${res.message || 'मासिक अहवाल प्रिंट प्रिव्ह्यू तयार आहे!'}<br><br><button type="button" onclick="printIndicatorReportFrame()" style="background:#00796b; color:white; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:bold; margin-right:8px;">🖨️ प्रिंट प्रिव्ह्यू उघडा / प्रिंट करा</button><a href="${blobUrl}" target="_blank" style="background:#2563eb; color:white; padding:9px 16px; text-decoration:none; border-radius:8px; display:inline-flex; align-items:center; gap:6px; font-weight:bold;">↗️ नवीन टॅबमध्ये उघडा</a>`;
+              }
+            } else if (res.base64) {
+              if (previewBox) previewBox.style.display = 'none';
               const byteCharacters = atob(res.base64);
               const byteNumbers = new Array(byteCharacters.length);
               for (let i = 0; i < byteCharacters.length; i++) {
@@ -15910,27 +16075,66 @@
               const byteArray = new Uint8Array(byteNumbers);
               const blob = new Blob([byteArray], { type: 'application/pdf' });
               const blobUrl = URL.createObjectURL(blob);
-              statusDiv.style.background = '#f0fff4';
-              statusDiv.style.color = '#22543d';
-              statusDiv.style.border = '1.5px solid #38a169';
-              statusDiv.innerHTML = `✅ ${res.message}<br><br><a href="${blobUrl}" download="${res.filename}" style="background:#38a169; color:white; padding:10px 18px; text-decoration:none; border-radius:8px; display:inline-flex; align-items:center; gap:8px; font-weight:bold; box-shadow:0 4px 6px rgba(56,161,105,0.2);">📥 मासिक अहवाल PDF डाऊनलोड करा</a>`;
+              if (statusDiv) {
+                statusDiv.style.display = 'block';
+                statusDiv.style.background = '#f0fff4';
+                statusDiv.style.color = '#22543d';
+                statusDiv.style.border = '1.5px solid #38a169';
+                statusDiv.innerHTML = `✅ ${res.message}<br><br><a href="${blobUrl}" download="${res.filename}" style="background:#38a169; color:white; padding:10px 18px; text-decoration:none; border-radius:8px; display:inline-flex; align-items:center; gap:8px; font-weight:bold; box-shadow:0 4px 6px rgba(56,161,105,0.2);">📥 मासिक अहवाल PDF डाऊनलोड करा</a>`;
+              }
             } else if (res.url) {
-              statusDiv.innerHTML = `✅ ${res.message}<br><br><a href="${res.url}" target="_blank" style="background:#38a169; color:white; padding:10px 18px; text-decoration:none; border-radius:8px; display:inline-block; font-weight:bold;">📄 अहवाल उघडा / पहा</a>`;
+              if (iframe) {
+                iframe.style.display = 'block';
+                iframe.removeAttribute('srcdoc');
+                iframe.src = res.url;
+              }
+              if (newTabLink) newTabLink.href = res.url;
+              if (statusDiv && !silent) {
+                statusDiv.style.display = 'block';
+                statusDiv.style.background = '#f0fff4';
+                statusDiv.style.color = '#22543d';
+                statusDiv.style.border = '1.5px solid #38a169';
+                statusDiv.innerHTML = `✅ ${res.message}<br><br><a href="${res.url}" target="_blank" style="background:#38a169; color:white; padding:10px 18px; text-decoration:none; border-radius:8px; display:inline-block; font-weight:bold;">📄 अहवाल उघडा / पहा</a>`;
+              }
             }
           } else {
-            statusDiv.style.background = '#fff5f5';
-            statusDiv.style.color = '#c53030';
-            statusDiv.innerHTML = '⚠️ एरर: ' + (res ? res.message : 'अहवाल तयार होऊ शकला नाही.');
+            if (previewBox) previewBox.style.display = 'none';
+            if (statusDiv) {
+              statusDiv.style.display = 'block';
+              statusDiv.style.background = '#fff5f5';
+              statusDiv.style.color = '#c53030';
+              statusDiv.style.border = '1.5px solid #e53e3e';
+              statusDiv.innerHTML = '⚠️ एरर: ' + (res ? res.message : 'अहवाल तयार होऊ शकला नाही.');
+            }
           }
         })
         .withFailureHandler(err => {
+          if (loader) loader.style.display = 'none';
+          if (previewBox) previewBox.style.display = 'none';
           if (statusDiv) {
+            statusDiv.style.display = 'block';
             statusDiv.style.background = '#fff5f5';
             statusDiv.style.color = '#c53030';
+            statusDiv.style.border = '1.5px solid #e53e3e';
             statusDiv.innerHTML = '⚠️ एरर: ' + err.message;
           }
         })
         .generateMonthlyReportWebApp(month);
+    }
+
+    function printIndicatorReportFrame() {
+      const iframe = document.getElementById('indicatorReportIframe');
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } else if (typeof showToast === 'function') {
+        showToast('प्रिंट करण्यासाठी अहवाल पूर्वावलोकन लोड झालेले असणे आवश्यक आहे.', 'warning');
+      }
+    }
+
+    function closeIndicatorReportPreview() {
+      const previewBox = document.getElementById('indicatorReportPreviewBox');
+      if (previewBox) previewBox.style.display = 'none';
     }
 
     // ==========================================
@@ -16041,9 +16245,13 @@
             designation: e.designation || '',
             bsCode: e.bsCode || '',
             mobile: e.mobile || '',
+            startDate: e.startDate || '',
             appliedVillages: Array.isArray(e.villageList) ? e.villageList : (Array.isArray(e.appliedVillages) ? e.appliedVillages : []),
             villageList: Array.isArray(e.villageList) ? e.villageList : (Array.isArray(e.appliedVillages) ? e.appliedVillages : [])
           }));
+          if (window.StaticClientHelpers && typeof window.StaticClientHelpers.applyJoiningStartDates === 'function' && Array.isArray(mTransfersData) && mTransfersData.length > 0) {
+            window.StaticClientHelpers.applyJoiningStartDates(mEmployeesData, mTransfersData);
+          }
           checkDone();
         })
         .withFailureHandler(err => {
@@ -16083,6 +16291,9 @@
             };
           });
           clientTransfers = [...mTransfersData];
+          if (window.StaticClientHelpers && typeof window.StaticClientHelpers.applyJoiningStartDates === 'function' && Array.isArray(mEmployeesData) && mEmployeesData.length > 0) {
+            window.StaticClientHelpers.applyJoiningStartDates(mEmployeesData, mTransfersData);
+          }
           if (typeof filterRegEmps === 'function') {
             const regUpS = document.getElementById('regUpkendraSelect');
             if (regUpS) filterRegEmps(regUpS);
@@ -16239,6 +16450,13 @@
         const trNoteHtml = trInfo.hasTransfer
           ? `<div style="font-size:11px; color:${isOutPhc ? '#c53030' : '#718096'}; font-weight:${isOutPhc ? '600' : '400'}; margin-top:2px;">📅 बदली दि.: ${trInfo.dateFormatted || '-'} (${trInfo.fromUpkendra || '-'} वरून)</div>`
           : (emp.transferredFrom ? `<div style="font-size:11px; color:#718096;">(बदली: ${emp.transferredFrom} वरून)</div>` : '');
+        const startIsoVal = emp.startDate || trInfo.joiningDate || '';
+        const startFmtVal = (startIsoVal && window.StaticClientHelpers && window.StaticClientHelpers.normalizeTransferDateInput)
+          ? (window.StaticClientHelpers.normalizeTransferDateInput(startIsoVal).dateFormatted || startIsoVal)
+          : startIsoVal;
+        const startNoteHtml = startFmtVal
+          ? `<div style="font-size:11px; color:#276749; font-weight:600; margin-top:2px;">🟢 रुजू दि.: ${startFmtVal}</div>`
+          : '';
 
         html += `
           <tr style="${isOutPhc ? 'background:#fff5f5;' : ''}">
@@ -16246,6 +16464,7 @@
             <td>${upkHtml}</td>
             <td class="text-left font-semibold" style="color:#2d3748;">
               ${emp.name}
+              ${startNoteHtml}
               ${trNoteHtml}
             </td>
             <td>${catBadge}</td>
@@ -16423,6 +16642,9 @@
       const q = (document.getElementById('mTransferSearch').value || '').toLowerCase().trim();
 
       const filtered = mTransfersData.filter(t => {
+        if (window.StaticClientHelpers && window.StaticClientHelpers.isJoiningRecord && window.StaticClientHelpers.isJoiningRecord(t)) {
+          return false;
+        }
         return !q ||
           (t.employeeName && t.employeeName.toLowerCase().includes(q)) ||
           (t.fromSubcenter && t.fromSubcenter.toLowerCase().includes(q)) ||
@@ -16944,6 +17166,20 @@
     // ==========================================
     // 7. EMPLOYEE CRUD MODAL
     // ==========================================
+    function syncEmpFormUpkendraOptions(selectedVal) {
+      const upSelect = document.getElementById('empFormUpkendra');
+      if (!upSelect) return;
+      const baseList = ['आलमला', 'कोरंगळा', 'बोरगाव', 'भादा', 'भेटा', 'लखनगाव', 'शिवली', 'प्रा.आ.केंद्र'];
+      const dynamicScs = (Array.isArray(mSubcentersData) ? mSubcentersData.map(s => s && s.name).filter(Boolean) : []);
+      const allOpts = [...new Set([...baseList, ...dynamicScs])];
+      if (selectedVal && !allOpts.includes(selectedVal)) {
+        allOpts.push(selectedVal);
+      }
+      upSelect.innerHTML = '';
+      allOpts.forEach(sc => upSelect.add(new Option(sc, sc)));
+      if (selectedVal) upSelect.value = selectedVal;
+    }
+
     function openAddEmployeeModal() {
       document.getElementById('empModalTitle').textContent = '👤 नवीन कर्मचारी जोडा (Add Employee)';
       document.getElementById('empFormId').value = '';
@@ -16952,7 +17188,10 @@
       document.getElementById('empFormDesignation').value = 'आरोग्य सेविका';
       document.getElementById('empFormBsCode').value = '';
       document.getElementById('empFormMobile').value = '';
+      const startInp = document.getElementById('empFormStartDate');
+      if (startInp) startInp.value = '';
       
+      syncEmpFormUpkendraOptions('');
       const upSelect = document.getElementById('empFormUpkendra');
       if (upSelect && upSelect.options.length > 0) {
         upSelect.selectedIndex = 0;
@@ -16972,13 +17211,22 @@
       document.getElementById('empModalTitle').textContent = '✏️ कर्मचारी माहिती संपादित करा (Edit Employee)';
       document.getElementById('empFormId').value = emp.id;
       document.getElementById('empFormName').value = emp.name || '';
-      document.getElementById('empFormUpkendra').value = emp.upkendra || '';
+      syncEmpFormUpkendraOptions(emp.upkendra || '');
       document.getElementById('empFormCategory').value = emp.category || 'ANM';
       document.getElementById('empFormDesignation').value = emp.designation || '';
       document.getElementById('empFormBsCode').value = emp.bsCode || '';
       document.getElementById('empFormMobile').value = emp.mobile || '';
 
-      onEmpFormUpkendraChanged(emp.upkendra, emp.appliedVillages || []);
+      const startInp = document.getElementById('empFormStartDate');
+      if (startInp) {
+        const H = window.StaticClientHelpers;
+        const resolvedStart = (H && typeof H.getEmployeeStartDate === 'function')
+          ? H.getEmployeeStartDate(emp, mTransfersData)
+          : (emp.startDate || '');
+        startInp.value = resolvedStart || '';
+      }
+
+      onEmpFormUpkendraChanged(emp.upkendra, Array.isArray(emp.appliedVillages) ? emp.appliedVillages : []);
 
       const msg = document.getElementById('empFormStatusMsg');
       if (msg) msg.style.display = 'none';
@@ -17052,6 +17300,7 @@
       const designation = document.getElementById('empFormDesignation').value.trim();
       const bsCode = document.getElementById('empFormBsCode').value.trim();
       const mobile = document.getElementById('empFormMobile').value.trim();
+      const startDate = (document.getElementById('empFormStartDate')?.value || '').trim();
 
       const appliedVillages = [];
       document.querySelectorAll('#empFormVillagesContainer input[name="empFormVillage"]:checked').forEach(cb => {
@@ -17088,6 +17337,7 @@
         designation: designation,
         bsCode: bsCode,
         mobile: mobile,
+        startDate: startDate,
         appliedVillages: appliedVillages
       };
 
@@ -25340,12 +25590,56 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
 </script>
 
-<!-- Client-side Firebase Auth (Google Drive OAuth, strictly locked to nhpbhada@gmail.com, in-memory token cache only) -->
+<!-- Zero-Sign-In Google Drive Auto-Upload Setup Modal (Option 3: Google Apps Script Web App) -->
+<div id="appsScriptDriveModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.6); z-index:100050; align-items:center; justify-content:center; padding:16px;">
+  <div style="background:#ffffff; border-radius:14px; max-width:680px; width:100%; max-height:92vh; overflow-y:auto; padding:22px; box-shadow:0 20px 50px rgba(0,0,0,0.3); color:#1e293b; font-family:inherit;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #e2e8f0; padding-bottom:12px; margin-bottom:14px;">
+      <div>
+        <h3 style="margin:0; font-size:17px; font-weight:800; color:#0f766e;">☁️ Google Drive Auto-Upload सेटअप (Sign-In शिवाय)</h3>
+        <div style="font-size:12px; color:#475569; margin-top:2px;">एकदाच <b>nhpbhada@gmail.com</b> मध्ये सेटअप करा — त्यानंतर कोणालाही Google Sign-In करावे लागणार नाही.</div>
+      </div>
+      <button type="button" onclick="window.closeAppsScriptDriveModal()" style="border:none; background:#f1f5f9; color:#334155; width:32px; height:32px; border-radius:8px; font-size:18px; cursor:pointer; font-weight:700;">×</button>
+    </div>
+
+    <div style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:12px 14px; font-size:12.5px; line-height:1.65; margin-bottom:14px;">
+      <div style="font-weight:800; color:#115e59; margin-bottom:4px;">सोप्या ४ पायऱ्या (फक्त एकदाच):</div>
+      <ol style="margin:0; padding-left:18px; color:#134e4a;">
+        <li><b>nhpbhada@gmail.com</b> खात्यातून <a href="https://script.google.com" target="_blank" rel="noopener" style="color:#0369a1; font-weight:700; text-decoration:underline;">script.google.com</a> उघडून <b>New project</b> तयार करा.</li>
+        <li>खालील <b>"कोड कॉपी करा"</b> बटणावर क्लिक करून संपूर्ण कोड पेस्ट करा व <b>Save</b> करा.</li>
+        <li><b>Deploy → New deployment → Web app</b> निवडा: <b>Execute as: Me</b> आणि <b>Who has access: Anyone</b> ठेवून Deploy करा व परवानगी द्या.</li>
+        <li>मिळालेली <b>Web app URL</b> (शेवटी <code>/exec</code> असलेली) खाली पेस्ट करून <b>सेव्ह व टेस्ट करा</b> दाबा.</li>
+      </ol>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <button type="button" onclick="window.copyAppsScriptUploaderCode(this)" style="background:#0f766e; color:#ffffff; border:none; border-radius:8px; padding:7px 14px; font-size:12px; font-weight:700; cursor:pointer;">📋 Apps Script कोड कॉपी करा</button>
+        <a href="./docs/google-apps-script-drive-uploader.gs" target="_blank" rel="noopener" style="background:#ffffff; color:#0f766e; border:1px solid #5eead4; border-radius:8px; padding:7px 12px; font-size:12px; font-weight:700; text-decoration:none;">📄 कोड पहा / डाऊनलोड</a>
+      </div>
+      <div style="margin-top:8px; font-size:11.5px; color:#115e59;">
+        🔒 सुरक्षा: खऱ्या PDF/फोटो फाईलची तपासणी, १५ MB मर्यादा व दर-मर्यादा (Rate Limit) आपोआप लागू आहे. AI Studio सर्व्हर वापरत असल्यास <code>UPLOAD_TOKEN</code> फक्त Script Properties व सर्व्हर Secrets मध्येच जतन राहतो (कधीही कोडमध्ये नाही).
+      </div>
+    </div>
+
+    <label for="appsScriptDriveUrlInput" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:6px;">Google Apps Script Web App URL:</label>
+    <input type="url" id="appsScriptDriveUrlInput" placeholder="https://script.google.com/macros/s/....../exec" style="width:100%; box-sizing:border-box; padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:8px; font-size:13px; margin-bottom:10px;">
+
+    <div id="appsScriptDriveStatus" style="display:none; font-size:12.5px; font-weight:600; padding:9px 12px; border-radius:8px; margin-bottom:12px;"></div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <button type="button" onclick="window.clearAppsScriptDriveUrl()" style="background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:8px; padding:8px 12px; font-size:12px; font-weight:700; cursor:pointer;">🗑️ URL काढा</button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" onclick="window.testAppsScriptDriveConnection()" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:8px; padding:8px 14px; font-size:12px; font-weight:700; cursor:pointer;">🔍 कनेक्शन टेस्ट करा</button>
+        <button type="button" onclick="window.saveAppsScriptDriveUrl()" style="background:#0f766e; color:#ffffff; border:none; border-radius:8px; padding:8px 16px; font-size:12.5px; font-weight:700; cursor:pointer;">💾 सेव्ह करा</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Client-side Google Drive Upload (Priority 1: Zero-Sign-In Apps Script Web App, Priority 2: Firebase Google OAuth) -->
 <script type="module">
   import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
   import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 
   const REQUIRED_DRIVE_EMAIL = 'nhpbhada@gmail.com';
+  const APPS_SCRIPT_STORAGE_KEY = 'phc_gdrive_apps_script_url';
   const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
   const GOOGLE_SVG = `<svg width="18" height="18" viewBox="0 0 48 48" style="display:block;">
     <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
@@ -25360,17 +25654,147 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
   let isSigningIn = false;
   let authInstance = null;
   let providerInstance = null;
+  let serverAppsScriptUrl = '';
+
+  function isValidAppsScriptUrlClient(rawUrl) {
+    const s = String(rawUrl || '').trim();
+    if (!s) return false;
+    try {
+      const parsed = new URL(s);
+      return parsed.protocol === 'https:' && parsed.hostname === 'script.google.com' && /^\/macros\/s\/[A-Za-z0-9_\-]+\/exec\/?$/.test(parsed.pathname);
+    } catch {
+      return false;
+    }
+  }
+
+  function getActiveAppsScriptUrl() {
+    if (isValidAppsScriptUrlClient(serverAppsScriptUrl)) return serverAppsScriptUrl;
+    const fromWindow = String(window.GDRIVE_APPS_SCRIPT_URL || '').trim();
+    if (isValidAppsScriptUrlClient(fromWindow)) return fromWindow;
+    try {
+      const saved = String(localStorage.getItem(APPS_SCRIPT_STORAGE_KEY) || '').trim();
+      if (isValidAppsScriptUrlClient(saved)) return saved;
+    } catch {}
+    return '';
+  }
 
   function escapeHtmlAttr(v) {
     return String(v || '').replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
   }
 
+  function setAppsScriptStatus(msg, kind = 'info') {
+    const el = document.getElementById('appsScriptDriveStatus');
+    if (!el) return;
+    el.style.display = 'block';
+    const styles = {
+      success: { bg: '#ecfdf5', bd: '#6ee7b7', fg: '#065f46' },
+      error: { bg: '#fef2f2', bd: '#fecaca', fg: '#991b1b' },
+      info: { bg: '#eff6ff', bd: '#bfdbfe', fg: '#1e40af' }
+    }[kind] || { bg: '#eff6ff', bd: '#bfdbfe', fg: '#1e40af' };
+    el.style.background = styles.bg;
+    el.style.border = `1px solid ${styles.bd}`;
+    el.style.color = styles.fg;
+    el.textContent = msg;
+  }
+
+  window.openAppsScriptDriveModal = function() {
+    const modal = document.getElementById('appsScriptDriveModal');
+    const input = document.getElementById('appsScriptDriveUrlInput');
+    const status = document.getElementById('appsScriptDriveStatus');
+    if (input) input.value = getActiveAppsScriptUrl();
+    if (status) { status.style.display = 'none'; status.textContent = ''; }
+    if (modal) modal.style.display = 'flex';
+  };
+
+  window.closeAppsScriptDriveModal = function() {
+    const modal = document.getElementById('appsScriptDriveModal');
+    if (modal) modal.style.display = 'none';
+  };
+
+  window.copyAppsScriptUploaderCode = async function(btn) {
+    try {
+      const code = await fetch('./docs/google-apps-script-drive-uploader.gs').then(r => {
+        if (!r.ok) throw new Error('Code template load failed');
+        return r.text();
+      });
+      await navigator.clipboard.writeText(code);
+      if (btn) {
+        const orig = btn.textContent;
+        btn.textContent = '✅ कॉपी झाले!';
+        setTimeout(() => { btn.textContent = orig; }, 2000);
+      }
+      setAppsScriptStatus('✅ संपूर्ण Apps Script कोड कॉपी झाला आहे! आता script.google.com वर पेस्ट करा.', 'success');
+    } catch (err) {
+      setAppsScriptStatus('⚠️ कोड कॉपी करता आला नाही. "कोड पहा / डाऊनलोड" लिंकवरून कॉपी करा.', 'error');
+    }
+  };
+
+  window.testAppsScriptDriveConnection = async function() {
+    const input = document.getElementById('appsScriptDriveUrlInput');
+    const url = String(input?.value || getActiveAppsScriptUrl() || '').trim();
+    if (!isValidAppsScriptUrlClient(url)) {
+      setAppsScriptStatus('⚠️ कृपया https://script.google.com/macros/s/.../exec अशी योग्य Web App URL टाका.', 'error');
+      return false;
+    }
+    setAppsScriptStatus('⏳ कनेक्शन तपासत आहे...', 'info');
+    try {
+      const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+      const data = await res.json();
+      if (data && data.success) {
+        setAppsScriptStatus(`✅ यशस्वी! कनेक्ट झालेले Google खाते: ${data.account || REQUIRED_DRIVE_EMAIL} (Sign-In ची गरज नाही).`, 'success');
+        return true;
+      }
+      setAppsScriptStatus(`⚠️ अनपेक्षित प्रतिसाद: ${data?.error || 'Web App पुन्हा Deploy करा.'}`, 'error');
+      return false;
+    } catch (err) {
+      setAppsScriptStatus('⚠️ कनेक्शन झाले नाही. Deploy करताना "Who has access: Anyone" निवडले आहे का ते तपासा.', 'error');
+      return false;
+    }
+  };
+
+  window.saveAppsScriptDriveUrl = async function() {
+    const input = document.getElementById('appsScriptDriveUrlInput');
+    const url = String(input?.value || '').trim();
+    if (!isValidAppsScriptUrlClient(url)) {
+      setAppsScriptStatus('⚠️ कृपया https://script.google.com/macros/s/.../exec अशी योग्य Web App URL टाका.', 'error');
+      return;
+    }
+    try {
+      localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, url);
+    } catch {}
+    renderGoogleDriveAuthSlots();
+    const ok = await window.testAppsScriptDriveConnection();
+    if (ok && window.showToast) {
+      window.showToast('✅ Auto-Upload URL सेव्ह झाली! आता Google Sign-In शिवाय थेट अपलोड होईल.', 'success');
+    }
+  };
+
+  window.clearAppsScriptDriveUrl = function() {
+    try {
+      localStorage.removeItem(APPS_SCRIPT_STORAGE_KEY);
+    } catch {}
+    const input = document.getElementById('appsScriptDriveUrlInput');
+    if (input) input.value = '';
+    setAppsScriptStatus('URL काढून टाकली गेली. (सर्व्हरवर सेट असल्यास तीच वापरली जाईल.)', 'info');
+    renderGoogleDriveAuthSlots();
+  };
+
   function renderGoogleDriveAuthSlots() {
     const slots = document.querySelectorAll('[data-gdrive-auth-slot]');
+    const appsScriptUrl = getActiveAppsScriptUrl();
     const signedEmail = String(currentGoogleUser?.email || '').trim().toLowerCase();
     const isConnected = Boolean(currentGoogleUser && cachedAccessToken && signedEmail === REQUIRED_DRIVE_EMAIL);
     slots.forEach(slot => {
-      if (isConnected) {
+      if (appsScriptUrl) {
+        slot.innerHTML = `
+          <div style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; padding:5px 10px; border-radius:20px; font-size:12px; font-weight:700;">
+            <span>☁️ Auto-Upload चालू (${escapeHtmlAttr(REQUIRED_DRIVE_EMAIL)} — Sign-In शिवाय)</span>
+            <button type="button" data-gdrive-setup style="background:#ffffff; border:1px solid #a7f3d0; color:#065f46; border-radius:12px; padding:2px 8px; font-size:11px; font-weight:700; cursor:pointer;">⚙️ सेटिंग्ज</button>
+          </div>
+        `;
+        const setupBtn = slot.querySelector('[data-gdrive-setup]');
+        if (setupBtn) setupBtn.addEventListener('click', () => window.openAppsScriptDriveModal());
+      } else if (isConnected) {
         slot.innerHTML = `
           <div style="display:inline-flex; align-items:center; gap:8px; background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; padding:5px 10px; border-radius:20px; font-size:12px; font-weight:700;">
             <span>☁️ Drive: ${escapeHtmlAttr(REQUIRED_DRIVE_EMAIL)}</span>
@@ -25381,11 +25805,18 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         if (outBtn) outBtn.addEventListener('click', () => window.googleDriveSignOut());
       } else {
         slot.innerHTML = `
-          <button type="button" class="gsi-material-button" data-gdrive-signin ${isSigningIn ? 'disabled' : ''}>
-            <span class="gsi-material-button-icon">${GOOGLE_SVG}</span>
-            <span>${isSigningIn ? 'Connecting...' : `Sign in with Google (${REQUIRED_DRIVE_EMAIL})`}</span>
-          </button>
+          <div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <button type="button" data-gdrive-setup style="background:#0f766e; color:#ffffff; border:none; border-radius:18px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer;">
+              ⚙️ Auto-Upload सेटअप (Sign-In शिवाय)
+            </button>
+            <button type="button" class="gsi-material-button" data-gdrive-signin ${isSigningIn ? 'disabled' : ''}>
+              <span class="gsi-material-button-icon">${GOOGLE_SVG}</span>
+              <span>${isSigningIn ? 'Connecting...' : `Sign in with Google (${REQUIRED_DRIVE_EMAIL})`}</span>
+            </button>
+          </div>
         `;
+        const setupBtn = slot.querySelector('[data-gdrive-setup]');
+        if (setupBtn) setupBtn.addEventListener('click', () => window.openAppsScriptDriveModal());
         const inBtn = slot.querySelector('[data-gdrive-signin]');
         if (inBtn) inBtn.addEventListener('click', () => window.googleDriveSignIn());
       }
@@ -25405,6 +25836,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
   }
 
   async function initGoogleDriveAuth() {
+    try {
+      if (!window.isStaticHostingMode) {
+        const dCfg = await fetch('/api/drive/config').then(r => r.ok ? r.json() : null).catch(() => null);
+        if (dCfg && dCfg.appsScriptConfigured && isValidAppsScriptUrlClient(dCfg.appsScriptUrl)) {
+          serverAppsScriptUrl = dCfg.appsScriptUrl;
+        }
+      }
+    } catch {}
     try {
       const cfg = await fetch('./firebase-applet-config.json').then(r => r.json());
       const app = getApps().length ? getApps()[0] : initializeApp(cfg);
@@ -25427,13 +25866,20 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         renderGoogleDriveAuthSlots();
       });
     } catch (err) {
-      console.error('Google Drive auth init error:', err);
+      console.warn('Google Drive auth init warning:', err?.message || err);
     }
     renderGoogleDriveAuthSlots();
   }
 
   window.googleDriveSignIn = async function() {
+    if (isSigningIn) return null;
     if (!authInstance || !providerInstance) await initGoogleDriveAuth();
+    if (!authInstance || !providerInstance) {
+      if (window.showToast) {
+        window.showToast('⚠️ Google Sign-In सेटअप लोड झाले नाही. कृपया पेज रिफ्रेश करून पुन्हा प्रयत्न करा.', 'warning');
+      }
+      return null;
+    }
     try {
       isSigningIn = true;
       renderGoogleDriveAuthSlots();
@@ -25461,9 +25907,30 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
       return { accessToken: cachedAccessToken, email: REQUIRED_DRIVE_EMAIL };
     } catch (err) {
-      console.error('Google Drive sign-in error:', err);
+      const code = String(err?.code || '');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        if (window.showToast) {
+          window.showToast(`Google Sign-In रद्द झाले. अपलोडसाठी पुन्हा क्लिक करून ${REQUIRED_DRIVE_EMAIL} ने लॉगिन करा.`, 'warning');
+        }
+        return null;
+      }
+      if (code === 'auth/popup-blocked') {
+        if (window.showToast) {
+          window.showToast('⚠️ ब्राउझरने Google Sign-In पॉप-अप ब्लॉक केले आहे. कृपया पॉप-अप allow करून पुन्हा प्रयत्न करा.', 'warning');
+        }
+        return null;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname || '';
+        if (window.showToast) {
+          window.showToast(`⚠️ हा डोमेन (${host}) Firebase Authorized Domains मध्ये जोडलेला नाही.`, 'error');
+        }
+        console.warn('Google Drive sign-in unauthorized domain:', host);
+        return null;
+      }
+      console.warn('Google Drive sign-in failed:', code || err?.message || err);
       if (window.showToast) {
-        window.showToast('⚠️ Google Sign-In रद्द झाले किंवा ब्लॉक झाले. पॉप-अप allow करून nhpbhada@gmail.com ने लॉगिन करा.', 'warning');
+        window.showToast(`⚠️ Google Sign-In पूर्ण झाले नाही. कृपया ${REQUIRED_DRIVE_EMAIL} ने पुन्हा प्रयत्न करा.`, 'warning');
       }
       return null;
     } finally {
@@ -25660,10 +26127,162 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     };
   }
 
+  async function recordUploadedFileInSupabase({ sampleId, module, fileName, savedFileName, driveFileId, webViewLink, webContentLink, mimeType, fileSize, fileTypeUpper, folderPath, uploadedAt, uploadedBy, replacementReason }) {
+    const sbCfg = window.loadStaticSupabaseConfig ? await window.loadStaticSupabaseConfig() : null;
+    if (!sbCfg || !window.sbRestUpsert) return;
+    const cleanSampleId = String(sampleId || `GENERIC_${Date.now()}`).replace(/[^a-zA-Z0-9_\-]/g, '_');
+    const nowIso = uploadedAt || new Date().toISOString();
+    const existingRows = await fetch(
+      `${sbCfg.url}/rest/v1/nwbdcp_files?sample_id=eq.${encodeURIComponent(cleanSampleId)}&is_active=eq.true&select=id,google_drive_file_id,file_name`,
+      { headers: { apikey: sbCfg.key, Authorization: `Bearer ${sbCfg.key}` } }
+    ).then(r => r.ok ? r.json() : []).catch(() => []);
+
+    if (Array.isArray(existingRows) && existingRows.length > 0 && window.sbRestPatch) {
+      await window.sbRestPatch(
+        'nwbdcp_files',
+        `sample_id=eq.${encodeURIComponent(cleanSampleId)}&is_active=eq.true`,
+        { is_active: false, updated_at: nowIso }
+      );
+      await window.sbRestUpsert('nwbdcp_file_audit_logs', [{
+        id: `FAUDIT_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        sample_id: cleanSampleId,
+        module,
+        old_file_id: existingRows[0].google_drive_file_id || existingRows[0].id,
+        new_file_id: driveFileId,
+        old_file_name: existingRows[0].file_name || '',
+        new_file_name: fileName || savedFileName,
+        uploaded_by: uploadedBy || REQUIRED_DRIVE_EMAIL,
+        upload_datetime: nowIso,
+        replacement_reason: replacementReason || 'Replaced report copy'
+      }], 'id');
+    }
+
+    const upFileRes = await window.sbRestUpsert('nwbdcp_files', [{
+      id: `FILE_${cleanSampleId}_${Date.now()}`,
+      sample_id: cleanSampleId,
+      module,
+      file_type: fileTypeUpper,
+      file_name: fileName || savedFileName,
+      google_drive_file_id: driveFileId,
+      google_drive_url: webViewLink,
+      google_drive_download_url: webContentLink,
+      mime_type: mimeType,
+      file_size: fileSize,
+      folder_path: folderPath,
+      uploaded_at: nowIso,
+      uploaded_by: uploadedBy || REQUIRED_DRIVE_EMAIL,
+      is_active: true,
+      updated_at: nowIso
+    }], 'id');
+    if (!upFileRes.success) {
+      throw new Error(upFileRes.error || 'Supabase nwbdcp_files sync failed');
+    }
+  }
+
+  async function uploadDirectViaAppsScriptAndSupabase({ sampleId, fileData, fileName, module = 'NWBDCP', replacementReason = '' }, appsScriptUrl) {
+    const dataUrlMatch = String(fileData || '').match(/^data:([^;]+);base64,(.+)$/);
+    const mimeType = dataUrlMatch ? dataUrlMatch[1] : 'application/octet-stream';
+    const base64Data = dataUrlMatch ? dataUrlMatch[2] : String(fileData || '');
+    const extMatch = String(fileName || '').match(/\.([a-zA-Z0-9]+)$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : (mimeType.includes('pdf') ? 'pdf' : 'png');
+
+    const res = await fetch(appsScriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      redirect: 'follow',
+      body: JSON.stringify({
+        sampleId,
+        fileName,
+        ext,
+        mimeType,
+        module,
+        fileData: base64Data
+      })
+    });
+
+    const text = await res.text().catch(() => '');
+    let uploaded = null;
+    try {
+      uploaded = JSON.parse(text);
+    } catch {
+      throw new Error('Google Apps Script कडून अवैध प्रतिसाद आला. Deploy करताना "Who has access: Anyone" निवडले आहे का ते तपासा.');
+    }
+    if (!res.ok || !uploaded || !uploaded.success || !uploaded.driveFileId) {
+      throw new Error(uploaded?.error || `Google Drive Auto-Upload अयशस्वी (${res.status}).`);
+    }
+
+    const driveFileId = String(uploaded.driveFileId);
+    const webViewLink = uploaded.webViewLink || `https://drive.google.com/file/d/${driveFileId}/view`;
+    const webContentLink = uploaded.webContentLink || `https://drive.google.com/uc?export=download&id=${driveFileId}`;
+    const uploadedAt = uploaded.uploadedAt || new Date().toISOString();
+    const uploadedBy = String(uploaded.uploadedBy || REQUIRED_DRIVE_EMAIL).trim().toLowerCase();
+    const fileTypeUpper = ext.toUpperCase();
+    const fileSize = uploaded.fileSize || '';
+    const folderPath = uploaded.folderPath || '';
+
+    await recordUploadedFileInSupabase({
+      sampleId,
+      module,
+      fileName: uploaded.fileName || fileName,
+      savedFileName: uploaded.savedFileName || fileName,
+      driveFileId,
+      webViewLink,
+      webContentLink,
+      mimeType: uploaded.mimeType || mimeType,
+      fileSize,
+      fileTypeUpper,
+      folderPath,
+      uploadedAt,
+      uploadedBy,
+      replacementReason
+    });
+
+    return {
+      reportFileName: uploaded.fileName || fileName,
+      reportFileUrl: webViewLink,
+      reportDownloadUrl: webContentLink,
+      googleDriveFileId: driveFileId,
+      reportFileType: fileTypeUpper,
+      reportFileSize: fileSize,
+      reportUploadedAt: uploadedAt,
+      reportUploadedBy: uploadedBy,
+      storageProvider: 'GOOGLE_DRIVE',
+      storageObjectId: driveFileId,
+      mimeType: uploaded.mimeType || mimeType
+    };
+  }
+
   window.uploadReportToGoogleDrive = async function({ sampleId, fileData, fileName, module = 'NWBDCP', replacementReason = '' }) {
+    const appsScriptUrl = getActiveAppsScriptUrl();
+    if (appsScriptUrl) {
+      if (!window.isStaticHostingMode) {
+        try {
+          const res = await fetch('/api/drive/upload-report-copy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sampleId, fileData, fileName, module, replacementReason, appsScriptUrl })
+          });
+          const ct = String(res.headers.get('content-type') || '').toLowerCase();
+          if (res.status === 404 || res.status === 405 || !ct.includes('application/json')) {
+            window.isStaticHostingMode = true;
+          } else {
+            const data = await res.json();
+            if (!res.ok || !data?.success || !data?.reportCopy) {
+              throw new Error(data?.error || 'Google Drive Auto-Upload करताना त्रुटी आली.');
+            }
+            return data.reportCopy;
+          }
+        } catch (err) {
+          if (!navigator.onLine) throw err;
+          window.isStaticHostingMode = true;
+        }
+      }
+      return await uploadDirectViaAppsScriptAndSupabase({ sampleId, fileData, fileName, module, replacementReason }, appsScriptUrl);
+    }
+
     const authInfo = await window.ensureGoogleDriveAuth();
     if (!authInfo || !authInfo.accessToken) {
-      throw new Error(`फाईल Google Drive (${REQUIRED_DRIVE_EMAIL}) वर अपलोड करण्यासाठी आधी "Sign in with Google" वर क्लिक करून लॉगिन करा.`);
+      throw new Error(`फाईल Google Drive (${REQUIRED_DRIVE_EMAIL}) वर अपलोड करण्यासाठी आधी "Auto-Upload सेटअप" (Sign-In शिवाय) किंवा "Sign in with Google" पूर्ण करा.`);
     }
     if (!window.isStaticHostingMode) {
       try {

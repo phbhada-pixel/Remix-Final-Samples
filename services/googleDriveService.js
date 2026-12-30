@@ -189,3 +189,130 @@ export async function uploadFileToGoogleDrive({
     uploadedBy: verifiedUser.email
   };
 }
+
+export function getAppsScriptDriveUrl() {
+  const url = String(process.env.GOOGLE_APPS_SCRIPT_DRIVE_URL || '').trim();
+  return isValidAppsScriptUrl(url) ? url : '';
+}
+
+export function getAppsScriptUploadToken() {
+  return String(process.env.GOOGLE_APPS_SCRIPT_UPLOAD_TOKEN || '').trim();
+}
+
+export function isValidAppsScriptUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return false;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.hostname !== 'script.google.com') return false;
+    return /^\/macros\/s\/[A-Za-z0-9_\-]+\/exec\/?$/.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+export async function uploadFileViaAppsScript({
+  appsScriptUrl,
+  uploadToken = '',
+  sampleId,
+  fileName,
+  fileBuffer,
+  ext,
+  mimeType,
+  module = 'NWBDCP'
+}) {
+  const targetUrl = String(appsScriptUrl || getAppsScriptDriveUrl() || '').trim();
+  if (!isValidAppsScriptUrl(targetUrl)) {
+    const err = new Error('अवैध Google Apps Script Web App URL. कृपया https://script.google.com/macros/s/.../exec अशी योग्य URL वापरा.');
+    err.statusCode = 400;
+    err.code = 'INVALID_APPS_SCRIPT_URL';
+    throw err;
+  }
+
+  const payload = {
+    sampleId: String(sampleId || `GENERIC_${Date.now()}`),
+    fileName: String(fileName || `report.${ext || 'pdf'}`),
+    ext: String(ext || 'pdf').toLowerCase(),
+    mimeType: String(mimeType || 'application/octet-stream'),
+    module: String(module || 'NWBDCP').toUpperCase() === 'DENGUE' ? 'DENGUE' : 'NWBDCP',
+    fileData: Buffer.isBuffer(fileBuffer) ? fileBuffer.toString('base64') : String(fileBuffer || '')
+  };
+  if (uploadToken) {
+    payload.token = String(uploadToken);
+  }
+
+  const res = await fetch(targetUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    redirect: 'follow',
+    body: JSON.stringify(payload)
+  });
+
+  const text = await res.text().catch(() => '');
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    const err = new Error('Google Apps Script कडून अवैध प्रतिसाद आला. कृपया Web App "Anyone" access सह Deploy केले आहे का ते तपासा.');
+    err.statusCode = 502;
+    err.code = 'APPS_SCRIPT_BAD_RESPONSE';
+    throw err;
+  }
+
+  if (!res.ok || !parsed || !parsed.success || !parsed.driveFileId) {
+    const err = new Error(parsed?.error || `Google Apps Script upload failed (${res.status})`);
+    err.statusCode = res.status >= 400 && res.status < 600 ? res.status : 502;
+    err.code = 'APPS_SCRIPT_UPLOAD_ERROR';
+    throw err;
+  }
+
+  const driveFileId = String(parsed.driveFileId);
+  return {
+    driveFileId,
+    fileName: String(parsed.fileName || fileName),
+    savedFileName: String(parsed.savedFileName || fileName),
+    folderPath: String(parsed.folderPath || ''),
+    mimeType: String(parsed.mimeType || mimeType || 'application/octet-stream'),
+    fileSizeBytes: Number(parsed.fileSizeBytes) || (Buffer.isBuffer(fileBuffer) ? fileBuffer.length : 0),
+    fileSize: String(parsed.fileSize || formatBytes(Buffer.isBuffer(fileBuffer) ? fileBuffer.length : 0)),
+    webViewLink: String(parsed.webViewLink || `https://drive.google.com/file/d/${driveFileId}/view`),
+    webContentLink: String(parsed.webContentLink || `https://drive.google.com/uc?export=download&id=${driveFileId}`),
+    previewUrl: String(parsed.previewUrl || `https://drive.google.com/file/d/${driveFileId}/preview`),
+    uploadedAt: String(parsed.uploadedAt || new Date().toISOString()),
+    uploadedBy: String(parsed.uploadedBy || REQUIRED_DRIVE_EMAIL).trim().toLowerCase()
+  };
+}
+
+export function validateReportFileBuffer(fileBuffer, ext) {
+  const e = String(ext || '').trim().toLowerCase();
+  if (!Buffer.isBuffer(fileBuffer) || fileBuffer.length === 0) {
+    return { valid: false, error: '⚠️ फाईल डेटा रिकामा किंवा अवैध आहे.' };
+  }
+  if (fileBuffer.length > 15 * 1024 * 1024) {
+    return { valid: false, error: '⚠️ फाईलचा आकार १५ MB पेक्षा जास्त असू शकत नाही.' };
+  }
+  if (fileBuffer.length < 4) {
+    return { valid: false, error: '⚠️ अवैध किंवा खराब फाईल आहे.' };
+  }
+  const b0 = fileBuffer[0], b1 = fileBuffer[1], b2 = fileBuffer[2], b3 = fileBuffer[3];
+  let ok = false;
+  if (e === 'pdf') {
+    ok = b0 === 0x25 && b1 === 0x50 && b2 === 0x44 && b3 === 0x46; // %PDF
+  } else if (e === 'jpg' || e === 'jpeg') {
+    ok = b0 === 0xFF && b1 === 0xD8 && b2 === 0xFF;
+  } else if (e === 'png') {
+    ok = b0 === 0x89 && b1 === 0x50 && b2 === 0x4E && b3 === 0x47;
+  } else if (e === 'webp') {
+    ok = fileBuffer.length >= 12
+      && b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46 // RIFF
+      && fileBuffer[8] === 0x57 && fileBuffer[9] === 0x45 && fileBuffer[10] === 0x42 && fileBuffer[11] === 0x50; // WEBP
+  } else {
+    return { valid: false, error: `⚠️ अवैध फाईल प्रकार (.${e}). फक्त PDF, JPG, JPEG, PNG किंवा WEBP फाईल निवडा.` };
+  }
+  return ok
+    ? { valid: true }
+    : { valid: false, error: `⚠️ फाईलची सामग्री .${e.toUpperCase()} फॉरमॅटशी जुळत नाही. कृपया खरी अहवाल फाईल निवडा.` };
+}
+
+
