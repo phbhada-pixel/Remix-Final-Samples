@@ -3491,11 +3491,43 @@
 
     if (pathname === '/api/export/nwbdcp-samples.xlsx' || pathname === '/api/export/nwbdcp-samples.csv') {
       const samples = filterDispatchedSamples(state.sampleDispatches || [], query);
+      const groups = groupNwbdcpSamplesByBatchDate(samples);
+      const orderedRows = [];
+      groups.forEach(g => {
+        g.samples.forEach((s, idx) => {
+          orderedRows.push([
+            g.batchCode || '',
+            s.dispatchDate || '',
+            s.dispatchSrNo || (idx + 1),
+            s.sampleId || '',
+            s.collectionDate || '',
+            s.subcenter || '',
+            s.village || '',
+            s.sourceName || '',
+            s.sourceCode || s.sourceId || '',
+            s.sourceType || '',
+            s.ownership || '',
+            s.labName || '',
+            s.labRefNo || '',
+            s.reportReceivedDate || '',
+            s.result || '',
+            s.status || '',
+            s.reportFileName || '',
+            isSafeReportUrl(s.reportFileUrl) ? s.reportFileUrl : '',
+            s.labRemarks || s.remarks || ''
+          ]);
+        });
+      });
       return {
         filename: `phc_bhada_nwbdcp_samples_${new Date().toISOString().slice(0, 10)}`,
-        sheetName: 'Sample_Dispatch',
-        headers: ['नमुना आयडी (Sample ID)', 'पाणी संकलन दिनांक', 'पाठवणी दिनांक', 'उपकेंद्र', 'गाव', 'जलस्त्रोताचे नाव', 'स्त्रोत प्रकार', 'मालकी', 'प्रयोगशाळा', 'नमुना निकाल', 'अहवाल दिनांक', 'प्रयोगशाळा जा.क्र.', 'शेरा'],
-        rows: samples.map(s => [s.sampleId || '', s.collectionDate || '', s.dispatchDate || '', s.subcenter || '', s.village || '', s.sourceName || '', s.sourceType || '', s.ownership || '', s.labName || '', s.result || '', s.reportReceivedDate || '', s.labRefNo || '', s.remarks || '']),
+        sheetName: 'Sample_Register',
+        headers: [
+          'बॅच क्र. (Batch Code)', 'पाठवणी दिनांक', 'अ.क्र.', 'नमुना आयडी (Sample ID)', 'पाणी संकलन दिनांक',
+          'उपकेंद्र', 'गाव', 'जलस्त्रोताचे नाव', 'स्त्रोत कोड', 'स्त्रोत प्रकार', 'मालकी',
+          'प्रयोगशाळा', 'प्रयोगशाळा जा.क्र.', 'अहवाल दिनांक', 'नमुना निकाल', 'स्थिती',
+          'अपलोड अहवाल फाईल', 'अपलोड अहवाल लिंक (URL)', 'शेरा'
+        ],
+        rows: orderedRows,
         format
       };
     }
@@ -3510,9 +3542,9 @@
           'तपासणी निकाल (Result)', 'प्रयोगशाळा नाव (Lab Name)', 'अहवाल दिनांक (Report Date)', 'शेरा (Remarks)'
         ],
         rows: [
-          ['भादा', 'भादा', 'WS-BHD-TAP-001', 'भादा सार्वजनिक पाणीपुरवठा योजना (नळ योजना)', 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)', 'शासकीय', '2026-01-15', 'NWBDCP-20260115-0001', 'पिण्यास योग्य', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव', '2026-01-20', '२०२५-२६ मधील नमुना तपासणी'],
-          ['भादा', 'भादा', 'WS-BHD-HP-001', 'भादा जि.प. शाळा परिसर हातपंप', 'हातपंप', 'शासकीय', '2026-01-15', 'NWBDCP-20260115-0002', 'पिण्यास अयोग्य', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव', '2026-01-20', 'टीसीएल क्लोरिन वापर सूचना दिली'],
-          ['आलमला', 'आलमला', 'WS-ALM-WLL-001', 'आलमला मुख्य सार्वजनिक विहीर', 'विहीर', 'शासकीय', '2026-01-18', 'NWBDCP-20260118-0001', 'अहवाल अप्राप्त', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव', '', 'अहवाल प्रतीक्षेत']
+          ['भादा', 'भादा', 'WS-BHD-TAP-001', 'भादा सार्वजनिक पाणीपुरवठा योजना (नळ योजना)', 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)', 'शासकीय', '2026-01-15', 'NWBDCP-20260115-0001', 'पिण्यास योग्य', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर', '2026-01-20', '२०२५-२६ मधील नमुना तपासणी'],
+          ['भादा', 'भादा', 'WS-BHD-HP-001', 'भादा जि.प. शाळा परिसर हातपंप', 'हातपंप', 'शासकीय', '2026-01-15', 'NWBDCP-20260115-0002', 'पिण्यास अयोग्य', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर', '2026-01-20', 'टीसीएल क्लोरिन वापर सूचना दिली'],
+          ['आलमला', 'आलमला', 'WS-ALM-WLL-001', 'आलमला मुख्य सार्वजनिक विहीर', 'विहीर', 'शासकीय', '2026-01-18', 'NWBDCP-20260118-0001', 'अहवाल अप्राप्त', 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर', '', 'अहवाल प्रतीक्षेत']
         ],
         format
       };
@@ -3812,7 +3844,7 @@
         location: src.location || '',
         collectionDate: cleanCollectionDate,
         dispatchDate: cleanDispatchDate,
-        labName: labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव',
+        labName: labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर',
         dispatchedBy: dispatchedBy || user,
         remarks: remarks || '',
         status: 'पाठविलेले',
@@ -4145,7 +4177,7 @@
             location: matchedSource.location,
             collectionDate: item.collectionDate || item.dispatchDate,
             dispatchDate: item.dispatchDate,
-            labName: item.labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव',
+            labName: item.labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर',
             dispatchedBy: item.dispatchedBy || user,
             remarks: item.remarks || 'Historical Import',
             status: (item.result && item.result !== 'अहवाल अप्राप्त') ? 'अहवाल प्राप्त' : 'पाठविलेले',

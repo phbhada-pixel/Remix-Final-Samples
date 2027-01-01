@@ -2995,12 +2995,67 @@ app.get('/api/export/nwbdcp-water-sources.xlsx', (req, res) => {
 // 9. Export NWBDCP Sample Dispatch & Results (.xlsx / .csv)
 app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
   try {
-    const samples = getDispatchedSamples(req.query);
-    const headers = ["नमुना आयडी (Sample ID)", "पाणी संकलन दिनांक (Collection Date)", "पाठवणी दिनांक (Dispatch Date)", "उपकेंद्र (Subcenter)", "गाव (Village)", "जलस्त्रोताचे नाव (Source Name)", "स्त्रोत प्रकार (Source Type)", "मालकी (Ownership)", "प्रयोगशाळा (Lab Name)", "नमुना निकाल (Result)", "अहवाल दिनांक (Report Date)", "प्रयोगशाळा जा.क्र. (Lab Ref No)", "शेरा (Remarks)"];
+    const rawSamples = getDispatchedSamples(req.query);
+    const byDate = {};
+    rawSamples.forEach(s => {
+      const dKey = String(s.dispatchDate || '').trim().slice(0, 10) || 'अज्ञात';
+      if (!byDate[dKey]) byDate[dKey] = [];
+      byDate[dKey].push(s);
+    });
+    const sortedDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+    const samples = [];
+    sortedDates.forEach(dKey => {
+      const group = [...byDate[dKey]].sort((a, b) => {
+        const srA = Number(a.dispatchSrNo) || 0;
+        const srB = Number(b.dispatchSrNo) || 0;
+        if (srA && srB && srA !== srB) return srA - srB;
+        return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
+      });
+      group.forEach((s, idx) => samples.push({ ...s, _batchCode: `B-${dKey.replace(/-/g, '')}`, _srNo: s.dispatchSrNo || (idx + 1) }));
+    });
+    const headers = [
+      "बॅच क्र. (Batch Code)",
+      "पाठवणी दिनांक (Dispatch Date)",
+      "अ.क्र. (Sr No)",
+      "नमुना आयडी (Sample ID)",
+      "पाणी संकलन दिनांक (Collection Date)",
+      "उपकेंद्र (Subcenter)",
+      "गाव (Village)",
+      "जलस्त्रोताचे नाव (Source Name)",
+      "स्त्रोत कोड (Source Code)",
+      "स्त्रोत प्रकार (Source Type)",
+      "मालकी (Ownership)",
+      "प्रयोगशाळा (Lab Name)",
+      "प्रयोगशाळा जा.क्र. (Lab Ref No)",
+      "अहवाल दिनांक (Report Date)",
+      "नमुना निकाल (Result)",
+      "स्थिती (Status)",
+      "अपलोड अहवाल फाईल (Report File)",
+      "अपलोड अहवाल लिंक (Report URL)",
+      "शेरा (Remarks)"
+    ];
     const rows = samples.map(s => [
-      s.sampleId || '', s.collectionDate || '', s.dispatchDate || '', s.subcenter || '', s.village || '', s.sourceName || '', s.sourceType || '', s.ownership || '', s.labName || '', s.result || '', s.reportReceivedDate || '', s.labRefNo || '', s.remarks || ''
+      s._batchCode || '',
+      s.dispatchDate || '',
+      s._srNo || '',
+      s.sampleId || '',
+      s.collectionDate || '',
+      s.subcenter || '',
+      s.village || '',
+      s.sourceName || '',
+      s.sourceCode || s.sourceId || '',
+      s.sourceType || '',
+      s.ownership || '',
+      s.labName || '',
+      s.labRefNo || '',
+      s.reportReceivedDate || '',
+      s.result || '',
+      s.status || '',
+      s.reportFileName || '',
+      s.reportFileUrl || '',
+      s.labRemarks || s.remarks || ''
     ]);
-    return sendExportData(req, res, `phc_bhada_nwbdcp_samples_${new Date().toISOString().slice(0, 10)}`, headers, rows, 'Sample_Dispatch');
+    return sendExportData(req, res, `phc_bhada_nwbdcp_samples_${new Date().toISOString().slice(0, 10)}`, headers, rows, 'Sample_Register');
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -3025,9 +3080,9 @@ app.get(['/api/export/nwbdcp-template.xlsx', '/api/export/nwbdcp-template.csv'],
     ];
 
     const sampleDemoRows = [
-      ["भादा", "भादा", "WS-BHD-TAP-001", "भादा सार्वजनिक पाणीपुरवठा योजना (नळ योजना)", "सार्वजनिक पाणीपुरवठा योजना (नळ योजना)", "शासकीय", "2026-01-15", "NWBDCP-20260115-0001", "पिण्यास योग्य", "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव", "2026-01-20", "२०२५-२६ मधील नमुना तपासणी"],
-      ["भादा", "भादा", "WS-BHD-HP-001", "भादा जि.प. शाळा परिसर हातपंप", "हातपंप", "शासकीय", "2026-01-15", "NWBDCP-20260115-0002", "पिण्यास अयोग्य", "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव", "2026-01-20", "टीसीएल क्लोरिन वापर सूचना दिली"],
-      ["आलमला", "आलमला", "WS-ALM-WLL-001", "आलमला मुख्य सार्वजनिक विहीर", "विहीर", "शासकीय", "2026-01-18", "NWBDCP-20260118-0001", "अहवाल अप्राप्त", "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव", "", "अहवाल प्रतीक्षेत"]
+      ["भादा", "भादा", "WS-BHD-TAP-001", "भादा सार्वजनिक पाणीपुरवठा योजना (नळ योजना)", "सार्वजनिक पाणीपुरवठा योजना (नळ योजना)", "शासकीय", "2026-01-15", "NWBDCP-20260115-0001", "पिण्यास योग्य", "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर", "2026-01-20", "२०२५-२६ मधील नमुना तपासणी"],
+      ["भादा", "भादा", "WS-BHD-HP-001", "भादा जि.प. शाळा परिसर हातपंप", "हातपंप", "शासकीय", "2026-01-15", "NWBDCP-20260115-0002", "पिण्यास अयोग्य", "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर", "2026-01-20", "टीसीएल क्लोरिन वापर सूचना दिली"],
+      ["आलमला", "आलमला", "WS-ALM-WLL-001", "आलमला मुख्य सार्वजनिक विहीर", "विहीर", "शासकीय", "2026-01-18", "NWBDCP-20260118-0001", "अहवाल अप्राप्त", "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर", "", "अहवाल प्रतीक्षेत"]
     ];
 
     return sendExportData(req, res, `NWBDCP_Historical_Sample_Import_Template`, headers, sampleDemoRows, 'Template');

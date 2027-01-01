@@ -353,7 +353,7 @@ export function dispatchWaterSamples(payload, user = "System") {
     dispatchDate = new Date().toISOString().slice(0, 10),
     collectionDate = new Date().toISOString().slice(0, 10),
     selectedSources = [],
-    labName = "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव",
+    labName = "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर",
     dispatchedBy = "वैद्यकीय अधिकारी, प्रा.आ.केंद्र भादा",
     remarks = ""
   } = payload || {};
@@ -763,7 +763,7 @@ export function createRetestForSample(payload, user = "System") {
     retestDispatchDate = new Date().toISOString().slice(0, 10),
     retestCollectionDate = new Date().toISOString().slice(0, 10),
     actionTaken = "टीसीएल ब्लिचिंग पावडरद्वारे सुपर क्लोरीनेशन करण्यात आले व गावाला उकळून पाणी पिण्याचा सल्ला दिला.",
-    labName = "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव",
+    labName = "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर",
     remarks = ""
   } = payload || {};
 
@@ -1131,7 +1131,7 @@ export function importHistoricalWaterSamples(samplesArray = [], user = "System")
     const dispatchDate = item.dispatchDate || item['दिनांक'] || item['पाठवणी दिनांक'] || item['पाठवणी दिनांक (Dispatch Date)'] || new Date().toISOString().slice(0, 10);
     const collectionDate = item.collectionDate || item['संकलन दिनांक'] || dispatchDate;
     const result = item.result || item['निकाल'] || item['तपासणी निकाल'] || item['तपासणी निकाल (Result)'] || SAMPLE_STATUSES.AWAITED;
-    const labName = item.labName || item['प्रयोगशाळा नाव'] || item['प्रयोगशाळा नाव (Lab Name)'] || "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव";
+    const labName = item.labName || item['प्रयोगशाळा नाव'] || item['प्रयोगशाळा नाव (Lab Name)'] || "जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर";
     const reportReceivedDate = item.reportReceivedDate || item['अहवाल दिनांक'] || item['अहवाल दिनांक (Report Date)'] || (result !== SAMPLE_STATUSES.AWAITED ? dispatchDate : "");
     const remarks = item.remarks || item['शेरा'] || item['शेरा (Remarks)'] || "जुने ऐतिहासिक पाणी नमुने इम्पोर्ट नोंदी";
 

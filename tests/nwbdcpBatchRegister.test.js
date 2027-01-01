@@ -165,3 +165,35 @@ test('Backend nwbdcpStore blocks same-date duplicates and groups reports batch/d
     nwbdcpSampleDispatches.push(...backup);
   }
 });
+
+test('NWBDCP Excel export groups batch/date-wise with report URL column and uses Latur default lab', () => {
+  const H = loadStaticHelpers();
+  const state = {
+    sampleDispatches: [
+      { sampleId: 'NWBDCP-20261231-0002', dispatchDate: '2026-12-31', dispatchSrNo: 2, village: 'जायफळ', subcenter: 'शिवली', sourceName: 'शाळा पंप', result: 'पिण्यास योग्य', reportFileName: 'r2.pdf', reportFileUrl: 'https://drive.google.com/file/d/r2/view' },
+      { sampleId: 'NWBDCP-20261231-0001', dispatchDate: '2026-12-31', dispatchSrNo: 1, village: 'जायफळ', subcenter: 'शिवली', sourceName: 'विहीर', result: 'अहवाल अप्राप्त', reportFileUrl: 'javascript:alert(1)' },
+      { sampleId: 'NWBDCP-20270102-0001', dispatchDate: '2027-01-02', dispatchSrNo: 1, village: 'भादा', subcenter: 'भादा', sourceName: 'नळ योजना', result: 'पिण्यास अयोग्य', reportFileName: 'r1.pdf', reportFileUrl: '/api/nwbdcp/report-file/10' }
+    ],
+    auditLogs: []
+  };
+
+  const payload = H.buildStaticExportPayload('/api/export/nwbdcp-samples.xlsx', state);
+  assert.equal(payload.sheetName, 'Sample_Register');
+  assert.ok(payload.headers.some(h => h.includes('बॅच क्र.')));
+  assert.ok(payload.headers.some(h => h.includes('अपलोड अहवाल लिंक')));
+  assert.equal(payload.rows.length, 3);
+  assert.equal(payload.rows[0][0], 'B-20270102');
+  assert.equal(payload.rows[0][17], '/api/nwbdcp/report-file/10');
+  assert.equal(payload.rows[1][0], 'B-20261231');
+  assert.equal(payload.rows[1][2], 1);
+  assert.equal(payload.rows[1][17], ''); // unsafe javascript: URL stripped
+  assert.equal(payload.rows[2][2], 2);
+  assert.equal(payload.rows[2][17], 'https://drive.google.com/file/d/r2/view');
+
+  const dRes = H.dispatchWaterSamples({ sampleDispatches: [], auditLogs: [] }, {
+    dispatchDate: '2027-01-05',
+    selectedSources: [{ id: 'S-1', subcenter: 'भादा', village: 'भादा', sourceName: 'बोरवेल', sourceType: 'विद्युत पंप' }]
+  }, 'Tester');
+  assert.ok(dRes.records[0].labName.includes('लातूर'));
+});
+

@@ -6345,7 +6345,7 @@
               प्राथमिक आरोग्य केंद्र, भादा
             </h1>
             <p style="margin:2px 0 0 0; font-size:13px; font-weight:600; color:#64748b;">
-              तालुका: औसा, जिल्हा: धाराशीव (महाराष्ट्र शासन - आरोग्य सेवा)
+              तालुका: औसा, जिल्हा: लातूर (महाराष्ट्र शासन - आरोग्य सेवा)
             </p>
           </div>
         </div>
@@ -6520,7 +6520,7 @@
             <span>कार्यक्रम निवडा</span>
           </button>
           <div>
-            <div style="font-size:12px; font-weight:700; opacity:0.9;">🏥 प्राथमिक आरोग्य केंद्र, भादा (जि. धाराशीव)</div>
+            <div style="font-size:12px; font-weight:700; opacity:0.9;">🏥 प्राथमिक आरोग्य केंद्र, भादा (जि. लातूर)</div>
             <div style="font-size:18px; font-weight:800; display:flex; align-items:center; gap:8px;">
               <span>💧 राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम - पाणी गुणवत्ता व नमुना व्यवस्थापन प्रणाली</span>
             </div>
@@ -6711,7 +6711,7 @@
             </div>
             <div>
               <label for="nwbdcpDispatchLabName" style="font-weight:700; font-size:12px; color:#334155; margin-bottom:4px; display:block;">प्रयोगशाळेचे नाव</label>
-              <input type="text" id="nwbdcpDispatchLabName" class="mui-form-control" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव" style="font-weight:600; height:38px;">
+              <input type="text" id="nwbdcpDispatchLabName" class="mui-form-control" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर" style="font-weight:600; height:38px;">
             </div>
           </div>
 
@@ -6829,22 +6829,31 @@
       <div id="nwbdcpPaneRegister" class="nwbdcp-subpane" style="display:none;">
 
         <!-- Official Govt Register Header -->
-        <div style="background:#ffffff; border-radius:12px; border:1px solid #cbd5e1; padding:16px 20px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-          <div>
-            <h3 style="margin:0; font-size:18px; font-weight:800; color:#0f172a;">
-              पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)
-            </h3>
-            <div style="margin-top:3px; font-size:12.5px; color:#475569; font-variant-numeric:tabular-nums;">
-              प्राथमिक आरोग्य केंद्र, भादा · बॅच व दिनांकनिहाय एकत्रीकरण · अपलोड अहवाल लिंकसह · <span id="nwbdcpRegCountChip" style="font-weight:800; color:#0369a1;">0 नोंदी</span>
+        <div style="background:#ffffff; border-radius:12px; border:1px solid #cbd5e1; padding:16px 20px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; border-bottom:1.5px solid #0f172a; padding-bottom:12px;">
+            <div>
+              <div style="font-size:11.5px; font-weight:700; color:#475569;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
+              <h3 style="margin:2px 0; font-size:19px; font-weight:800; color:#0f172a;">
+                पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)
+              </h3>
+              <div style="margin-top:2px; font-size:12.5px; color:#334155; font-variant-numeric:tabular-nums;">
+                <b>प्राथमिक आरोग्य केंद्र, भादा</b>, ता. औसा, जि. लातूर · बॅच व दिनांकनिहाय एकत्रीकरण · अपलोड अहवाल लिंकसह · <span id="nwbdcpRegCountChip" style="font-weight:800; color:#0369a1;">0 नोंदी</span>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" onclick="openNwbdcpRegisterPrintView()" style="background:#0f172a; color:#ffffff; border:none; font-weight:800; font-size:12.5px; padding:8px 13px; border-radius:8px; cursor:pointer; white-space:nowrap;">
+                नोंदवही प्रिंट करा
+              </button>
+              <button type="button" onclick="exportNwbdcpSamplesExcel('nwbdcpRegDispatchDateSelect')" style="background:#ffffff; color:#047857; border:1px solid #a7f3d0; font-weight:700; font-size:12.5px; padding:8px 13px; border-radius:8px; cursor:pointer; white-space:nowrap;">
+                Excel (.xlsx)
+              </button>
+              <button type="button" onclick="switchNwbdcpSubtab('dispatch')" style="background:#047857; color:#ffffff; border:none; font-weight:800; font-size:13px; padding:8px 15px; border-radius:8px; cursor:pointer; white-space:nowrap;">
+                + नवीन नमुने पाठवा
+              </button>
             </div>
           </div>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <button type="button" onclick="exportNwbdcpSamplesExcel('nwbdcpRegDispatchDateSelect')" style="background:#ffffff; color:#047857; border:1px solid #a7f3d0; font-weight:700; font-size:12.5px; padding:8px 13px; border-radius:8px; cursor:pointer; white-space:nowrap;">
-              Excel (.xlsx)
-            </button>
-            <button type="button" onclick="switchNwbdcpSubtab('dispatch')" style="background:#047857; color:#ffffff; border:none; font-weight:800; font-size:13px; padding:8px 15px; border-radius:8px; cursor:pointer; white-space:nowrap;">
-              + नवीन नमुने पाठवा
-            </button>
+          <div id="nwbdcpRegSummaryStrip" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-top:12px; font-variant-numeric:tabular-nums;">
+            <!-- Populated dynamically with filtered batch & report totals -->
           </div>
         </div>
 
@@ -7144,8 +7153,8 @@
               </p>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
-              <button type="button" onclick="window.print()" class="mui-btn mui-btn-contained-secondary" style="background:#0f172a; color:#fff;">
-                🖨️ अहवाल प्रिंट करा
+              <button type="button" onclick="printNwbdcpReportArea()" class="mui-btn mui-btn-contained-secondary" style="background:#0f172a; color:#fff; white-space:nowrap;">
+                🖨️ नोंदवही / अहवाल प्रिंट
               </button>
               <a href="/api/export/nwbdcp-samples.xlsx" target="_blank" download class="mui-btn mui-btn-contained-primary" style="background:#16a34a; text-decoration:none;">
                 📥 Excel एक्सपोर्ट (.xlsx)
@@ -23391,10 +23400,45 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       const container = document.getElementById('nwbdcpRegisterBatchesContainer');
       const countChip = document.getElementById('nwbdcpRegCountChip');
+      const summaryStrip = document.getElementById('nwbdcpRegSummaryStrip');
       const headerCb = document.getElementById('nwbdcpRegHeaderCheckbox');
       const batches = buildNwbdcpBatchGroupsClient(list);
 
       if (countChip) countChip.innerText = `${list.length} नोंदी · ${batches.length} बॅच`;
+
+      if (summaryStrip) {
+        const totalSuitable = list.filter(d => d.result === 'पिण्यास योग्य').length;
+        const totalUnsuitable = list.filter(d => d.result === 'पिण्यास अयोग्य').length;
+        const totalReceived = totalSuitable + totalUnsuitable;
+        const totalAwaited = list.length - totalReceived;
+        const totalUploaded = list.filter(d => isSafeNwbdcpUrl(d.reportFileUrl)).length;
+        summaryStrip.innerHTML = `
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px;">
+            <div style="font-size:18px; font-weight:800; color:#0f172a; line-height:1.15;">${batches.length}</div>
+            <div style="font-size:11px; font-weight:700; color:#475569;">एकूण पाठवणी बॅच</div>
+          </div>
+          <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:8px 10px;">
+            <div style="font-size:18px; font-weight:800; color:#0369a1; line-height:1.15;">${list.length}</div>
+            <div style="font-size:11px; font-weight:700; color:#0369a1;">एकूण पाठवलेले नमुने</div>
+          </div>
+          <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:8px 10px;">
+            <div style="font-size:18px; font-weight:800; color:#15803d; line-height:1.15;">${totalSuitable}</div>
+            <div style="font-size:11px; font-weight:700; color:#15803d;">पिण्यास योग्य</div>
+          </div>
+          <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:8px 10px;">
+            <div style="font-size:18px; font-weight:800; color:#b91c1c; line-height:1.15;">${totalUnsuitable}</div>
+            <div style="font-size:11px; font-weight:700; color:#b91c1c;">पिण्यास अयोग्य</div>
+          </div>
+          <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 10px;">
+            <div style="font-size:18px; font-weight:800; color:#b45309; line-height:1.15;">${totalAwaited}</div>
+            <div style="font-size:11px; font-weight:700; color:#b45309;">अहवाल प्रलंबित</div>
+          </div>
+          <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px;">
+            <div style="font-size:18px; font-weight:800; color:#0f172a; line-height:1.15;">${totalUploaded}/${list.length}</div>
+            <div style="font-size:11px; font-weight:700; color:#475569;">अपलोड अहवाल</div>
+          </div>
+        `;
+      }
 
       const checkedInView = list.filter(d => checkedRegisterSamples.has(d.sampleId)).length;
       if (headerCb) {
@@ -23430,34 +23474,34 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
           return `
             <tr style="${isChecked ? 'background:#f0f9ff;' : ''}">
-              <td style="text-align:center; width:36px;">
+              <td style="text-align:center; width:30px; padding:7px 4px;">
                 <input type="checkbox" value="${safeId}" ${isChecked ? 'checked' : ''} onchange="onNwbdcpRegCheckboxChange('${safeId}', this.checked)">
               </td>
-              <td style="text-align:center; font-weight:800; font-variant-numeric:tabular-nums; color:#0f172a; background:#f8fafc;">${permanentSr}</td>
-              <td style="font-family:monospace; font-weight:700; color:#0369a1; white-space:nowrap;">${safeId}</td>
-              <td style="white-space:nowrap; font-variant-numeric:tabular-nums; font-size:12px;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(d.collectionDate))}</td>
-              <td style="white-space:nowrap;">
+              <td style="text-align:center; font-weight:800; font-variant-numeric:tabular-nums; color:#0f172a; background:#f8fafc; padding:7px 5px; width:38px;">${permanentSr}</td>
+              <td style="font-family:monospace; font-weight:700; color:#0369a1; white-space:nowrap; font-size:11px; padding:7px 6px;">${safeId}</td>
+              <td style="white-space:nowrap; font-variant-numeric:tabular-nums; font-size:11px; padding:7px 6px;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(d.collectionDate))}</td>
+              <td style="white-space:nowrap; padding:7px 6px; font-size:11.5px;">
                 <div style="font-weight:700; color:#0f172a;">${escapeNwbdcpHtml(d.village)}</div>
-                <div style="font-size:11px; color:#64748b;">${escapeNwbdcpHtml(d.subcenter)}</div>
+                <div style="font-size:10.5px; color:#64748b;">${escapeNwbdcpHtml(d.subcenter)}</div>
               </td>
-              <td style="min-width:210px;">
-                <div style="font-weight:700; color:#0f172a;">${escapeNwbdcpHtml(d.sourceName)}</div>
-                <div style="font-family:monospace; font-size:11px; color:#64748b;">${escapeNwbdcpHtml(d.sourceCode || d.sourceId || '')}</div>
+              <td style="min-width:150px; max-width:210px; padding:7px 6px; font-size:11.5px;">
+                <div style="font-weight:700; color:#0f172a; line-height:1.3;">${escapeNwbdcpHtml(d.sourceName)}</div>
+                <div style="font-family:monospace; font-size:10.5px; color:#64748b;">${escapeNwbdcpHtml(d.sourceCode || d.sourceId || '')}</div>
               </td>
-              <td style="font-size:12px; color:#334155;">
-                <div>${escapeNwbdcpHtml(d.sourceType)}</div>
-                <div style="font-size:11px; color:#64748b;">${escapeNwbdcpHtml(d.ownership)}</div>
+              <td style="font-size:11px; color:#334155; padding:7px 6px; max-width:110px;">
+                <div style="line-height:1.25;">${escapeNwbdcpHtml(d.sourceType)}</div>
+                <div style="font-size:10.5px; color:#64748b;">${escapeNwbdcpHtml(d.ownership)}</div>
               </td>
-              <td style="font-size:12px; color:#334155; white-space:nowrap;">
-                <div style="font-weight:700;">${d.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(d.reportReceivedDate)) : '—'}</div>
-                ${d.labRefNo ? `<div style="font-size:11px; color:#64748b;">जा.क्र.: ${escapeNwbdcpHtml(d.labRefNo)}</div>` : ''}
+              <td style="font-size:11px; color:#334155; padding:7px 6px; max-width:130px;">
+                <div style="font-weight:700; white-space:nowrap;">${d.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(d.reportReceivedDate)) : '—'}</div>
+                ${d.labRefNo ? `<div style="font-size:10px; color:#64748b; word-break:break-word; line-height:1.2;">जा.क्र.: ${escapeNwbdcpHtml(d.labRefNo)}</div>` : ''}
               </td>
-              <td style="font-weight:800; color:${resColor}; white-space:nowrap; font-size:12px;">${resLabel}</td>
-              <td style="white-space:nowrap;">${renderNwbdcpReportLinkCell(d)}</td>
-              <td style="text-align:center; white-space:nowrap;">
-                <div style="display:inline-flex; gap:4px;">
-                  <button type="button" onclick="openNwbdcpSingleLetterModal('${safeId}')" style="background:#ffffff; color:#0369a1; border:1px solid #bae6fd; padding:4px 7px; border-radius:6px; font-weight:700; font-size:11px; cursor:pointer;" title="पत्र">पत्र</button>
-                  <button type="button" onclick="openNwbdcpSingleStickerModal('${safeId}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:4px 7px; border-radius:6px; font-weight:700; font-size:11px; cursor:pointer;" title="स्टिकर">स्टिकर</button>
+              <td style="font-weight:800; color:${resColor}; white-space:nowrap; font-size:11.5px; padding:7px 6px;">${resLabel}</td>
+              <td style="white-space:nowrap; padding:7px 6px;">${renderNwbdcpReportLinkCell(d)}</td>
+              <td style="text-align:center; white-space:nowrap; padding:7px 6px;">
+                <div style="display:inline-flex; gap:3px;">
+                  <button type="button" onclick="openNwbdcpSingleLetterModal('${safeId}')" style="background:#ffffff; color:#0369a1; border:1px solid #bae6fd; padding:3px 6px; border-radius:5px; font-weight:700; font-size:10.5px; cursor:pointer;" title="पत्र">पत्र</button>
+                  <button type="button" onclick="openNwbdcpSingleStickerModal('${safeId}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:3px 6px; border-radius:5px; font-weight:700; font-size:10.5px; cursor:pointer;" title="स्टिकर">स्टिकर</button>
                 </div>
               </td>
             </tr>
@@ -23472,30 +23516,32 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
                   पाठवणी बॅच #${batch.batchNumber} · दिनांक: ${dispDate} <span style="font-family:monospace; font-size:12px; font-weight:700; color:#0369a1; margin-left:6px;">(${escapeNwbdcpHtml(batch.batchCode)})</span>
                 </div>
                 <div style="font-size:12px; color:#475569; margin-top:3px; font-variant-numeric:tabular-nums;">
-                  एकूण: <b>${batch.count}</b> · योग्य: <b style="color:#15803d;">${batch.suitable}</b> · अयोग्य: <b style="color:#b91c1c;">${batch.unsuitable}</b> · प्रलंबित: <b style="color:#b45309;">${batch.awaited}</b> · ${reportLinksHtml}
+                  एकूण: <b>${batch.count}</b> · योग्य: <b style="color:#15803d;">${batch.suitable}</b> · अयोग्य: <b style="color:#b91c1c;">${batch.unsuitable}</b> · प्रलंबित: <b style="color:#b45309;">${batch.awaited}</b> · अपलोड: <b>${batch.reportUploadedCount || 0}/${batch.count}</b> · ${reportLinksHtml}
                 </div>
+                ${batch.labName ? `<div style="font-size:11.5px; color:#64748b; margin-top:2px;">प्रयोगशाळा: ${escapeNwbdcpHtml(batch.labName)}</div>` : ''}
               </div>
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <button type="button" onclick="openNwbdcpRegisterPrintView('${safeDate}')" style="background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; padding:6px 11px; border-radius:7px; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap;">नोंदवही प्रिंट</button>
                 <button type="button" onclick="openNwbdcpGovLetterModal('${safeDate}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:6px 11px; border-radius:7px; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap;">पत्र</button>
                 <button type="button" onclick="openNwbdcpBatchStickersModal('${safeDate}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:6px 11px; border-radius:7px; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap;">स्टिकर्स</button>
                 <button type="button" onclick="openNwbdcpCombinedPrintModal('${safeDate}')" style="background:#0369a1; color:#ffffff; border:none; padding:6px 12px; border-radius:7px; font-weight:800; font-size:12px; cursor:pointer; white-space:nowrap;">एकत्रित प्रिंट</button>
               </div>
             </div>
             <div style="overflow-x:auto;">
-              <table class="table-modern" style="margin:0; font-size:12px;">
+              <table class="table-modern" style="margin:0; font-size:11px;">
                 <thead>
                   <tr style="background:#ffffff;">
-                    <th style="width:36px;"></th>
-                    <th style="width:46px; text-align:center; white-space:nowrap;">अ.क्र.</th>
-                    <th style="white-space:nowrap;">नमुना आयडी</th>
-                    <th style="white-space:nowrap;">संकलन दिनांक</th>
-                    <th style="white-space:nowrap;">गाव / उपकेंद्र</th>
-                    <th style="min-width:210px;">जलस्त्रोताचे नाव (कोड)</th>
-                    <th style="white-space:nowrap;">प्रकार / मालकी</th>
-                    <th style="white-space:nowrap;">अहवाल दिनांक / जा.क्र.</th>
-                    <th style="white-space:nowrap;">निकाल</th>
-                    <th style="white-space:nowrap;">अपलोड अहवाल</th>
-                    <th style="text-align:center; white-space:nowrap;">प्रिंट</th>
+                    <th style="width:30px; padding:8px 4px;"></th>
+                    <th style="width:38px; text-align:center; white-space:nowrap; padding:8px 5px;">अ.क्र.</th>
+                    <th style="white-space:nowrap; padding:8px 6px;">नमुना आयडी</th>
+                    <th style="white-space:nowrap; padding:8px 6px;">संकलन दिनांक</th>
+                    <th style="white-space:nowrap; padding:8px 6px;">गाव / उपकेंद्र</th>
+                    <th style="min-width:150px; padding:8px 6px;">जलस्त्रोताचे नाव (कोड)</th>
+                    <th style="padding:8px 6px; white-space:nowrap;">प्रकार / मालकी</th>
+                    <th style="padding:8px 6px; white-space:nowrap;">अहवाल / जा.क्र.</th>
+                    <th style="white-space:nowrap; padding:8px 6px;">निकाल</th>
+                    <th style="white-space:nowrap; padding:8px 6px;">अपलोड अहवाल</th>
+                    <th style="text-align:center; white-space:nowrap; padding:8px 6px;">प्रिंट</th>
                   </tr>
                 </thead>
                 <tbody>${rowsHtml}</tbody>
@@ -23674,7 +23720,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     function buildGovLetterHtml(samples, letterDateStr) {
       const displayDate = letterDateStr ? nwbdcpFormatDateForDisplay(letterDateStr) : new Date().toLocaleDateString('mr-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
       const currentYear = new Date().getFullYear();
-      const labAddress = (samples[0]?.labName || document.getElementById('nwbdcpDispatchLabName')?.value || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव').trim();
+      const labAddress = (samples[0]?.labName || document.getElementById('nwbdcpDispatchLabName')?.value || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर').trim();
 
       const sorted = [...samples].sort((a, b) => (a.dispatchSrNo || 0) - (b.dispatchSrNo || 0) || a.sampleId.localeCompare(b.sampleId));
 
@@ -23682,7 +23728,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:12px; margin-bottom:16px;">
           <div style="font-size:16px; font-weight:800; color:#000;">महाराष्ट्र शासन</div>
           <div style="font-size:18px; font-weight:800; color:#000; margin:2px 0;">प्राथमिक आरोग्य केंद्र, भादा</div>
-          <div style="font-size:13px; font-weight:600; color:#333;">तालुका: औसा, जिल्हा: धाराशीव (सार्वजनिक आरोग्य विभाग, महाराष्ट्र शासन)</div>
+          <div style="font-size:13px; font-weight:600; color:#333;">तालुका: औसा, जिल्हा: लातूर (सार्वजनिक आरोग्य विभाग, महाराष्ट्र शासन)</div>
         </div>
 
         <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin-bottom:14px;">
@@ -23694,7 +23740,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           प्रति,<br>
           <b>मा. सहाय्यक संचालक / वैज्ञानिक,</b><br>
           ${labAddress}.<br>
-          जिल्हा: धाराशीव (महाराष्ट्र).
+          जिल्हा: लातूर (महाराष्ट्र).
         </div>
 
         <div style="font-size:14px; font-weight:800; margin-bottom:14px; background:#f1f5f9; padding:8px 12px; border-left:4px solid #0f172a;">
@@ -23746,7 +23792,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             <b>आपला विश्वासू,</b><br><br><br>
             <b>(वैद्यकीय अधिकारी)</b><br>
             प्राथमिक आरोग्य केंद्र, भादा<br>
-            ता. औसा, जि. धाराशीव
+            ता. औसा, जि. लातूर
           </div>
         </div>
       `;
@@ -23971,7 +24017,129 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       showToast('📄 Word (.doc) पत्र डाऊनलोड झाले!');
     }
 
-    // Excel (.xlsx) Export for Dispatched Samples
+    // Standalone Official Govt Register Print View (A4 Landscape, batch/date-wise + report URLs)
+    function openNwbdcpRegisterPrintView(onlyDate = '') {
+      let samples = getFilteredNwbdcpRegisterSamples();
+      if (onlyDate) {
+        const cleanDate = String(onlyDate).trim().slice(0, 10);
+        const batchOnly = nwbdcpDispatchedSamplesList.filter(d => String(d.dispatchDate || '').trim().slice(0, 10) === cleanDate);
+        if (batchOnly.length > 0) samples = batchOnly;
+      }
+      const batches = buildNwbdcpBatchGroupsClient(samples);
+      if (batches.length === 0) {
+        showToast('⚠️ प्रिंट करण्यासाठी कोणतीही नमुना नोंद उपलब्ध नाही.');
+        return;
+      }
+
+      const totalSent = samples.length;
+      const totalSuitable = samples.filter(s => s.result === 'पिण्यास योग्य').length;
+      const totalUnsuitable = samples.filter(s => s.result === 'पिण्यास अयोग्य').length;
+      const totalReceived = totalSuitable + totalUnsuitable;
+      const totalAwaited = totalSent - totalReceived;
+      const totalUploaded = samples.filter(s => isSafeNwbdcpUrl(s.reportFileUrl)).length;
+
+      const bodyHtml = `
+        <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:8px; margin-bottom:12px;">
+          <div style="font-size:11.5px; font-weight:700;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग</div>
+          <h2 style="margin:2px 0; font-size:18px; font-weight:800;">प्राथमिक आरोग्य केंद्र, भादा</h2>
+          <div style="font-size:11.5px; font-weight:600;">ता. औसा, जि. लातूर · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
+          <div style="margin-top:4px; font-size:13.5px; font-weight:800; color:#0369a1;">पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)</div>
+        </div>
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:11px; margin-bottom:10px; padding:6px 10px; border:1px solid #cbd5e1; background:#f8fafc;">
+          <span><b>एकूण बॅच:</b> ${batches.length}</span>
+          <span><b>एकूण नमुने:</b> ${totalSent}</span>
+          <span><b>प्राप्त अहवाल:</b> ${totalReceived}</span>
+          <span><b>पिण्यास योग्य:</b> ${totalSuitable}</span>
+          <span><b>पिण्यास अयोग्य:</b> ${totalUnsuitable}</span>
+          <span><b>प्रलंबित:</b> ${totalAwaited}</span>
+          <span><b>अपलोड अहवाल:</b> ${totalUploaded}/${totalSent}</span>
+        </div>
+        ${batches.map(batch => {
+          const dispDate = escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(batch.dispatchDate));
+          const batchCode = escapeNwbdcpHtml(batch.batchCode || '');
+          const linkText = (batch.reportLinks || []).length > 0
+            ? batch.reportLinks.map(rl => `<a href="${escapeNwbdcpHtml(rl.url)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1; text-decoration:underline;">${escapeNwbdcpHtml(rl.fileName || 'अहवाल प्रत')}</a>`).join(', ')
+            : 'प्रलंबित';
+          return `
+            <div style="margin-bottom:14px; break-inside:avoid;">
+              <div style="background:#eef2f7; border:1px solid #000; border-bottom:none; padding:5px 8px; font-size:11px; font-weight:800; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                <span>पाठवणी बॅच #${batch.batchNumber} · दिनांक: ${dispDate} (${batchCode}) ${batch.labName ? `· प्रयोगशाळा: ${escapeNwbdcpHtml(batch.labName)}` : ''}</span>
+                <span>एकूण: ${batch.count} · योग्य: ${batch.suitable} · अयोग्य: ${batch.unsuitable} · प्रलंबित: ${batch.awaited} · अपलोड अहवाल: ${linkText}</span>
+              </div>
+              <table style="width:100%; border-collapse:collapse; font-size:10px;">
+                <thead>
+                  <tr style="background:#f8fafc;">
+                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">अ.क्र.</th>
+                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">नमुना आयडी</th>
+                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">संकलन दिनांक</th>
+                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">उपकेंद्र / गाव</th>
+                    <th style="border:1px solid #000; padding:4px;">जलस्त्रोताचे नाव (कोड) व प्रकार / मालकी</th>
+                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">जा.क्र.</th>
+                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">अहवाल दिनांक</th>
+                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">तपासणी निकाल</th>
+                    <th style="border:1px solid #000; padding:4px;">अपलोड अहवाल लिंक</th>
+                    <th style="border:1px solid #000; padding:4px;">शेरा</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${batch.samples.map((s, idx) => {
+                    const repUrl = String(s.reportFileUrl || '').trim();
+                    const repCell = isSafeNwbdcpUrl(repUrl)
+                      ? `<a href="${escapeNwbdcpHtml(repUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1; text-decoration:underline; word-break:break-all;">${escapeNwbdcpHtml(s.reportFileName || 'अहवाल पहा')}</a>`
+                      : 'प्रलंबित';
+                    return `
+                      <tr>
+                        <td style="border:1px solid #000; padding:4px; text-align:center; font-weight:700;">${s.dispatchSrNo || (idx + 1)}</td>
+                        <td style="border:1px solid #000; padding:4px; font-family:monospace; font-weight:700; white-space:nowrap;">${escapeNwbdcpHtml(s.sampleId || '')}</td>
+                        <td style="border:1px solid #000; padding:4px; white-space:nowrap; text-align:center;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(s.collectionDate || s.dispatchDate))}</td>
+                        <td style="border:1px solid #000; padding:4px; white-space:nowrap;"><b>${escapeNwbdcpHtml(s.village || '')}</b><br>${escapeNwbdcpHtml(s.subcenter || '')}</td>
+                        <td style="border:1px solid #000; padding:4px;"><b>${escapeNwbdcpHtml(s.sourceName || '')}</b> (${escapeNwbdcpHtml(s.sourceCode || s.sourceId || '')}) · ${escapeNwbdcpHtml(s.sourceType || '')} · ${escapeNwbdcpHtml(s.ownership || 'शासकीय')}</td>
+                        <td style="border:1px solid #000; padding:4px; white-space:nowrap;">${escapeNwbdcpHtml(s.labRefNo || '—')}</td>
+                        <td style="border:1px solid #000; padding:4px; white-space:nowrap; text-align:center;">${s.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(s.reportReceivedDate)) : '—'}</td>
+                        <td style="border:1px solid #000; padding:4px; font-weight:700; white-space:nowrap;">${escapeNwbdcpHtml(s.result || 'अहवाल अप्राप्त')}</td>
+                        <td style="border:1px solid #000; padding:4px;">${repCell}</td>
+                        <td style="border:1px solid #000; padding:4px;">${escapeNwbdcpHtml(s.labRemarks || s.remarks || '—')}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }).join('')}
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:24px; font-size:11.5px; break-inside:avoid;">
+          <div>छापील दिनांक: ${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(new Date().toISOString().slice(0, 10)))}</div>
+          <div style="text-align:center; min-width:220px;">
+            <br><br>
+            <b>वैद्यकीय अधिकारी</b><br>
+            प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर
+          </div>
+        </div>
+      `;
+
+      const docHtml = buildNwbdcpStandalonePrintDoc(
+        `NWBDCP पाणी नमुना नोंदवही ${onlyDate ? nwbdcpFormatDateForDisplay(onlyDate) : ''}`.trim(),
+        bodyHtml,
+        '@page { size: A4 landscape; margin: 10mm; }'
+      );
+      openPrintHtml(docHtml, `NWBDCP पाणी नमुना नोंदवही ${onlyDate ? nwbdcpFormatDateForDisplay(onlyDate) : ''}`.trim());
+    }
+
+    function printNwbdcpReportArea() {
+      const area = document.getElementById('nwbdcpReportDisplayArea');
+      if (!area || !area.innerHTML.trim()) {
+        openNwbdcpRegisterPrintView();
+        return;
+      }
+      const docHtml = buildNwbdcpStandalonePrintDoc(
+        'NWBDCP पाणी गुणवत्ता अधिकृत अहवाल व नोंदवही',
+        area.innerHTML,
+        '@page { size: A4 landscape; margin: 10mm; } table { width: 100%; font-size: 10.5px; }'
+      );
+      openPrintHtml(docHtml, 'NWBDCP पाणी गुणवत्ता अधिकृत अहवाल व नोंदवही');
+    }
+
+    // Excel (.xlsx) Export for Dispatched Samples — Batch/Date-wise Govt Register with Clickable Report URLs
     function exportNwbdcpSamplesExcel(sourceArg) {
       let samples = [];
       let refDate = '';
@@ -23985,31 +24153,76 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
 
       if (!samples || samples.length === 0) {
+        samples = getFilteredNwbdcpRegisterSamples();
+      }
+      if (!samples || samples.length === 0) {
         samples = nwbdcpDispatchedSamplesList;
       }
 
-      const headers = ['अ.क्र. (Sr No)', 'नमुना आयडी (Sample ID)', 'उपकेंद्र (Subcenter)', 'गाव (Village)', 'जलस्त्रोताचे नाव (Source Name)', 'स्त्रोत कोड (Source Code)', 'स्त्रोत प्रकार (Type)', 'मालकी (Ownership)', 'संकलन दिनांक (Collection Date)', 'पाठवणी दिनांक (Dispatch Date)', 'तपासणी निकाल (Result)', 'स्थिती (Status)'];
-      const rows = samples.map((s, idx) => [
-        s.dispatchSrNo || idx + 1,
-        s.sampleId || '',
-        s.subcenter || '',
-        s.village || '',
-        s.sourceName || '',
-        s.sourceCode || s.sourceId || '',
-        s.sourceType || '',
-        s.ownership || '',
-        s.collectionDate || '',
-        s.dispatchDate || '',
-        s.result || '',
-        s.status || ''
-      ]);
+      const batches = buildNwbdcpBatchGroupsClient(samples);
+      const headers = [
+        'बॅच क्र. (Batch Code)',
+        'पाठवणी दिनांक (Dispatch Date)',
+        'अ.क्र. (Sr No)',
+        'नमुना आयडी (Sample ID)',
+        'संकलन दिनांक (Collection Date)',
+        'उपकेंद्र (Subcenter)',
+        'गाव (Village)',
+        'जलस्त्रोताचे नाव (Source Name)',
+        'स्त्रोत कोड (Source Code)',
+        'स्त्रोत प्रकार (Type)',
+        'मालकी (Ownership)',
+        'प्रयोगशाळा (Lab Name)',
+        'जा.क्र. (Lab Ref No)',
+        'अहवाल प्राप्त दिनांक (Report Date)',
+        'तपासणी निकाल (Result)',
+        'स्थिती (Status)',
+        'अपलोड अहवाल फाईल (Report File)',
+        'अपलोड अहवाल लिंक (Report URL)',
+        'शेरा (Remarks)'
+      ];
+      const rows = [];
+      const linkTargets = [];
+      batches.forEach(batch => {
+        batch.samples.forEach((s, idx) => {
+          const safeUrl = isSafeNwbdcpUrl(s.reportFileUrl) ? String(s.reportFileUrl).trim() : '';
+          rows.push([
+            batch.batchCode || '',
+            s.dispatchDate || '',
+            s.dispatchSrNo || (idx + 1),
+            s.sampleId || '',
+            s.collectionDate || '',
+            s.subcenter || '',
+            s.village || '',
+            s.sourceName || '',
+            s.sourceCode || s.sourceId || '',
+            s.sourceType || '',
+            s.ownership || '',
+            s.labName || '',
+            s.labRefNo || '',
+            s.reportReceivedDate || '',
+            s.result || '',
+            s.status || '',
+            s.reportFileName || '',
+            safeUrl,
+            s.labRemarks || s.remarks || ''
+          ]);
+          linkTargets.push(safeUrl);
+        });
+      });
 
       if (typeof XLSX !== 'undefined') {
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-        XLSX.utils.book_append_sheet(wb, ws, 'Dispatched_Samples');
-        XLSX.writeFile(wb, `NWBDCP_Water_Samples_${refDate || 'All'}.xlsx`);
-        showToast('📗 Excel (.xlsx) फाईल डाऊनलोड झाली!');
+        linkTargets.forEach((url, rIdx) => {
+          if (url && /^https?:\/\//i.test(url)) {
+            const cellAddr = XLSX.utils.encode_cell({ r: rIdx + 1, c: 17 });
+            if (ws[cellAddr]) ws[cellAddr].l = { Target: url, Tooltip: 'प्रयोगशाळा अहवाल उघडा' };
+          }
+        });
+        XLSX.utils.book_append_sheet(wb, ws, 'Sample_Register');
+        XLSX.writeFile(wb, `NWBDCP_Namuna_Nondvahi_${refDate || 'All'}.xlsx`);
+        showToast('📗 Excel (.xlsx) नोंदवही डाऊनलोड झाली!');
         return;
       }
 
@@ -24018,7 +24231,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `NWBDCP_Water_Samples_${refDate || 'All'}.csv`;
+      a.download = `NWBDCP_Namuna_Nondvahi_${refDate || 'All'}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -24891,7 +25104,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         <div style="text-align:center; border-bottom:2px solid #0f172a; padding-bottom:12px; margin-bottom:18px;">
           <div style="font-size:13px; font-weight:700; color:#334155;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग</div>
           <h2 style="margin:2px 0; font-size:21px; font-weight:800; color:#0f172a;">प्राथमिक आरोग्य केंद्र, भादा</h2>
-          <div style="font-size:12.5px; font-weight:600; color:#475569;">ता. औसा, जि. धाराशीव · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
+          <div style="font-size:12.5px; font-weight:600; color:#475569;">ता. औसा, जि. लातूर · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
           <h3 style="margin:8px 0 0 0; font-size:16px; font-weight:800; color:#0369a1;">
             ${reportTitle}
           </h3>
@@ -24956,6 +25169,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
                 </div>
               </div>
               <div class="no-print" style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" onclick="openNwbdcpRegisterPrintView('${escapeNwbdcpHtml(rawDate)}')" style="background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; padding:5px 10px; border-radius:6px; font-weight:700; font-size:11.5px; cursor:pointer;">नोंदवही प्रिंट</button>
                 <button type="button" onclick="openNwbdcpGovLetterModal('${escapeNwbdcpHtml(rawDate)}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:5px 10px; border-radius:6px; font-weight:700; font-size:11.5px; cursor:pointer;">पत्र</button>
                 <button type="button" onclick="openNwbdcpBatchStickersModal('${escapeNwbdcpHtml(rawDate)}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:5px 10px; border-radius:6px; font-weight:700; font-size:11.5px; cursor:pointer;">स्टिकर्स</button>
                 <button type="button" onclick="openNwbdcpCombinedPrintModal('${escapeNwbdcpHtml(rawDate)}')" style="background:#0369a1; color:#ffffff; border:none; padding:5px 10px; border-radius:6px; font-weight:700; font-size:11.5px; cursor:pointer;">एकत्रित प्रिंट</button>
@@ -25001,7 +25215,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
                           </div>
                         </td>
                         <td style="border:1px solid #cbd5e1; padding:6px 8px; font-size:11.5px;">
-                          <div>${escapeNwbdcpHtml(row.labName || 'DPHL धाराशीव')}</div>
+                          <div>${escapeNwbdcpHtml(row.labName || 'DPHL लातूर')}</div>
                           ${row.labRefNo ? `<div style="color:#475569; font-weight:700;">जा.क्र.: ${escapeNwbdcpHtml(row.labRefNo)}</div>` : ''}
                         </td>
                         <td style="border:1px solid #cbd5e1; padding:6px 8px; white-space:nowrap; font-variant-numeric:tabular-nums;">${row.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(row.reportReceivedDate)) : '—'}</td>
@@ -25103,7 +25317,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             dispatchDate: row[6] || new Date().toISOString().slice(0, 10),
             sampleId: row[7] || '',
             result: row[8] || 'अहवाल अप्राप्त',
-            labName: row[9] || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव',
+            labName: row[9] || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर',
             reportReceivedDate: row[10] || '',
             remarks: row[11] || 'जुने ऐतिहासिक पाणी नमुने नोंद'
           });
