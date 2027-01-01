@@ -99,8 +99,58 @@
     return MARATHI_MONTH_NAMES.map(m => `${m} ${yDev}`);
   }
 
+  function getChronologicalMonthsList(monthMaster, startYear = 2026, endYear = null) {
+    const nowYear = new Date().getFullYear();
+    const minEndYear = Math.max(2027, nowYear, parseInt(toAsciiDigits(endYear), 10) || 2027);
+    const yearSet = new Set();
+    for (let y = startYear; y <= minEndYear; y++) yearSet.add(y);
+
+    const seenKeys = new Map();
+    for (const y of Array.from(yearSet).sort((a, b) => a - b)) {
+      const yDev = toDevanagariDigits(y);
+      MARATHI_MONTH_NAMES.forEach((mName, mIdx) => {
+        const key = `${y}-${String(mIdx).padStart(2, '0')}`;
+        seenKeys.set(key, `${mName} ${yDev}`);
+      });
+    }
+
+    (Array.isArray(monthMaster) ? monthMaster : []).forEach(m => {
+      const rawName = typeof m === 'string' ? m : (m && m.name);
+      const p = parseMonthAndYear(rawName);
+      if (p && p.year >= 2026 && p.year <= 2035) {
+        const key = `${p.year}-${String(p.monthIndex).padStart(2, '0')}`;
+        if (!seenKeys.has(key)) seenKeys.set(key, p.name);
+      }
+    });
+
+    return Array.from(seenKeys.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([, label]) => label);
+  }
+
+  function getDefaultMonthName(monthsList = null, refDate = null) {
+    const isDateObj = refDate && (refDate instanceof Date || Object.prototype.toString.call(refDate) === '[object Date]');
+    const d = (isDateObj && !isNaN(refDate.getTime())) ? refDate : new Date();
+    const curYear = d.getFullYear();
+    const curIdx = d.getMonth();
+    const expectedLabel = `${MARATHI_MONTH_NAMES[curIdx]} ${toDevanagariDigits(curYear)}`;
+    const list = Array.isArray(monthsList) && monthsList.length > 0
+      ? monthsList
+      : getChronologicalMonthsList(null, 2026, Math.max(2027, curYear));
+
+    const match = list.find(item => {
+      const p = parseMonthAndYear(typeof item === 'string' ? item : (item && item.name));
+      return p && p.year === curYear && p.monthIndex === curIdx;
+    });
+    if (match) {
+      return typeof match === 'string' ? match : (match.name || expectedLabel);
+    }
+    return expectedLabel;
+  }
+
   function getAvailableReportYears(monthMaster, bsDataEntry, dengueEntries) {
-    const yearSet = new Set([2026, 2025]);
+    const curYear = new Date().getFullYear();
+    const yearSet = new Set([Math.max(2027, curYear), 2026, 2025]);
     (Array.isArray(monthMaster) ? monthMaster : []).forEach(m => {
       const p = parseMonthAndYear(m && m.name);
       if (p && p.year >= 2020 && p.year <= 2035) yearSet.add(p.year);
@@ -861,7 +911,8 @@
 
   function computeMonthIndicatorsData({ monthMaster, bsDataEntry, villageDetails, monthName }) {
     const mList = ensureMonthRanges(monthMaster);
-    const resolved = resolveMonthEntry(mList, monthName) || resolveMonthEntry(mList, 'सप्टेंबर २०२६');
+    const defaultLabel = getDefaultMonthName(mList);
+    const resolved = resolveMonthEntry(mList, monthName) || resolveMonthEntry(mList, defaultLabel) || resolveMonthEntry(mList, mList[0] && mList[0].name);
     const monthObj = (resolved && resolved.monthObj) || mList[0];
     const priorMonths = (resolved && resolved.priorMonths) || [];
     const opdSummary = getOpdBsVillagewiseSummary(mList, bsDataEntry, villageDetails, monthObj.name);
@@ -940,7 +991,8 @@
 
   function computeMonthlyDashboardData({ monthMaster, bsDataEntry, villageDetails, subcenterMaster, dengueEntries, selectedMonth }) {
     const mList = ensureMonthRanges(monthMaster);
-    const resolved = resolveMonthEntry(mList, selectedMonth) || resolveMonthEntry(mList, mList[new Date().getMonth()] && mList[new Date().getMonth()].name);
+    const defaultLabel = getDefaultMonthName(mList);
+    const resolved = resolveMonthEntry(mList, selectedMonth) || resolveMonthEntry(mList, defaultLabel) || resolveMonthEntry(mList, mList[0] && mList[0].name);
     const mObj = (resolved && resolved.monthObj) || mList[0];
     const priorMonths = (resolved && resolved.priorMonths) || [];
 
@@ -4286,7 +4338,10 @@
 
   global.StaticClientHelpers = {
     MONTH_SPECS_2026,
+    MARATHI_MONTH_NAMES,
     createDefaultMonthMaster2026,
+    getChronologicalMonthsList,
+    getDefaultMonthName,
     toAsciiDigits,
     parseDateSafe,
     parseIndianDate,

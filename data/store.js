@@ -2696,37 +2696,59 @@ const MONTH_SPECS_2026 = [
   { name: "डिसेंबर २०२६", days: 31, f1EndDay: 15 }
 ];
 
-export const monthMaster = MONTH_SPECS_2026.map((m, idx) => ({
-  name: m.name,
-  f1Start: new Date(2026, idx, 1),
-  f1End: new Date(2026, idx, m.f1EndDay),
-  f2Start: new Date(2026, idx, m.f1EndDay + 1),
-  f2End: new Date(2026, idx, m.days, 23, 59, 59),
-  newOpd: 0,
-  progNewOpd: 0,
-  mpwFn1: 0,
-  mpwFn2: 0,
-  mpwHomeVisits: 0,
-  progMpwFn1: 0,
-  progMpwFn2: 0,
-  progMpwHomeVisits: 0,
-  anmFn1: 0,
-  anmFn2: 0,
-  anmHomeVisits: 0,
-  progAnmFn1: 0,
-  progAnmFn2: 0,
-  progAnmHomeVisits: 0,
-  ashaHomeVisits: 0,
-  progAshaHomeVisits: 0,
-  feverCases: 0,
-  progFeverCases: 0,
-  bloodSmears: 0,
-  progBloodSmears: 0,
-  treatedCases: 0,
-  progTreatedCases: 0,
-  chloroquineSpent: 0,
-  progChloroquineSpent: 0
-}));
+const MONTH_SPECS_2027 = [
+  { name: "जानेवारी २०२७", days: 31, f1EndDay: 15 },
+  { name: "फेब्रुवारी २०२७", days: 28, f1EndDay: 14 },
+  { name: "मार्च २०२७", days: 31, f1EndDay: 15 },
+  { name: "एप्रिल २०२७", days: 30, f1EndDay: 15 },
+  { name: "मे २०२७", days: 31, f1EndDay: 15 },
+  { name: "जून २०२७", days: 30, f1EndDay: 15 },
+  { name: "जुलै २०२७", days: 31, f1EndDay: 15 },
+  { name: "ऑगस्ट २०२७", days: 31, f1EndDay: 15 },
+  { name: "सप्टेंबर २०२७", days: 30, f1EndDay: 15 },
+  { name: "ऑक्टोबर २०२७", days: 31, f1EndDay: 15 },
+  { name: "नोव्हेंबर २०२७", days: 30, f1EndDay: 15 },
+  { name: "डिसेंबर २०२७", days: 31, f1EndDay: 15 }
+];
+
+function createMonthRecord(year, idx, m) {
+  return {
+    name: m.name,
+    f1Start: new Date(year, idx, 1),
+    f1End: new Date(year, idx, m.f1EndDay),
+    f2Start: new Date(year, idx, m.f1EndDay + 1),
+    f2End: new Date(year, idx, m.days, 23, 59, 59),
+    newOpd: 0,
+    progNewOpd: 0,
+    mpwFn1: 0,
+    mpwFn2: 0,
+    mpwHomeVisits: 0,
+    progMpwFn1: 0,
+    progMpwFn2: 0,
+    progMpwHomeVisits: 0,
+    anmFn1: 0,
+    anmFn2: 0,
+    anmHomeVisits: 0,
+    progAnmFn1: 0,
+    progAnmFn2: 0,
+    progAnmHomeVisits: 0,
+    ashaHomeVisits: 0,
+    progAshaHomeVisits: 0,
+    feverCases: 0,
+    progFeverCases: 0,
+    bloodSmears: 0,
+    progBloodSmears: 0,
+    treatedCases: 0,
+    progTreatedCases: 0,
+    chloroquineSpent: 0,
+    progChloroquineSpent: 0
+  };
+}
+
+export const monthMaster = [
+  ...MONTH_SPECS_2026.map((m, idx) => createMonthRecord(2026, idx, m)),
+  ...MONTH_SPECS_2027.map((m, idx) => createMonthRecord(2027, idx, m))
+];
 
 export function resolveMonthEntry(selectedMonthDisplay) {
   const MARATHI_MONTHS = [
@@ -2836,7 +2858,9 @@ export function resolveMonthEntry(selectedMonthDisplay) {
 }
 
 export function getOpdBsVillagewiseSummary(monthName) {
-  const resolved = resolveMonthEntry(monthName) || resolveMonthEntry(monthMaster[new Date().getMonth()]?.name || monthMaster[0]?.name);
+  const _now = new Date();
+  const _currIso = `${_now.getFullYear()}-${_now.getMonth() + 1}`;
+  const resolved = resolveMonthEntry(monthName) || resolveMonthEntry(_currIso) || resolveMonthEntry(monthMaster[0]?.name);
   const monthObj = resolved.monthObj;
   const startDate = resolved.startDate;
   const endDate = resolved.endDate;

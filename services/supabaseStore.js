@@ -145,6 +145,14 @@ export function deriveEmployeeCategory(designation = '', explicit = '') {
   return 'MPW';
 }
 
+function toAsciiYearStr(val) {
+  const dev = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+  return String(val || '').replace(/[०-९]/g, d => {
+    const idx = dev.indexOf(d);
+    return idx >= 0 ? String(idx) : d;
+  });
+}
+
 export function getMonthDocId(monthNameOrIdx) {
   if (typeof monthNameOrIdx === 'number' && monthNameOrIdx >= 0 && monthNameOrIdx < 12) {
     return `MONTH_2026_${String(monthNameOrIdx + 1).padStart(2, '0')}`;
@@ -153,9 +161,12 @@ export function getMonthDocId(monthNameOrIdx) {
   if (/^MONTH_\d{4}_\d{2}$/i.test(str.trim())) {
     return str.trim().toUpperCase();
   }
+  const ascii = toAsciiYearStr(str);
+  const yearMatch = ascii.match(/\b(20\d{2})\b/);
+  const yr = yearMatch ? yearMatch[1] : '2026';
   for (let i = 0; i < MARATHI_MONTHS.length; i++) {
     if (str.includes(MARATHI_MONTHS[i])) {
-      return `MONTH_2026_${String(i + 1).padStart(2, '0')}`;
+      return `MONTH_${yr}_${String(i + 1).padStart(2, '0')}`;
     }
   }
   return `MONTH_${str.replace(/\s+/g, '_').slice(0, 48)}`;
@@ -173,6 +184,15 @@ export function getMonthSortOrder(monthNameOrIdx) {
   }
   const match = str.match(/(\d{2})$/);
   return match ? toInt(match[1], 0) : 0;
+}
+
+export function getMonthChronologicalOrder(monthName) {
+  const str = String(monthName || '');
+  const ascii = toAsciiYearStr(str);
+  const yearMatch = ascii.match(/\b(20\d{2})\b/);
+  const yr = yearMatch ? parseInt(yearMatch[1], 10) : 2026;
+  const idx = getMonthSortOrder(str);
+  return (yr * 100) + idx;
 }
 
 export function makeVillageDetailKey(v) {
@@ -773,7 +793,7 @@ export async function fetchAllDataFromSupabase() {
 
     const monthList = monthRows
       .map(mapDbToMonth)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+      .sort((a, b) => getMonthChronologicalOrder(a.name) - getMonthChronologicalOrder(b.name));
 
     const transferList = transferRows.map(mapDbToTransfer);
     const employeeList = empRows.map(mapDbToEmployee);

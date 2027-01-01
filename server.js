@@ -315,14 +315,27 @@ export async function syncAllDataFromSupabase(force = false) {
 
     // 9. Month Master
     const cleanStr = s => String(s || '').trim().toLowerCase();
-    const cleanMonthName = s => String(s || '').replace(/[0-9०-९\s\-_]/g, '').trim().toLowerCase();
+    const parseYearMonthMeta = (name) => {
+      const mNames = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'];
+      const dev = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+      const ascii = String(name || '').replace(/[०-९]/g, d => {
+        const i = dev.indexOf(d);
+        return i >= 0 ? String(i) : d;
+      });
+      const ym = ascii.match(/\b(20\d{2})\b/);
+      const year = ym ? parseInt(ym[1], 10) : 2026;
+      const monthIndex = mNames.findIndex(mn => ascii.includes(mn));
+      return monthIndex >= 0 ? { year, monthIndex } : null;
+    };
     if (Array.isArray(sbData.monthList) && sbData.monthList.length > 0) {
       sbData.monthList.forEach(savedM => {
-        const m = monthMaster.find(x =>
-          (savedM.id && getMonthDocId(x.name) === savedM.id) ||
-          (savedM.name && cleanMonthName(x.name) === cleanMonthName(savedM.name)) ||
-          (savedM.name && cleanStr(x.name) === cleanStr(savedM.name))
-        );
+        const savedMeta = parseYearMonthMeta(savedM.name);
+        const m = monthMaster.find(x => {
+          if (savedM.id && getMonthDocId(x.name) === savedM.id) return true;
+          if (savedM.name && cleanStr(x.name) === cleanStr(savedM.name)) return true;
+          const xMeta = parseYearMonthMeta(x.name);
+          return savedMeta && xMeta && savedMeta.year === xMeta.year && savedMeta.monthIndex === xMeta.monthIndex;
+        });
         if (m) {
           Object.assign(m, savedM, {
             f1Start: savedM.f1Start ? parseDateLocal(savedM.f1Start) : m.f1Start,
@@ -330,7 +343,26 @@ export async function syncAllDataFromSupabase(force = false) {
             f2Start: savedM.f2Start ? parseDateLocal(savedM.f2Start) : m.f2Start,
             f2End: savedM.f2End ? parseDateLocal(savedM.f2End) : m.f2End
           });
+        } else if (savedMeta) {
+          const isLeap = (savedMeta.year % 4 === 0 && savedMeta.year % 100 !== 0) || (savedMeta.year % 400 === 0);
+          const f1EndDay = savedMeta.monthIndex === 1 ? (isLeap ? 15 : 14) : 15;
+          monthMaster.push(Object.assign({
+            f1Start: new Date(savedMeta.year, savedMeta.monthIndex, 1),
+            f1End: new Date(savedMeta.year, savedMeta.monthIndex, f1EndDay),
+            f2Start: new Date(savedMeta.year, savedMeta.monthIndex, f1EndDay + 1),
+            f2End: new Date(savedMeta.year, savedMeta.monthIndex + 1, 0, 23, 59, 59)
+          }, savedM, {
+            f1Start: savedM.f1Start ? parseDateLocal(savedM.f1Start) : new Date(savedMeta.year, savedMeta.monthIndex, 1),
+            f1End: savedM.f1End ? parseDateLocal(savedM.f1End) : new Date(savedMeta.year, savedMeta.monthIndex, f1EndDay),
+            f2Start: savedM.f2Start ? parseDateLocal(savedM.f2Start) : new Date(savedMeta.year, savedMeta.monthIndex, f1EndDay + 1),
+            f2End: savedM.f2End ? parseDateLocal(savedM.f2End) : new Date(savedMeta.year, savedMeta.monthIndex + 1, 0, 23, 59, 59)
+          }));
         }
+      });
+      monthMaster.sort((a, b) => {
+        const pa = parseYearMonthMeta(a && a.name) || { year: 2026, monthIndex: 99 };
+        const pb = parseYearMonthMeta(b && b.name) || { year: 2026, monthIndex: 99 };
+        return ((pa.year * 100) + pa.monthIndex) - ((pb.year * 100) + pb.monthIndex);
       });
     }
 
@@ -1452,11 +1484,14 @@ app.post('/api/rpc', async (req, res) => {
 
         let startDate = new Date(today.getFullYear(), today.getMonth(), 1);
         let endDate = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
-        let matchedMonth = reqMonthStr ? monthMaster.find(m => String(m.name || '').trim() === reqMonthStr) : null;
-        if (!matchedMonth) {
-          matchedMonth = monthMaster.find(m => today >= new Date(m.f1Start) && today <= new Date(m.f2End)) || monthMaster[today.getMonth()] || monthMaster[0];
-        }
-        if (matchedMonth) {
+        const resolvedReq = reqMonthStr ? resolveMonthEntry(reqMonthStr) : resolveMonthEntry(`${today.getFullYear()}-${today.getMonth() + 1}`);
+        let matchedMonth = (resolvedReq && resolvedReq.monthObj)
+          || monthMaster.find(m => today >= new Date(m.f1Start) && today <= new Date(m.f2End))
+          || monthMaster[0];
+        if (resolvedReq) {
+          startDate = resolvedReq.startDate;
+          endDate = resolvedReq.endDate;
+        } else if (matchedMonth) {
           startDate = new Date(matchedMonth.f1Start);
           endDate = new Date(matchedMonth.f2End);
         }
@@ -1512,12 +1547,14 @@ app.post('/api/rpc', async (req, res) => {
         const [targetMonth] = args;
         const monthStr = typeof targetMonth === 'string' ? targetMonth : (targetMonth && typeof targetMonth === 'object' ? (targetMonth.monthName || targetMonth.name || '') : '');
         const clean = s => String(s || '').trim();
+        const _today = new Date();
+        const _todayIso = `${_today.getFullYear()}-${_today.getMonth() + 1}`;
         const resolvedDash = monthStr
           ? resolveMonthEntry(monthStr)
-          : (resolveMonthEntry(monthMaster.find(m => m.f1Start && m.f2End && new Date() >= new Date(m.f1Start) && new Date() <= new Date(m.f2End))?.name) || resolveMonthEntry(monthMaster[new Date().getMonth()]?.name || monthMaster[0]?.name));
+          : (resolveMonthEntry(_todayIso) || resolveMonthEntry(monthMaster[0]?.name));
         let monthObj = (resolvedDash && resolvedDash.monthObj) || monthMaster.find(m => clean(m.name) === clean(monthStr)) || monthMaster[0];
         if (!monthObj) {
-          monthObj = { name: "सप्टेंबर २०२६", newOpd: 0, feverCases: 0, bloodSmears: 0, treatedCases: 0, chloroquineSpent: 0, f1Start: new Date(2026, 8, 1), f2End: new Date(2026, 8, 30) };
+          monthObj = { name: "जानेवारी २०२७", newOpd: 0, feverCases: 0, bloodSmears: 0, treatedCases: 0, chloroquineSpent: 0, f1Start: new Date(2027, 0, 1), f2End: new Date(2027, 0, 31) };
         }
         const priorMonths = (resolvedDash && resolvedDash.priorMonths) || [];
 
@@ -1627,9 +1664,9 @@ app.post('/api/rpc', async (req, res) => {
         const treatmentCoverage = feverCases > 0 ? Math.round((treatedCases / feverCases) * 100) : (treatedCases > 0 ? 100 : 0);
 
         // Dengue & Chikungunya Monthly & Progressive Surveillance Data
-        const startDate = monthObj.f1Start;
-        const endDate = monthObj.f2End;
-        const yearStart = monthMaster[0].f1Start;
+        const startDate = (resolvedDash && resolvedDash.startDate) || monthObj.f1Start;
+        const endDate = (resolvedDash && resolvedDash.endDate) || monthObj.f2End;
+        const yearStart = (resolvedDash && resolvedDash.yearStart) || monthMaster[0].f1Start;
 
         function parseDateSafeHelper(value) {
           if (!value) return null;
@@ -1729,7 +1766,19 @@ app.post('/api/rpc', async (req, res) => {
           success: true,
           data: {
             selectedMonth: monthObj.name,
-            allMonths: monthMaster.map(m => m.name),
+            allMonths: (() => {
+              const mNames = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'];
+              const dev = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+              const toDev = v => String(v).replace(/[0-9]/g, d => dev[parseInt(d, 10)] || d);
+              const maxYr = Math.max(2027, new Date().getFullYear());
+              const list = [];
+              for (let y = 2026; y <= maxYr; y++) {
+                const yd = toDev(y);
+                mNames.forEach(mn => list.push(`${mn} ${yd}`));
+              }
+              monthMaster.forEach(m => { if (m && m.name && !list.includes(m.name)) list.push(m.name); });
+              return list;
+            })(),
             newOpd: { monthly: newOpd, progressive: progNewOpd, prior: priorOpdSum },
             feverCases: { monthly: feverCases, progressive: progFeverCases, prior: priorFeverSum },
             bloodSmears: { monthly: bloodSmears, progressive: progBloodSmears, prior: priorSmearsSum },
@@ -1796,7 +1845,17 @@ app.post('/api/rpc', async (req, res) => {
       }
 
       case 'getMonthListForWebApp': {
-        result = monthMaster.map(m => m.name);
+        const mNames = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'];
+        const dev = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+        const toDev = v => String(v).replace(/[0-9]/g, d => dev[parseInt(d, 10)] || d);
+        const maxYr = Math.max(2027, new Date().getFullYear());
+        const list = [];
+        for (let y = 2026; y <= maxYr; y++) {
+          const yd = toDev(y);
+          mNames.forEach(mn => list.push(`${mn} ${yd}`));
+        }
+        monthMaster.forEach(m => { if (m && m.name && !list.includes(m.name)) list.push(m.name); });
+        result = list;
         break;
       }
 
@@ -2044,7 +2103,9 @@ app.post('/api/rpc', async (req, res) => {
 
       case 'getMonthIndicators': {
         const [monthName] = args;
-        const resolved = resolveMonthEntry(monthName) || resolveMonthEntry(monthMaster[8]?.name || monthMaster[0]?.name);
+        const _indNow = new Date();
+        const _indIso = `${_indNow.getFullYear()}-${_indNow.getMonth() + 1}`;
+        const resolved = resolveMonthEntry(monthName) || resolveMonthEntry(_indIso) || resolveMonthEntry(monthMaster[0]?.name);
         const monthObj = (resolved && resolved.monthObj) || monthMaster[0];
         const priorMonths = (resolved && resolved.priorMonths) || [];
 

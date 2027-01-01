@@ -520,7 +520,7 @@ test('2025 monthly report helpers isolate years, compute live OPD summaries, and
   assert.equal(months2025[11], 'डिसेंबर २०२५');
 
   const years = H.getAvailableReportYears(monthMaster2026, [], []);
-  assert.deepEqual(years, [2026, 2025]);
+  assert.deepEqual(years, [Math.max(2027, new Date().getFullYear()), 2026, 2025]);
 
   // Synthetic 2025 month does NOT collide with 2026
   const resSep2025 = H.resolveMonthEntry(monthMaster2026, 'सप्टेंबर २०२५');

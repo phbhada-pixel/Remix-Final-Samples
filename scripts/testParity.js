@@ -38,7 +38,38 @@ export function generateClientSideMonthlyReportHtml(selectedMonthDisplay, {
   }
 
   function cleanStr(str) {
-    return String(str || '').replace(/\s+/g, '').toLowerCase().trim();
+    if (!str) return "";
+    return String(str)
+      .replace(/[०-९]/g, d => "०१२३४५६७८९".indexOf(d))
+      .replace(/\s+/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function matchEmpRow(r, emp) {
+    if (!r || !emp) return false;
+    const empBsCode = String(emp.bsCode || '').trim().toUpperCase();
+    const rowBsCode = String(r[5] || '').trim().toUpperCase();
+    const empUpk = cleanStr(emp.upkendra);
+    const rowUpk = cleanStr(r[2]);
+
+    if (empBsCode && rowBsCode && empBsCode === rowBsCode) {
+      if (empUpk && rowUpk && empUpk !== rowUpk) return false;
+      return true;
+    }
+
+    if (empUpk && rowUpk && empUpk !== rowUpk) return false;
+    if (empBsCode && rowBsCode && empBsCode !== rowBsCode && !empBsCode.startsWith(rowBsCode) && !rowBsCode.startsWith(empBsCode)) return false;
+
+    const rowName = cleanStr(r[3]);
+    const empName = cleanStr(emp.employeeName);
+    if (rowName && empName) {
+      if (rowName === empName) return true;
+      const normRow = rowName.replace(/^(श्रीमती|श्री|डॉ|कु)\.?/, '');
+      const normEmp = empName.replace(/^(श्रीमती|श्री|डॉ|कु)\.?/, '');
+      if (normRow && normEmp && (normRow.includes(normEmp) || normEmp.includes(normRow))) return true;
+    }
+    return false;
   }
 
   if (!selectedMonthDisplay) return { success: false, message: 'कृपया महिना निवडा.' };
@@ -172,45 +203,127 @@ export function generateClientSideMonthlyReportHtml(selectedMonthDisplay, {
     return getStaffCategory(employeeName, designation, upkendra, villageName, bsCode, dateVal);
   }
 
+  function extractBsCodeFromUniqueId(uniqueId) {
+    const parts = String(uniqueId || '').split('_');
+    if (parts.length >= 3 && parts[0] === 'BS') {
+      return parts[2];
+    }
+    return '';
+  }
+
+  function findMasterEmpForVillageRow(v, bsRow) {
+    const empNameClean = cleanStr(v[1]);
+    const vilUpkClean = cleanStr(v[7] || (bsRow && bsRow[2]) || '');
+    const idCode = cleanStr(extractBsCodeFromUniqueId(v[0])).toUpperCase();
+    const rowCode = bsRow ? cleanStr(bsRow[5]).toUpperCase() : '';
+    const targetCode = rowCode || idCode;
+
+    if (bsRow) {
+      const byRow = masterData.find(m => matchEmpRow(bsRow, m));
+      if (byRow) return byRow;
+    }
+    if (targetCode && targetCode !== '54P') {
+      const byCodeAndName = empNameClean
+        ? masterData.find(m => cleanStr(m.bsCode).toUpperCase() === targetCode && cleanStr(m.employeeName) === empNameClean)
+        : null;
+      if (byCodeAndName) return byCodeAndName;
+      const byCode = masterData.find(m => cleanStr(m.bsCode).toUpperCase() === targetCode);
+      if (byCode) return byCode;
+    }
+    if (empNameClean && vilUpkClean) {
+      const exactNameAndUpk = masterData.find(m => cleanStr(m.employeeName) === empNameClean && cleanStr(m.upkendra) === vilUpkClean);
+      if (exactNameAndUpk) return exactNameAndUpk;
+    }
+    if (empNameClean) {
+      const exactName = masterData.find(m => cleanStr(m.employeeName) === empNameClean);
+      if (exactName) return exactName;
+    }
+    if (empNameClean) {
+      const fuzzyName = masterData.find(m => {
+        const mName = cleanStr(m.employeeName);
+        return mName && (empNameClean.includes(mName) || mName.includes(empNameClean));
+      });
+      if (fuzzyName) return fuzzyName;
+    }
+    return null;
+  }
+
+  function resolveVillageRowMeta(v, bsPool) {
+    const pool = bsPool || bsDataEntry;
+    const bsRow = pool.find(r => r[0] === v[0]);
+    const emp = findMasterEmpForVillageRow(v, bsRow);
+    const idCode = extractBsCodeFromUniqueId(v[0]);
+    const bsCode = (bsRow && bsRow[5]) || (emp && emp.bsCode) || idCode || '';
+    const designation = (bsRow && bsRow[4]) || (emp && emp.designation) || '';
+    const upkendra = v[7] || (bsRow && bsRow[2]) || (emp && emp.upkendra) || '';
+    const villageName = String(v[3] || '').trim();
+    const dateVal = v[2] || (bsRow && bsRow[1]);
+
+    const rawM = parseInt(v[5]) || 0;
+    const rawF = parseInt(v[6]) || 0;
+    const rawTot = parseInt(v[4]) || (rawM + rawF);
+
+    let total = rawTot;
+    let mCount = rawM;
+    let fCount = rawF;
+
+    if (total > 0) {
+      if (mCount + fCount !== total) {
+        if (mCount + fCount > 0) {
+          mCount = Math.round((rawM / (rawM + rawF)) * total);
+          fCount = total - mCount;
+        } else {
+          mCount = Math.floor(total * 0.52);
+          fCount = total - mCount;
+        }
+      }
+    } else {
+      total = 0;
+      mCount = 0;
+      fCount = 0;
+    }
+
+    const cat = getStaffCategory(v[1], designation, upkendra, villageName, bsCode, dateVal);
+    return {
+      emp,
+      bsRow,
+      bsCode,
+      designation,
+      upkendra,
+      villageName,
+      dateVal,
+      total,
+      mCount,
+      fCount,
+      cat
+    };
+  }
+
   let mpwFn1M = 0, mpwFn1F = 0, mpwFn1Total = 0;
   let mpwFn2M = 0, mpwFn2F = 0, mpwFn2Total = 0;
   let anmM = 0, anmF = 0, anmTotal = 0;
   let ashaM = 0, ashaF = 0, ashaTotal = 0;
   let passiveM = 0, passiveF = 0, passiveTotal = 0;
 
+  const monthVilBsIds = new Set();
+  monthVillageRows.forEach(v => {
+    const meta = resolveVillageRowMeta(v, monthBsRows);
+    if (meta.total <= 0) return;
+    if (v[0]) monthVilBsIds.add(v[0]);
+
+    if (meta.cat === 'MPW_FN1') { mpwFn1M += meta.mCount; mpwFn1F += meta.fCount; mpwFn1Total += meta.total; }
+    else if (meta.cat === 'MPW_FN2') { mpwFn2M += meta.mCount; mpwFn2F += meta.fCount; mpwFn2Total += meta.total; }
+    else if (meta.cat === 'ANM') { anmM += meta.mCount; anmF += meta.fCount; anmTotal += meta.total; }
+    else if (meta.cat === 'ASHA') { ashaM += meta.mCount; ashaF += meta.fCount; ashaTotal += meta.total; }
+    else { passiveM += meta.mCount; passiveF += meta.fCount; passiveTotal += meta.total; }
+  });
   monthBsRows.forEach(r => {
+    if (r[0] && monthVilBsIds.has(r[0])) return;
     const cat = getStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
     const total = parseInt(r[9]) || 0;
     if (total <= 0) return;
-
-    const matchingVils = monthVillageRows.filter(v => v[0] === r[0]);
-    let mCount = 0;
-    let fCount = 0;
-
-    if (matchingVils.length > 0) {
-      let vMale = 0;
-      let vFemale = 0;
-      let vTot = 0;
-      matchingVils.forEach(v => {
-        const m = parseInt(v[5]) || 0;
-        const f = parseInt(v[6]) || 0;
-        const s = parseInt(v[4]) || (m + f);
-        vMale += m;
-        vFemale += f;
-        vTot += s;
-      });
-
-      if (vTot > 0) {
-        mCount = Math.round((vMale / vTot) * total);
-        fCount = total - mCount;
-      } else {
-        mCount = Math.floor(total * 0.52);
-        fCount = total - mCount;
-      }
-    } else {
-      mCount = Math.floor(total * 0.52);
-      fCount = total - mCount;
-    }
+    const mCount = Math.floor(total * 0.52);
+    const fCount = total - mCount;
 
     if (cat === 'MPW_FN1') { mpwFn1M += mCount; mpwFn1F += fCount; mpwFn1Total += total; }
     else if (cat === 'MPW_FN2') { mpwFn2M += mCount; mpwFn2F += fCount; mpwFn2Total += total; }
@@ -222,39 +335,25 @@ export function generateClientSideMonthlyReportHtml(selectedMonthDisplay, {
   let ytdMpwFn1Total = 0, ytdMpwFn2Total = 0, ytdAnmTotal = 0, ytdAshaTotal = 0, ytdPassiveTotal = 0;
   let ytdActiveM = 0, ytdActiveF = 0, ytdPassiveM = 0, ytdPassiveF = 0;
 
+  const ytdVilBsIds = new Set();
+  ytdVillageRows.forEach(v => {
+    const meta = resolveVillageRowMeta(v, ytdBsRows);
+    if (meta.total <= 0) return;
+    if (v[0]) ytdVilBsIds.add(v[0]);
+
+    if (meta.cat === 'MPW_FN1') { ytdMpwFn1Total += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
+    else if (meta.cat === 'MPW_FN2') { ytdMpwFn2Total += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
+    else if (meta.cat === 'ANM') { ytdAnmTotal += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
+    else if (meta.cat === 'ASHA') { ytdAshaTotal += meta.total; ytdActiveM += meta.mCount; ytdActiveF += meta.fCount; }
+    else { ytdPassiveTotal += meta.total; ytdPassiveM += meta.mCount; ytdPassiveF += meta.fCount; }
+  });
   ytdBsRows.forEach(r => {
+    if (r[0] && ytdVilBsIds.has(r[0])) return;
     const cat = getYtdStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
     const total = parseInt(r[9]) || 0;
     if (total <= 0) return;
-
-    const matchingVils = ytdVillageRows.filter(v => v[0] === r[0]);
-    let mCount = 0;
-    let fCount = 0;
-
-    if (matchingVils.length > 0) {
-      let vMale = 0;
-      let vFemale = 0;
-      let vTot = 0;
-      matchingVils.forEach(v => {
-        const m = parseInt(v[5]) || 0;
-        const f = parseInt(v[6]) || 0;
-        const s = parseInt(v[4]) || (m + f);
-        vMale += m;
-        vFemale += f;
-        vTot += s;
-      });
-
-      if (vTot > 0) {
-        mCount = Math.round((vMale / vTot) * total);
-        fCount = total - mCount;
-      } else {
-        mCount = Math.floor(total * 0.52);
-        fCount = total - mCount;
-      }
-    } else {
-      mCount = Math.floor(total * 0.52);
-      fCount = total - mCount;
-    }
+    const mCount = Math.floor(total * 0.52);
+    const fCount = total - mCount;
 
     if (cat === 'MPW_FN1') { ytdMpwFn1Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
     else if (cat === 'MPW_FN2') { ytdMpwFn2Total += total; ytdActiveM += mCount; ytdActiveF += fCount; }
@@ -393,19 +492,22 @@ export function generateClientSideMonthlyReportHtml(selectedMonthDisplay, {
   };
 
   const villageListMap = [];
+  const hasVillageItem = (upk, normV) => villageListMap.some(x => cleanStr(x.upkendra) === cleanStr(upk) && x.village === normV);
   masterData.forEach(m => {
     (m.villageList || []).forEach(vName => {
       const normV = normalizeVillageName(vName);
-      if (normV && !normV.includes('Phc') && !villageListMap.some(x => x.upkendra === m.upkendra && x.village === normV)) {
+      if (normV && !normV.toLowerCase().includes('phc') && !normV.includes('प्रा.आ.केंद्र') && !hasVillageItem(m.upkendra, normV)) {
         villageListMap.push({ upkendra: m.upkendra, village: normV });
       }
     });
   });
 
   monthVillageRows.forEach(v => {
-    const vName = normalizeVillageName(v[3]);
-    const scName = v[7] || '';
-    if (vName && !vName.includes('Phc') && !villageListMap.some(x => x.village === vName)) {
+    const meta = resolveVillageRowMeta(v, monthBsRows);
+    if (meta.cat === 'PASSIVE' || meta.total <= 0) return;
+    const vName = normalizeVillageName(meta.villageName);
+    const scName = String(meta.upkendra || v[7] || '').trim();
+    if (vName && !vName.toLowerCase().includes('phc') && !vName.includes('प्रा.आ.केंद्र') && !villageListMap.some(x => x.village === vName)) {
       villageListMap.push({ upkendra: scName || 'भादा', village: vName });
     }
   });
@@ -419,9 +521,11 @@ export function generateClientSideMonthlyReportHtml(selectedMonthDisplay, {
   let totG_D59 = 0, totG_D60 = 0, totG_D61 = 0;
   let totG_D62 = 0, totG_D63 = 0, totG_D64 = 0;
 
+  const getVilKey = (upk, vName) => `${cleanStr(upk)}||${normalizeVillageName(vName)}`;
+
   const villageDataMap = {};
   villageListMap.forEach(item => {
-    villageDataMap[item.village] = {
+    villageDataMap[getVilKey(item.upkendra, item.village)] = {
       upkendra: item.upkendra,
       village: item.village,
       d50: 0, d51: 0, d52: 0,
@@ -433,114 +537,116 @@ export function generateClientSideMonthlyReportHtml(selectedMonthDisplay, {
 
   const findVillageObj = (vName, upk, fallbackList) => {
     const norm = normalizeVillageName(vName);
-    if (villageDataMap[norm]) return villageDataMap[norm];
-    if (villageDataMap[vName]) return villageDataMap[vName];
+    const exactKey = getVilKey(upk, norm);
+    if (villageDataMap[exactKey]) return villageDataMap[exactKey];
+    const upkClean = cleanStr(upk);
     const cleanNorm = norm.replace(/[.\s]/g, '');
-    const key = Object.keys(villageDataMap).find(k => normalizeVillageName(k).replace(/[.\s]/g, '') === cleanNorm);
-    if (key) return villageDataMap[key];
+    if (upkClean) {
+      const sameUpkItem = villageListMap.find(x => cleanStr(x.upkendra) === upkClean && normalizeVillageName(x.village).replace(/[.\s]/g, '') === cleanNorm);
+      if (sameUpkItem) return villageDataMap[getVilKey(sameUpkItem.upkendra, sameUpkItem.village)];
+    }
+    const anyItem = villageListMap.find(x => x.village === norm || normalizeVillageName(x.village).replace(/[.\s]/g, '') === cleanNorm);
+    if (anyItem) return villageDataMap[getVilKey(anyItem.upkendra, anyItem.village)];
     if (fallbackList && fallbackList.length > 0) {
       const fNorm = normalizeVillageName(fallbackList[0]);
-      if (villageDataMap[fNorm]) return villageDataMap[fNorm];
+      if (upkClean && villageDataMap[getVilKey(upk, fNorm)]) return villageDataMap[getVilKey(upk, fNorm)];
+      const fItem = villageListMap.find(x => x.village === fNorm);
+      if (fItem) return villageDataMap[getVilKey(fItem.upkendra, fItem.village)];
     }
-    const subItem = villageListMap.find(x => x.upkendra === upk);
-    return subItem ? villageDataMap[subItem.village] : Object.values(villageDataMap)[0];
+    const subItem = villageListMap.find(x => cleanStr(x.upkendra) === upkClean);
+    if (subItem) return villageDataMap[getVilKey(subItem.upkendra, subItem.village)];
+    const firstVal = Object.values(villageDataMap)[0];
+    if (firstVal) return firstVal;
+    const newUpk = upk || 'भादा';
+    const newV = norm || newUpk;
+    villageListMap.push({ upkendra: newUpk, village: newV });
+    villageDataMap[getVilKey(newUpk, newV)] = {
+      upkendra: newUpk,
+      village: newV,
+      d50: 0, d51: 0, d52: 0,
+      d53: 0, d54: 0, d55: 0,
+      d56: 0, d57: 0, d58: 0,
+      d59: 0, d60: 0, d61: 0
+    };
+    return villageDataMap[getVilKey(newUpk, newV)];
   };
 
+  const addCountsToVillageObj = (vObj, cat, mCount, fCount, total) => {
+    if (!vObj || total <= 0) return;
+    if (cat === 'MPW_FN1') {
+      vObj.d50 += mCount;
+      vObj.d51 += fCount;
+      vObj.d52 += total;
+    } else if (cat === 'MPW_FN2') {
+      vObj.d53 += mCount;
+      vObj.d54 += fCount;
+      vObj.d55 += total;
+    } else if (cat === 'ANM') {
+      vObj.d56 += mCount;
+      vObj.d57 += fCount;
+      vObj.d58 += total;
+    } else if (cat === 'ASHA') {
+      vObj.d59 += mCount;
+      vObj.d60 += fCount;
+      vObj.d61 += total;
+    }
+  };
+
+  monthVillageRows.forEach(v => {
+    const meta = resolveVillageRowMeta(v, monthBsRows);
+    if (meta.cat === 'PASSIVE' || meta.total <= 0) return;
+
+    const empVillages = (meta.emp && meta.emp.villageList && meta.emp.villageList.length > 0)
+      ? meta.emp.villageList.map(normalizeVillageName)
+      : (villageListMap.filter(x => cleanStr(x.upkendra) === cleanStr(meta.upkendra)).map(x => x.village));
+
+    const vObj = findVillageObj(meta.villageName, meta.upkendra, empVillages);
+    addCountsToVillageObj(vObj, meta.cat, meta.mCount, meta.fCount, meta.total);
+  });
+
   monthBsRows.forEach(r => {
+    if (r[0] && monthVilBsIds.has(r[0])) return;
     if (isOpd(r[3], r[4], r[2], '', r[5])) return;
     const total = parseInt(r[9]) || 0;
     if (total <= 0) return;
 
     const cat = getStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
-    const emp = masterData.find(m => cleanStr(m.employeeName) === cleanStr(r[3])) || {};
-    const empVillages = (emp.villageList && emp.villageList.length > 0) 
-      ? emp.villageList.map(normalizeVillageName) 
-      : (villageListMap.filter(x => x.upkendra === r[2]).map(x => x.village));
+    if (cat === 'PASSIVE') return;
 
-    let matchingVils = monthVillageRows.filter(v => v[0] === r[0]);
-    if (matchingVils.length === 0) {
-      matchingVils = monthVillageRows.filter(v => cleanStr(v[1]) === cleanStr(r[3]) && Math.abs(new Date(v[2]) - new Date(r[1])) < 86400000);
-    }
+    const totalM = Math.floor(total * 0.52);
+    const emp = masterData.find(m => matchEmpRow(r, m)) || masterData.find(m => cleanStr(m.employeeName) === cleanStr(r[3])) || {};
+    const empVillages = (emp.villageList && emp.villageList.length > 0)
+      ? emp.villageList.map(normalizeVillageName)
+      : (villageListMap.filter(x => cleanStr(x.upkendra) === cleanStr(r[2])).map(x => x.village));
 
-    if (matchingVils.length > 0) {
-      const sumVils = matchingVils.reduce((s, v) => s + (parseInt(v[4]) || (parseInt(v[5]) || 0) + (parseInt(v[6]) || 0)), 0);
-
-      if (sumVils > 0) {
-        let allocated = 0;
-        let allocatedM = 0;
-        let allocatedF = 0;
-        const totalM = Math.floor(total * 0.52);
-        const totalF = total - totalM;
-
-        matchingVils.forEach((v, idx) => {
-          const vName = v[3];
-          const vTotalRow = parseInt(v[4]) || ((parseInt(v[5]) || 0) + (parseInt(v[6]) || 0));
-          const vMaleRow = parseInt(v[5]) || 0;
-          const vFemaleRow = parseInt(v[6]) || 0;
-
-          let vTotAlloc = 0;
-          let vMAlloc = 0;
-          let vFAlloc = 0;
-
-          if (idx === matchingVils.length - 1) {
-            vTotAlloc = total - allocated;
-            vMAlloc = Math.max(0, totalM - allocatedM);
-            vFAlloc = Math.max(0, vTotAlloc - vMAlloc);
-          } else {
-            vTotAlloc = Math.round((vTotalRow / sumVils) * total);
-            allocated += vTotAlloc;
-            vMAlloc = (vMaleRow + vFemaleRow > 0) ? Math.round((vMaleRow / (vMaleRow + vFemaleRow)) * vTotAlloc) : Math.floor(vTotAlloc * 0.52);
-            vFAlloc = vTotAlloc - vMAlloc;
-            allocatedM += vMAlloc;
-            allocatedF += vFAlloc;
-          }
-
-          const vObj = findVillageObj(vName, r[2], empVillages);
-          if (vObj) {
-            if (cat === 'MPW_FN1') { vObj.d50 += vMAlloc; vObj.d51 += vFAlloc; vObj.d52 += vTotAlloc; }
-            else if (cat === 'MPW_FN2') { vObj.d53 += vMAlloc; vObj.d54 += vFAlloc; vObj.d55 += vTotAlloc; }
-            else if (cat === 'ANM') { vObj.d56 += vMAlloc; vObj.d57 += vFAlloc; vObj.d58 += vTotAlloc; }
-            else if (cat === 'ASHA') { vObj.d59 += vMAlloc; vObj.d60 += vFAlloc; vObj.d61 += vTotAlloc; }
-          }
-        });
-      } else {
-        const share = Math.floor(total / empVillages.length);
-        let rem = total % empVillages.length;
-        empVillages.forEach(vName => {
-          const vTotAlloc = share + (rem > 0 ? 1 : 0);
-          if (rem > 0) rem--;
-          const vMAlloc = Math.floor(vTotAlloc * 0.52);
-          const vFAlloc = vTotAlloc - vMAlloc;
-          const vObj = findVillageObj(vName, r[2], empVillages);
-          if (vObj) {
-            if (cat === 'MPW_FN1') { vObj.d50 += vMAlloc; vObj.d51 += vFAlloc; vObj.d52 += vTotAlloc; }
-            else if (cat === 'MPW_FN2') { vObj.d53 += vMAlloc; vObj.d54 += vFAlloc; vObj.d55 += vTotAlloc; }
-            else if (cat === 'ANM') { vObj.d56 += vMAlloc; vObj.d57 += vFAlloc; vObj.d58 += vTotAlloc; }
-            else if (cat === 'ASHA') { vObj.d59 += vMAlloc; vObj.d60 += vFAlloc; vObj.d61 += vTotAlloc; }
-          }
-        });
+    const targets = empVillages.length > 0 ? empVillages : [villageListMap.find(x => cleanStr(x.upkendra) === cleanStr(r[2]))?.village || 'भादा'];
+    const share = Math.floor(total / targets.length);
+    let rem = total % targets.length;
+    const vTots = targets.map(() => {
+      const alloc = share + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem--;
+      return alloc;
+    });
+    const vMs = vTots.map(vt => Math.min(vt, Math.floor((totalM * vt) / total)));
+    let remM = totalM - vMs.reduce((s, x) => s + x, 0);
+    for (let i = 0; i < vTots.length && remM > 0; i++) {
+      if (vMs[i] < vTots[i]) {
+        vMs[i]++;
+        remM--;
       }
-    } else {
-      const share = Math.floor(total / empVillages.length);
-      let rem = total % empVillages.length;
-      empVillages.forEach(vName => {
-        const vTotAlloc = share + (rem > 0 ? 1 : 0);
-        if (rem > 0) rem--;
-        const vMAlloc = Math.floor(vTotAlloc * 0.52);
-        const vFAlloc = vTotAlloc - vMAlloc;
-        const vObj = findVillageObj(vName, r[2], empVillages);
-        if (vObj) {
-          if (cat === 'MPW_FN1') { vObj.d50 += vMAlloc; vObj.d51 += vFAlloc; vObj.d52 += vTotAlloc; }
-          else if (cat === 'MPW_FN2') { vObj.d53 += vMAlloc; vObj.d54 += vFAlloc; vObj.d55 += vTotAlloc; }
-          else if (cat === 'ANM') { vObj.d56 += vMAlloc; vObj.d57 += vFAlloc; vObj.d58 += vTotAlloc; }
-          else if (cat === 'ASHA') { vObj.d59 += vMAlloc; vObj.d60 += vFAlloc; vObj.d61 += vTotAlloc; }
-        }
-      });
     }
+
+    targets.forEach((vName, idx) => {
+      const vTotAlloc = vTots[idx];
+      const vMAlloc = vMs[idx];
+      const vFAlloc = vTotAlloc - vMAlloc;
+      const vObj = findVillageObj(vName, emp.upkendra || r[2], targets);
+      addCountsToVillageObj(vObj, cat, vMAlloc, vFAlloc, vTotAlloc);
+    });
   });
 
   villageListMap.forEach(item => {
-    const vObj = villageDataMap[item.village] || { d50: 0, d51: 0, d52: 0, d53: 0, d54: 0, d55: 0, d56: 0, d57: 0, d58: 0, d59: 0, d60: 0, d61: 0 };
+    const vObj = villageDataMap[getVilKey(item.upkendra, item.village)] || { d50: 0, d51: 0, d52: 0, d53: 0, d54: 0, d55: 0, d56: 0, d57: 0, d58: 0, d59: 0, d60: 0, d61: 0 };
     const d50 = vObj.d50, d51 = vObj.d51, d52 = vObj.d52;
     const d53 = vObj.d53, d54 = vObj.d54, d55 = vObj.d55;
     const d56 = vObj.d56, d57 = vObj.d57, d58 = vObj.d58;
@@ -583,9 +689,25 @@ export function generateClientSideMonthlyReportHtml(selectedMonthDisplay, {
     const empIsAsha = isAsha(emp.employeeName, emp.designation, emp.bsCode);
     if (isEmpOpd || empIsAsha) return null;
 
-    const empRows = monthBsRows.filter(r => cleanStr(r[3]) === cleanStr(emp.employeeName));
-    const totalCount = empRows.reduce((sum, r) => sum + (parseInt(r[9]) || 0), 0);
-    const entryCount = empRows.length;
+    const empVilRows = monthVillageRows.filter(v => {
+      const meta = resolveVillageRowMeta(v, monthBsRows);
+      if (emp.upkendra && meta.upkendra && cleanStr(meta.upkendra) !== cleanStr(emp.upkendra)) return false;
+      if (emp.bsCode && meta.bsCode && cleanStr(meta.bsCode).toUpperCase() === cleanStr(emp.bsCode).toUpperCase()) return true;
+      if (meta.emp && cleanStr(meta.emp.employeeName) === cleanStr(emp.employeeName)) {
+        if (!emp.upkendra || !meta.emp.upkendra || cleanStr(meta.emp.upkendra) === cleanStr(emp.upkendra)) return true;
+      }
+      return cleanStr(v[1]) === cleanStr(emp.employeeName) && (!v[7] || !emp.upkendra || cleanStr(v[7]) === cleanStr(emp.upkendra));
+    });
+    const unlinkedEmpRows = monthBsRows.filter(r => !(r[0] && monthVilBsIds.has(r[0])) && matchEmpRow(r, emp));
+
+    const vilTotal = empVilRows.reduce((sum, v) => sum + resolveVillageRowMeta(v, monthBsRows).total, 0);
+    const bsTotal = unlinkedEmpRows.reduce((sum, r) => sum + (parseInt(r[9]) || 0), 0);
+    const totalCount = vilTotal + bsTotal;
+    const distinctDatesOrIds = new Set([
+      ...empVilRows.map(v => v[0] || String(v[2])),
+      ...unlinkedEmpRows.map(r => r[0] || String(r[1]))
+    ]);
+    const entryCount = distinctDatesOrIds.size;
 
     const des = String(emp.designation || '').toLowerCase();
     let target = 40;
@@ -622,7 +744,7 @@ export function generateClientSideMonthlyReportHtml(selectedMonthDisplay, {
   const lowEmpCount = lowBsEmployees.length;
 
   const zeroVillages = villageListMap.filter(item => {
-    const vObj = villageDataMap[item.village];
+    const vObj = villageDataMap[getVilKey(item.upkendra, item.village)];
     const tot = vObj ? (vObj.d52 + vObj.d55 + vObj.d58 + vObj.d61) : 0;
     return tot === 0;
   });

@@ -381,8 +381,8 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
       }
       // 2. MPW / आरोग्य सेवक (Priority before ANM so codes like 54S1A1, 54S1A2, 54S7A1 are correctly identified as MPW)
       if (desig.includes('आरोग्य सेवक') || desig.includes('mpw') || code.startsWith('54S') || code.includes('54S') || code.includes('S')) {
-        const d = new Date(dateVal);
-        const day = d.getDate();
+        const d = parseDateSafe(dateVal);
+        const day = d ? d.getDate() : 1;
         if (day <= 15) return 'MPW_FN1';
         return 'MPW_FN2';
       }
@@ -407,8 +407,8 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
       if (empClean.startsWith('श्रीमती') || empClean.startsWith('कु.') || desig.includes('महिला') || desig.includes('स्त्री')) {
         return 'ANM';
       }
-      const d = new Date(dateVal);
-      const day = d.getDate();
+      const d = parseDateSafe(dateVal);
+      const day = d ? d.getDate() : 1;
       if (day <= 15) return 'MPW_FN1';
       return 'MPW_FN2';
     }
@@ -729,20 +729,23 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
 
     // Build unique subcenter + village list
     const villageListMap = [];
+    const hasVillageItem = (upk, normV) => villageListMap.some(x => cleanStr(x.upkendra) === cleanStr(upk) && x.village === normV);
     masterData.forEach(m => {
       (m.villageList || []).forEach(vName => {
         const normV = normalizeVillageName(vName);
-        if (normV && !normV.includes('Phc') && !villageListMap.some(x => x.upkendra === m.upkendra && x.village === normV)) {
+        if (normV && !normV.toLowerCase().includes('phc') && !normV.includes('प्रा.आ.केंद्र') && !hasVillageItem(m.upkendra, normV)) {
           villageListMap.push({ upkendra: m.upkendra, village: normV });
         }
       });
     });
 
-    // Also include any villages from villageDetails
+    // Also include any active villages from villageDetails not already present in masterData
     monthVillageRows.forEach(v => {
-      const vName = normalizeVillageName(v[3]);
-      const scName = v[7] || '';
-      if (vName && !vName.includes('Phc') && !vName.includes('प्रा.आ.केंद्र') && !villageListMap.some(x => x.village === vName)) {
+      const meta = resolveVillageRowMeta(v, monthBsRows);
+      if (meta.cat === 'PASSIVE' || meta.total <= 0) return;
+      const vName = normalizeVillageName(meta.villageName);
+      const scName = String(meta.upkendra || v[7] || '').trim();
+      if (vName && !vName.toLowerCase().includes('phc') && !vName.includes('प्रा.आ.केंद्र') && !villageListMap.some(x => x.village === vName)) {
         villageListMap.push({ upkendra: scName || 'भादा', village: vName });
       }
     });
@@ -756,10 +759,12 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
     let totG_D59 = 0, totG_D60 = 0, totG_D61 = 0;
     let totG_D62 = 0, totG_D63 = 0, totG_D64 = 0;
 
-    // Initialize map for all villages
+    const getVilKey = (upk, vName) => `${cleanStr(upk)}||${normalizeVillageName(vName)}`;
+
+    // Initialize map for all villages keyed by subcenter + village
     const villageDataMap = {};
     villageListMap.forEach(item => {
-      villageDataMap[item.village] = {
+      villageDataMap[getVilKey(item.upkendra, item.village)] = {
         upkendra: item.upkendra,
         village: item.village,
         d50: 0, d51: 0, d52: 0, // MPW FN1
@@ -771,84 +776,117 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
 
     const findVillageObj = (vName, upk, fallbackList) => {
       const norm = normalizeVillageName(vName);
-      if (villageDataMap[norm]) return villageDataMap[norm];
-      if (villageDataMap[vName]) return villageDataMap[vName];
+      const exactKey = getVilKey(upk, norm);
+      if (villageDataMap[exactKey]) return villageDataMap[exactKey];
+      const upkClean = cleanStr(upk);
       const cleanNorm = norm.replace(/[.\s]/g, '');
-      const key = Object.keys(villageDataMap).find(k => normalizeVillageName(k).replace(/[.\s]/g, '') === cleanNorm);
-      if (key) return villageDataMap[key];
+      if (upkClean) {
+        const sameUpkItem = villageListMap.find(x => cleanStr(x.upkendra) === upkClean && normalizeVillageName(x.village).replace(/[.\s]/g, '') === cleanNorm);
+        if (sameUpkItem) return villageDataMap[getVilKey(sameUpkItem.upkendra, sameUpkItem.village)];
+      }
+      const anyItem = villageListMap.find(x => x.village === norm || normalizeVillageName(x.village).replace(/[.\s]/g, '') === cleanNorm);
+      if (anyItem) return villageDataMap[getVilKey(anyItem.upkendra, anyItem.village)];
       if (fallbackList && fallbackList.length > 0) {
         const fNorm = normalizeVillageName(fallbackList[0]);
-        if (villageDataMap[fNorm]) return villageDataMap[fNorm];
+        if (upkClean && villageDataMap[getVilKey(upk, fNorm)]) return villageDataMap[getVilKey(upk, fNorm)];
+        const fItem = villageListMap.find(x => x.village === fNorm);
+        if (fItem) return villageDataMap[getVilKey(fItem.upkendra, fItem.village)];
       }
-      const subItem = villageListMap.find(x => x.upkendra === upk);
-      return subItem ? villageDataMap[subItem.village] : Object.values(villageDataMap)[0];
+      const subItem = villageListMap.find(x => cleanStr(x.upkendra) === upkClean);
+      if (subItem) return villageDataMap[getVilKey(subItem.upkendra, subItem.village)];
+      const firstVal = Object.values(villageDataMap)[0];
+      if (firstVal) return firstVal;
+      const newUpk = upk || 'भादा';
+      const newV = norm || newUpk;
+      villageListMap.push({ upkendra: newUpk, village: newV });
+      villageDataMap[getVilKey(newUpk, newV)] = {
+        upkendra: newUpk,
+        village: newV,
+        d50: 0, d51: 0, d52: 0,
+        d53: 0, d54: 0, d55: 0,
+        d56: 0, d57: 0, d58: 0,
+        d59: 0, d60: 0, d61: 0
+      };
+      return villageDataMap[getVilKey(newUpk, newV)];
     };
 
-    // Populate village-wise table directly from monthVillageRows (Village Details = Single Source of Truth)
-    if (monthVillageRows.length > 0) {
-      monthVillageRows.forEach(v => {
-        const meta = resolveVillageRowMeta(v, monthBsRows);
-        if (meta.cat === 'PASSIVE' || meta.total <= 0) return;
+    const addCountsToVillageObj = (vObj, cat, mCount, fCount, total) => {
+      if (!vObj || total <= 0) return;
+      if (cat === 'MPW_FN1') {
+        vObj.d50 += mCount;
+        vObj.d51 += fCount;
+        vObj.d52 += total;
+      } else if (cat === 'MPW_FN2') {
+        vObj.d53 += mCount;
+        vObj.d54 += fCount;
+        vObj.d55 += total;
+      } else if (cat === 'ANM') {
+        vObj.d56 += mCount;
+        vObj.d57 += fCount;
+        vObj.d58 += total;
+      } else if (cat === 'ASHA') {
+        vObj.d59 += mCount;
+        vObj.d60 += fCount;
+        vObj.d61 += total;
+      }
+    };
 
-        const empVillages = (meta.emp && meta.emp.villageList && meta.emp.villageList.length > 0)
-          ? meta.emp.villageList.map(normalizeVillageName)
-          : (villageListMap.filter(x => x.upkendra === meta.upkendra).map(x => x.village));
+    // Populate village-wise table from monthVillageRows + any unlinked monthBsRows (exact 1:1 parity with Section 2)
+    monthVillageRows.forEach(v => {
+      const meta = resolveVillageRowMeta(v, monthBsRows);
+      if (meta.cat === 'PASSIVE' || meta.total <= 0) return;
 
-        const vObj = findVillageObj(meta.villageName, meta.upkendra, empVillages);
-        if (vObj) {
-          if (meta.cat === 'MPW_FN1') {
-            vObj.d50 += meta.mCount;
-            vObj.d51 += meta.fCount;
-            vObj.d52 += meta.total;
-          } else if (meta.cat === 'MPW_FN2') {
-            vObj.d53 += meta.mCount;
-            vObj.d54 += meta.fCount;
-            vObj.d55 += meta.total;
-          } else if (meta.cat === 'ANM') {
-            vObj.d56 += meta.mCount;
-            vObj.d57 += meta.fCount;
-            vObj.d58 += meta.total;
-          } else if (meta.cat === 'ASHA') {
-            vObj.d59 += meta.mCount;
-            vObj.d60 += meta.fCount;
-            vObj.d61 += meta.total;
-          }
+      const empVillages = (meta.emp && meta.emp.villageList && meta.emp.villageList.length > 0)
+        ? meta.emp.villageList.map(normalizeVillageName)
+        : (villageListMap.filter(x => cleanStr(x.upkendra) === cleanStr(meta.upkendra)).map(x => x.village));
+
+      const vObj = findVillageObj(meta.villageName, meta.upkendra, empVillages);
+      addCountsToVillageObj(vObj, meta.cat, meta.mCount, meta.fCount, meta.total);
+    });
+
+    monthBsRows.forEach(r => {
+      if (r[0] && monthVilBsIds.has(r[0])) return;
+      if (isOpd(r[3], r[4], r[2], '', r[5])) return;
+      const total = parseInt(r[9]) || 0;
+      if (total <= 0) return;
+
+      const cat = getStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
+      if (cat === 'PASSIVE') return;
+
+      const totalM = Math.floor(total * 0.52);
+      const emp = masterData.find(m => matchEmpRow(r, m)) || masterData.find(m => cleanStr(m.employeeName) === cleanStr(r[3])) || {};
+      const empVillages = (emp.villageList && emp.villageList.length > 0)
+        ? emp.villageList.map(normalizeVillageName)
+        : (villageListMap.filter(x => cleanStr(x.upkendra) === cleanStr(r[2])).map(x => x.village));
+
+      const targets = empVillages.length > 0 ? empVillages : [villageListMap.find(x => cleanStr(x.upkendra) === cleanStr(r[2]))?.village || 'भादा'];
+      const share = Math.floor(total / targets.length);
+      let rem = total % targets.length;
+      const vTots = targets.map(() => {
+        const alloc = share + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem--;
+        return alloc;
+      });
+      const vMs = vTots.map(vt => Math.min(vt, Math.floor((totalM * vt) / total)));
+      let remM = totalM - vMs.reduce((s, x) => s + x, 0);
+      for (let i = 0; i < vTots.length && remM > 0; i++) {
+        if (vMs[i] < vTots[i]) {
+          vMs[i]++;
+          remM--;
         }
-      });
-    } else {
-      // Fallback to monthBsRows only when monthVillageRows has no entries
-      monthBsRows.forEach(r => {
-        if (isOpd(r[3], r[4], r[2], '', r[5])) return;
-        const total = parseInt(r[9]) || 0;
-        if (total <= 0) return;
+      }
 
-        const cat = getStaffCategory(r[3], r[4], r[2], '', r[5], r[1]);
-        const emp = masterData.find(m => matchEmpRow(r, m)) || masterData.find(m => cleanStr(m.employeeName) === cleanStr(r[3])) || {};
-        const empVillages = (emp.villageList && emp.villageList.length > 0)
-          ? emp.villageList.map(normalizeVillageName)
-          : (villageListMap.filter(x => x.upkendra === r[2]).map(x => x.village));
-
-        const targets = empVillages.length > 0 ? empVillages : [villageListMap.find(x => x.upkendra === r[2])?.village || 'भादा'];
-        const share = Math.floor(total / targets.length);
-        let rem = total % targets.length;
-        targets.forEach(vName => {
-          const vTotAlloc = share + (rem > 0 ? 1 : 0);
-          if (rem > 0) rem--;
-          const vMAlloc = Math.floor(vTotAlloc * 0.52);
-          const vFAlloc = vTotAlloc - vMAlloc;
-          const vObj = findVillageObj(vName, r[2], targets);
-          if (vObj) {
-            if (cat === 'MPW_FN1') { vObj.d50 += vMAlloc; vObj.d51 += vFAlloc; vObj.d52 += vTotAlloc; }
-            else if (cat === 'MPW_FN2') { vObj.d53 += vMAlloc; vObj.d54 += vFAlloc; vObj.d55 += vTotAlloc; }
-            else if (cat === 'ANM') { vObj.d56 += vMAlloc; vObj.d57 += vFAlloc; vObj.d58 += vTotAlloc; }
-            else if (cat === 'ASHA') { vObj.d59 += vMAlloc; vObj.d60 += vFAlloc; vObj.d61 += vTotAlloc; }
-          }
-        });
+      targets.forEach((vName, idx) => {
+        const vTotAlloc = vTots[idx];
+        const vMAlloc = vMs[idx];
+        const vFAlloc = vTotAlloc - vMAlloc;
+        const vObj = findVillageObj(vName, emp.upkendra || r[2], targets);
+        addCountsToVillageObj(vObj, cat, vMAlloc, vFAlloc, vTotAlloc);
       });
-    }
+    });
 
     villageListMap.forEach(item => {
-      const vObj = villageDataMap[item.village] || { d50: 0, d51: 0, d52: 0, d53: 0, d54: 0, d55: 0, d56: 0, d57: 0, d58: 0, d59: 0, d60: 0, d61: 0 };
+      const vObj = villageDataMap[getVilKey(item.upkendra, item.village)] || { d50: 0, d51: 0, d52: 0, d53: 0, d54: 0, d55: 0, d56: 0, d57: 0, d58: 0, d59: 0, d60: 0, d61: 0 };
       const d50 = vObj.d50, d51 = vObj.d51, d52 = vObj.d52;
       const d53 = vObj.d53, d54 = vObj.d54, d55 = vObj.d55;
       const d56 = vObj.d56, d57 = vObj.d57, d58 = vObj.d58;
@@ -894,30 +932,25 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
       const empIsAsha = isAsha(emp.employeeName, emp.designation, emp.bsCode);
       if (isEmpOpd || empIsAsha) return null;
 
-      let totalCount = 0;
-      let entryCount = 0;
+      const empVilRows = monthVillageRows.filter(v => {
+        const meta = resolveVillageRowMeta(v, monthBsRows);
+        if (emp.upkendra && meta.upkendra && cleanStr(meta.upkendra) !== cleanStr(emp.upkendra)) return false;
+        if (emp.bsCode && meta.bsCode && cleanStr(meta.bsCode).toUpperCase() === cleanStr(emp.bsCode).toUpperCase()) return true;
+        if (meta.emp && cleanStr(meta.emp.employeeName) === cleanStr(emp.employeeName)) {
+          if (!emp.upkendra || !meta.emp.upkendra || cleanStr(meta.emp.upkendra) === cleanStr(emp.upkendra)) return true;
+        }
+        return cleanStr(v[1]) === cleanStr(emp.employeeName) && (!v[7] || !emp.upkendra || cleanStr(v[7]) === cleanStr(emp.upkendra));
+      });
+      const unlinkedEmpRows = monthBsRows.filter(r => !(r[0] && monthVilBsIds.has(r[0])) && matchEmpRow(r, emp));
 
-      if (monthVillageRows.length > 0) {
-        const empVilRows = monthVillageRows.filter(v => {
-          const meta = resolveVillageRowMeta(v, monthBsRows);
-          if (emp.upkendra && meta.upkendra && cleanStr(meta.upkendra) !== cleanStr(emp.upkendra)) return false;
-          if (emp.bsCode && meta.bsCode && cleanStr(meta.bsCode).toUpperCase() === cleanStr(emp.bsCode).toUpperCase()) return true;
-          if (meta.emp && cleanStr(meta.emp.employeeName) === cleanStr(emp.employeeName)) {
-            if (!emp.upkendra || !meta.emp.upkendra || cleanStr(meta.emp.upkendra) === cleanStr(emp.upkendra)) return true;
-          }
-          return cleanStr(v[1]) === cleanStr(emp.employeeName) && (!v[7] || !emp.upkendra || cleanStr(v[7]) === cleanStr(emp.upkendra));
-        });
-        totalCount = empVilRows.reduce((sum, v) => {
-          const meta = resolveVillageRowMeta(v, monthBsRows);
-          return sum + meta.total;
-        }, 0);
-        const distinctDatesOrIds = new Set(empVilRows.map(v => v[0] || String(v[2])));
-        entryCount = distinctDatesOrIds.size;
-      } else {
-        const empRows = monthBsRows.filter(r => matchEmpRow(r, emp));
-        totalCount = empRows.reduce((sum, r) => sum + (parseInt(r[9]) || 0), 0);
-        entryCount = empRows.length;
-      }
+      const vilTotal = empVilRows.reduce((sum, v) => sum + resolveVillageRowMeta(v, monthBsRows).total, 0);
+      const bsTotal = unlinkedEmpRows.reduce((sum, r) => sum + (parseInt(r[9]) || 0), 0);
+      const totalCount = vilTotal + bsTotal;
+      const distinctDatesOrIds = new Set([
+        ...empVilRows.map(v => v[0] || String(v[2])),
+        ...unlinkedEmpRows.map(r => r[0] || String(r[1]))
+      ]);
+      const entryCount = distinctDatesOrIds.size;
 
       // Monthly Target based on designation: MPW=50, ANM=40
       const des = String(emp.designation || '').toLowerCase();
@@ -956,7 +989,7 @@ export function generateMonthlyReportWebApp(selectedMonthDisplay) {
 
     // Zero collection villages
     const zeroVillages = villageListMap.filter(item => {
-      const vObj = villageDataMap[item.village];
+      const vObj = villageDataMap[getVilKey(item.upkendra, item.village)];
       const tot = vObj ? (vObj.d52 + vObj.d55 + vObj.d58 + vObj.d61) : 0;
       return tot === 0;
     });
@@ -2490,6 +2523,9 @@ export function generateEmployeeNoticesWebApp(selectedMonthDisplay, selectedEmpN
     const noticeDate = formatDateDisplay(new Date());
     let noticesHtml = '';
 
+    const _noticeYrMatch = String(selectedMonthDisplay || '').replace(/[०-९]/g, d => String('०१२३४५६७८९'.indexOf(d))).match(/\b(20\d{2})\b/);
+    const _noticeYrDev = String(_noticeYrMatch ? _noticeYrMatch[1] : new Date().getFullYear()).replace(/[0-9]/g, d => '०१२३४५६७८९'[parseInt(d, 10)] || d);
+
     list.forEach((e, idx) => {
       noticesHtml += `
         <div style="padding:20px; border:1px solid #000; border-radius:6px; margin-bottom:30px; page-break-inside:avoid;">
@@ -2499,7 +2535,7 @@ export function generateEmployeeNoticesWebApp(selectedMonthDisplay, selectedEmpN
           </div>
           
           <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:bold; margin-bottom:15px;">
-            <span>जा.क्र. प्रआकेभा/मलेरिया/२०२६/नोटीस-${idx + 1}</span>
+            <span>जा.क्र. प्रआकेभा/मलेरिया/${_noticeYrDev}/नोटीस-${idx + 1}</span>
             <span>दिनांक: ${noticeDate}</span>
           </div>
 
@@ -2666,12 +2702,14 @@ export function getEmployeeVillageMonthlyData(selectedMonthDisplay, filterUpkend
     const cleanStr = s => String(s || '').trim().toLowerCase();
     const cleanNorm = s => String(s || '').replace(/[\s\.\-_]/g, '').toLowerCase();
 
-    const monthObj = monthMaster.find(m => cleanStr(m.name) === cleanStr(selectedMonthDisplay)) || monthMaster[monthMaster.length - 1];
+    const _nowEv = new Date();
+    const resolvedEv = resolveMonthEntry(selectedMonthDisplay) || resolveMonthEntry(`${_nowEv.getFullYear()}-${_nowEv.getMonth() + 1}`) || resolveMonthEntry(monthMaster[0]?.name);
+    const monthObj = (resolvedEv && resolvedEv.monthObj) || monthMaster.find(m => cleanStr(m.name) === cleanStr(selectedMonthDisplay)) || monthMaster[monthMaster.length - 1];
     const monthName = monthObj ? monthObj.name : selectedMonthDisplay;
 
-    const dStart = monthObj && monthObj.f1Start ? new Date(monthObj.f1Start) : new Date(2026, 8, 1);
-    const dEnd = monthObj && monthObj.f2End ? new Date(monthObj.f2End) : new Date(2026, 8, 30, 23, 59, 59);
-    const f1End = monthObj && monthObj.f1End ? new Date(monthObj.f1End) : new Date(2026, 8, 15, 23, 59, 59);
+    const dStart = (resolvedEv && resolvedEv.startDate) || (monthObj && monthObj.f1Start ? new Date(monthObj.f1Start) : new Date(_nowEv.getFullYear(), _nowEv.getMonth(), 1));
+    const dEnd = (resolvedEv && resolvedEv.endDate) || (monthObj && monthObj.f2End ? new Date(monthObj.f2End) : new Date(_nowEv.getFullYear(), _nowEv.getMonth() + 1, 0, 23, 59, 59));
+    const f1End = (monthObj && monthObj.f1End) ? new Date(monthObj.f1End) : new Date(dStart.getFullYear(), dStart.getMonth(), 15, 23, 59, 59);
 
     const isAllSc = !filterUpkendra || filterUpkendra === 'All' || filterUpkendra === 'सर्व' || filterUpkendra === 'सर्व उपकेंद्र';
     const isAllEmp = !filterEmployee || filterEmployee === 'All' || filterEmployee === 'सर्व' || filterEmployee === 'सर्व कर्मचारी';
@@ -3551,32 +3589,37 @@ export function getVillageDatewiseBloodSampleData(selectedMonthDisplay, upkendra
     const cleanStr = s => String(s || '').trim();
     const cleanNorm = s => String(s || '').replace(/[\s\.\-_]/g, '').toLowerCase();
 
-    // 1. Identify Month and Year
-    let monthObj = monthMaster.find(m => cleanStr(m.name) === cleanStr(selectedMonthDisplay));
-    if (!monthObj && selectedMonthDisplay) {
-      monthObj = monthMaster.find(m => cleanNorm(m.name) === cleanNorm(selectedMonthDisplay));
-    }
-    if (!monthObj) {
-      monthObj = monthMaster[monthMaster.length - 1] || { name: 'सप्टेंबर २०२६', f1Start: '2026-09-01T00:00:00.000Z' };
-    }
+    // 1. Identify Month and Year cleanly across 2025/2026/2027+
+    const _nowVbs = new Date();
+    const resolvedVbs = resolveMonthEntry(selectedMonthDisplay)
+      || resolveMonthEntry(`${_nowVbs.getFullYear()}-${_nowVbs.getMonth() + 1}`)
+      || resolveMonthEntry(monthMaster[monthMaster.length - 1]?.name);
+    let monthObj = (resolvedVbs && resolvedVbs.monthObj)
+      || monthMaster.find(m => cleanStr(m.name) === cleanStr(selectedMonthDisplay))
+      || monthMaster.find(m => cleanNorm(m.name) === cleanNorm(selectedMonthDisplay))
+      || monthMaster[monthMaster.length - 1]
+      || { name: 'जानेवारी २०२७', f1Start: '2027-01-01T00:00:00.000Z' };
 
-    const monthName = monthObj.name || selectedMonthDisplay || 'सप्टेंबर २०२६';
-    let targetYear = 2026;
-    let targetMonthIdx = 8; // default September (0-indexed)
+    const monthName = monthObj.name || selectedMonthDisplay || 'जानेवारी २०२७';
+    let targetYear = resolvedVbs ? resolvedVbs.year : _nowVbs.getFullYear();
+    let targetMonthIdx = resolvedVbs ? resolvedVbs.monthIndex : _nowVbs.getMonth();
 
-    if (monthObj.f1Start) {
-      const d = new Date(monthObj.f1Start);
-      if (!isNaN(d.getTime())) {
-        targetYear = d.getFullYear();
-        targetMonthIdx = d.getMonth();
-      }
-    } else {
-      const yearMatch = monthName.match(/20\d\d/);
-      if (yearMatch) targetYear = parseInt(yearMatch[0], 10);
-      for (const [mName, mIdx] of Object.entries(MARATHI_MONTHS_MAP)) {
-        if (monthName.includes(mName)) {
-          targetMonthIdx = mIdx;
-          break;
+    if (!resolvedVbs) {
+      if (monthObj.f1Start) {
+        const d = new Date(monthObj.f1Start);
+        if (!isNaN(d.getTime())) {
+          targetYear = d.getFullYear();
+          targetMonthIdx = d.getMonth();
+        }
+      } else {
+        const asciiMonthName = String(monthName || '').replace(/[०-९]/g, d => String('०१२३४५६७८९'.indexOf(d)));
+        const yearMatch = asciiMonthName.match(/20\d\d/);
+        if (yearMatch) targetYear = parseInt(yearMatch[0], 10);
+        for (const [mName, mIdx] of Object.entries(MARATHI_MONTHS_MAP)) {
+          if (monthName.includes(mName)) {
+            targetMonthIdx = mIdx;
+            break;
+          }
         }
       }
     }
