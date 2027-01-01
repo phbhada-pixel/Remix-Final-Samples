@@ -614,23 +614,31 @@ export function mapSampleDispatchToDb(s) {
 export function mapDbToSampleDispatch(d) {
   const sampleId = d.sample_id || d.id || '';
   const history = Array.isArray(d.history) ? d.history : [];
-  const testType = String(sampleId).toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+  const upperSampleId = String(sampleId).toUpperCase();
+  const testType = upperSampleId.startsWith('BP-')
+    ? 'BP'
+    : (upperSampleId.startsWith('CHEM-') ? 'CHEM' : 'BIO');
   let chemicalData = null;
+  let bleachingData = null;
   for (let i = history.length - 1; i >= 0; i--) {
     const h = history[i];
-    if (h && h.chemicalData && typeof h.chemicalData === 'object') {
+    if (!chemicalData && h && h.chemicalData && typeof h.chemicalData === 'object') {
       chemicalData = h.chemicalData;
-      break;
     }
+    if (!bleachingData && h && h.bleachingData && typeof h.bleachingData === 'object') {
+      bleachingData = { ...h.bleachingData };
+    }
+    if (chemicalData && bleachingData) break;
   }
   return {
     sampleId,
     testType,
     chemicalData,
+    bleachingData,
     sourceId: d.source_id || '',
     sourceCode: d.source_code || '',
     subcenter: d.subcenter || '',
-    gramPanchayat: d.gram_panchayat || '',
+    gramPanchayat: d.gram_panchayat || (bleachingData && bleachingData.gramPanchayat) || '',
     village: d.village || '',
     sourceName: d.source_name || '',
     sourceType: d.source_type || '',

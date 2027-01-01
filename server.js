@@ -123,6 +123,8 @@ import {
   toggleWaterSourceStatus,
   deleteWaterSource,
   dispatchWaterSamples,
+  dispatchBleachingPowderSamples,
+  updateBleachingPowderResult,
   getDispatchedSamples,
   updateLabResults,
   replaceNwbdcpReportCopy,
@@ -3033,6 +3035,37 @@ app.post('/api/nwbdcp/import-historical-samples', async (req, res) => {
   }
 });
 
+// 7b. Bleaching Powder Samples Dispatch & Result Endpoints (Isolated testType=BP)
+app.post('/api/nwbdcp/bleaching-dispatch', async (req, res) => {
+  try {
+    const result = dispatchBleachingPowderSamples(req.body || {}, req.body?.user || 'Web User');
+    if (result.success && Array.isArray(result.samples) && result.samples.length > 0) {
+      const sbRes = await syncSampleDispatchesToSupabase(result.samples);
+      if (!sbRes.success) return res.status(500).json(sbRes);
+      const lastLog = nwbdcpAuditLogs[nwbdcpAuditLogs.length - 1];
+      if (lastLog) await syncAuditLogToSupabase(lastLog);
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/nwbdcp/bleaching-result', async (req, res) => {
+  try {
+    const result = updateBleachingPowderResult(req.body || {}, req.body?.user || 'Web User');
+    if (result.success && result.sample) {
+      const sbRes = await syncSampleDispatchesToSupabase([result.sample]);
+      if (!sbRes.success) return res.status(500).json(sbRes);
+      const lastLog = nwbdcpAuditLogs[nwbdcpAuditLogs.length - 1];
+      if (lastLog) await syncAuditLogToSupabase(lastLog);
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // 8. Export NWBDCP Water Sources (.xlsx / .csv)
 app.get('/api/export/nwbdcp-water-sources.xlsx', (req, res) => {
   try {
@@ -3047,11 +3080,14 @@ app.get('/api/export/nwbdcp-water-sources.xlsx', (req, res) => {
   }
 });
 
-// 9. Export NWBDCP Sample Dispatch & Results (.xlsx / .csv) — supports testType=BIO|CHEM
+// 9. Export NWBDCP Sample Dispatch & Results (.xlsx / .csv) — supports testType=BIO|CHEM|BP
 app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
   try {
-    const isChem = String(req.query.testType || '').trim().toUpperCase() === 'CHEM';
-    const rawSamples = getDispatchedSamples({ ...req.query, testType: isChem ? 'CHEM' : 'BIO' });
+    const rawType = String(req.query.testType || '').trim().toUpperCase();
+    const isBp = rawType === 'BP' || rawType === 'BLEACHING';
+    const isChem = !isBp && rawType === 'CHEM';
+    const mode = isBp ? 'BP' : (isChem ? 'CHEM' : 'BIO');
+    const rawSamples = getDispatchedSamples({ ...req.query, testType: mode });
     const byDate = {};
     rawSamples.forEach(s => {
       const dKey = String(s.dispatchDate || '').trim().slice(0, 10) || 'अज्ञात';
@@ -3067,9 +3103,70 @@ app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
         if (srA && srB && srA !== srB) return srA - srB;
         return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
       });
-      const prefix = isChem ? 'CHEM-' : 'B-';
+      const prefix = isBp ? 'BP-' : (isChem ? 'CHEM-' : 'B-');
       group.forEach((s, idx) => samples.push({ ...s, _batchCode: `${prefix}${dKey.replace(/-/g, '')}`, _srNo: s.dispatchSrNo || (idx + 1) }));
     });
+
+    if (isBp) {
+      const bpHeaders = [
+        "बॅच कोड (Batch Code)",
+        "अ.क्र. (Sr No)",
+        "नमुना आयडी (Sample ID)",
+        "उपकेंद्र (Subcenter)",
+        "ग्रामपंचायत (Grampanchayat)",
+        "संकलन दिनांक (Date of Collection)",
+        "पाठवणी दिनांक (Date of Sent)",
+        "कंपनीचे नाव (Company Name)",
+        "ब्रँडचे नाव (Brand Name)",
+        "बॅच क्र. (Batch No.)",
+        "MFD",
+        "EXP",
+        "प्रयोगशाळा (Lab Name)",
+        "अहवाल दिनांक (Report Date)",
+        "प्रयोगशाळा जा.क्र. (Lab Ref No)",
+        "% क्लोरीन आढळले (% Chlorine Found)",
+        "निकाल (योग्य / अयोग्य)",
+        "स्थिती (Status)",
+        "अपलोड अहवाल फाईल (Report File)",
+        "अपलोड अहवाल लिंक (Report URL)",
+        "शेरा (Remarks)"
+      ];
+      const bpRows = samples.map(s => {
+        const bd = s.bleachingData || {};
+        return [
+          s._batchCode || '',
+          s._srNo || '',
+          s.sampleId || '',
+          s.subcenter || bd.subcenter || '',
+          s.gramPanchayat || bd.gramPanchayat || s.village || '',
+          s.collectionDate || '',
+          s.dispatchDate || '',
+          bd.companyName || '',
+          bd.brandName || '',
+          bd.batchNo || s.sourceCode || '',
+          bd.mfdDate || '',
+          bd.expDate || '',
+          s.labName || '',
+          s.reportReceivedDate || '',
+          s.labRefNo || '',
+          bd.chlorinePercent !== null && bd.chlorinePercent !== undefined ? bd.chlorinePercent : '',
+          s.result || '',
+          s.status || '',
+          s.reportFileName || '',
+          s.reportFileUrl || '',
+          s.labRemarks || s.remarks || ''
+        ];
+      });
+      return sendExportData(
+        req,
+        res,
+        `phc_bhada_bleaching_powder_samples_${new Date().toISOString().slice(0, 10)}`,
+        bpHeaders,
+        bpRows,
+        'Bleaching_Powder_Register'
+      );
+    }
+
     const headers = [
       "बॅच क्र. (Batch Code)",
       "पाठवणी दिनांक (Dispatch Date)",

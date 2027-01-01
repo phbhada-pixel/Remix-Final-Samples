@@ -3678,20 +3678,29 @@
 
   function normalizeSampleTestType(rawType) {
     const s = String(rawType || '').trim().toUpperCase();
+    if (s === 'BP' || s === 'BLEACHING' || s === 'BLEACHING_POWDER' || s === 'TCL' || s === 'ब्लीचिंग') return 'BP';
     return (s === 'CHEM' || s === 'CHEMICAL' || s === 'रासायनिक') ? 'CHEM' : 'BIO';
   }
 
   function getSampleTestType(sampleOrId) {
     if (!sampleOrId) return 'BIO';
-    if (typeof sampleOrId === 'string') return sampleOrId.trim().toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+    if (typeof sampleOrId === 'string') {
+      const u = sampleOrId.trim().toUpperCase();
+      if (u.startsWith('BP-')) return 'BP';
+      return u.startsWith('CHEM-') ? 'CHEM' : 'BIO';
+    }
     if (sampleOrId.testType) return normalizeSampleTestType(sampleOrId.testType);
-    return String(sampleOrId.sampleId || sampleOrId.originalSampleId || '').trim().toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+    const idStr = String(sampleOrId.sampleId || sampleOrId.originalSampleId || '').trim().toUpperCase();
+    if (idStr.startsWith('BP-')) return 'BP';
+    return idStr.startsWith('CHEM-') ? 'CHEM' : 'BIO';
   }
 
   function generateUniqueSampleId(sampleDispatches, dispatchDateStr, testType = 'BIO') {
     const cleanDate = String(dispatchDateStr || new Date().toISOString().slice(0, 10)).replace(/-/g, '').slice(0, 8);
     const mode = normalizeSampleTestType(testType);
-    const prefix = mode === 'CHEM' ? `CHEM-${cleanDate}-` : `NWBDCP-${cleanDate}-`;
+    const prefix = mode === 'BP'
+      ? `BP-${cleanDate}-`
+      : (mode === 'CHEM' ? `CHEM-${cleanDate}-` : `NWBDCP-${cleanDate}-`);
     let maxSeq = 0;
     (sampleDispatches || []).forEach(d => {
       if (d.sampleId && d.sampleId.startsWith(prefix)) {

@@ -37,8 +37,14 @@ export const CHEMICAL_RESULTS = {
   CAT_C: "पिण्यास अयोग्य (श्रेणी C)"
 };
 
+export const BLEACHING_RESULTS = {
+  FIT: "योग्य",
+  UNFIT: "अयोग्य"
+};
+
 export function normalizeSampleTestType(rawType) {
   const s = String(rawType || '').trim().toUpperCase();
+  if (s === 'BP' || s === 'BLEACHING' || s === 'BLEACHING_POWDER' || s === 'TCL' || s === 'ब्लीचिंग') return 'BP';
   if (s === 'CHEM' || s === 'CHEMICAL' || s === 'रासायनिक') return 'CHEM';
   return 'BIO';
 }
@@ -46,10 +52,14 @@ export function normalizeSampleTestType(rawType) {
 export function getSampleTestType(sampleOrId) {
   if (!sampleOrId) return 'BIO';
   if (typeof sampleOrId === 'string') {
-    return sampleOrId.trim().toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+    const u = sampleOrId.trim().toUpperCase();
+    if (u.startsWith('BP-')) return 'BP';
+    return u.startsWith('CHEM-') ? 'CHEM' : 'BIO';
   }
   if (sampleOrId.testType) return normalizeSampleTestType(sampleOrId.testType);
-  return String(sampleOrId.sampleId || sampleOrId.originalSampleId || '').trim().toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+  const idStr = String(sampleOrId.sampleId || sampleOrId.originalSampleId || '').trim().toUpperCase();
+  if (idStr.startsWith('BP-')) return 'BP';
+  return idStr.startsWith('CHEM-') ? 'CHEM' : 'BIO';
 }
 
 // In-Memory Data Collections for NWBDCP
@@ -343,11 +353,13 @@ export function deleteWaterSource(sourceId, user = "System") {
   return { success: false, message: "हटवताना त्रुटी आली." };
 }
 
-// Generate Unique Collision-Safe Sample ID (separate prefixes for BIO vs CHEM)
+// Generate Unique Collision-Safe Sample ID (separate prefixes for BIO vs CHEM vs BP)
 export function generateUniqueSampleId(dispatchDateStr, testType = 'BIO') {
   const cleanDate = (dispatchDateStr || new Date().toISOString().slice(0, 10)).replace(/-/g, '');
   const mode = normalizeSampleTestType(testType);
-  const prefix = mode === 'CHEM' ? `CHEM-${cleanDate}-` : `NWBDCP-${cleanDate}-`;
+  const prefix = mode === 'BP'
+    ? `BP-${cleanDate}-`
+    : (mode === 'CHEM' ? `CHEM-${cleanDate}-` : `NWBDCP-${cleanDate}-`);
   
   // Find highest existing sequence for this date and testType
   const existingForDate = nwbdcpSampleDispatches.filter(d => d.sampleId && d.sampleId.startsWith(prefix));
@@ -1261,3 +1273,246 @@ export function importHistoricalWaterSamples(samplesArray = [], user = "System")
     message: `✅ ${validRecords.length} जुने पाणी नमुने यशस्वीरित्या सिस्टीममध्ये सेव्ह झाले! (${duplicateRecords.length} दुबार व ${invalidRecords.length} अवैध नोंदी वगळल्या)`
   };
 }
+
+// =========================================================================
+// 8. BLEACHING POWDER SAMPLES (TCL) WORKFLOW (ISOLATED testType = 'BP')
+// =========================================================================
+function normalizeBleachingEntry(raw = {}) {
+  const subcenter = String(raw.subcenter || '').trim();
+  const gramPanchayat = String(raw.gramPanchayat || '').trim();
+  const collectionDate = String(raw.collectionDate || '').trim().slice(0, 10);
+  const dispatchDate = String(raw.dispatchDate || raw.sentDate || '').trim().slice(0, 10);
+  const companyName = String(raw.companyName || '').trim();
+  const brandName = String(raw.brandName || '').trim();
+  const batchNo = String(raw.batchNo || '').trim();
+  const mfdDate = String(raw.mfdDate || raw.mfd || '').trim();
+  const expDate = String(raw.expDate || raw.exp || '').trim();
+  const labName = String(raw.labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर').trim();
+  const dispatchedBy = String(raw.dispatchedBy || 'वैद्यकीय अधिकारी, प्रा.आ.केंद्र भादा').trim();
+  const remarks = String(raw.remarks || '').trim();
+  return { subcenter, gramPanchayat, collectionDate, dispatchDate, companyName, brandName, batchNo, mfdDate, expDate, labName, dispatchedBy, remarks };
+}
+
+export function dispatchBleachingPowderSamples(payload, user = "System") {
+  const items = Array.isArray(payload?.samples) && payload.samples.length > 0
+    ? payload.samples
+    : [payload || {}];
+
+  const createdRecords = [];
+  const skippedDuplicates = [];
+  const norm = (val) => String(val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+  for (const rawItem of items) {
+    const entry = normalizeBleachingEntry(rawItem);
+    if (!entry.subcenter) return { success: false, message: "⚠️ कृपया उपकेंद्र (Subcenter) निवडा." };
+    if (!entry.gramPanchayat) return { success: false, message: "⚠️ कृपया ग्रामपंचायत (Grampanchayat) प्रविष्ट करा." };
+    if (!entry.collectionDate) return { success: false, message: "⚠️ कृपया नमुना संकलन दिनांक (Date of Collection) निवडा." };
+    if (!entry.dispatchDate) return { success: false, message: "⚠️ कृपया पाठवणी दिनांक (Date of Sent) निवडा." };
+    if (entry.dispatchDate < entry.collectionDate) {
+      return { success: false, message: "⚠️ पाठवणी दिनांक संकलन दिनांकापेक्षा आधीचा असू शकत नाही." };
+    }
+    if (!entry.companyName) return { success: false, message: "⚠️ कृपया कंपनीचे नाव (Company Name) प्रविष्ट करा." };
+    if (!entry.brandName) return { success: false, message: "⚠️ कृपया ब्रँडचे नाव (Brand Name) प्रविष्ट करा." };
+    if (!entry.batchNo) return { success: false, message: "⚠️ कृपया बॅच क्रमांक (Batch No.) प्रविष्ट करा." };
+    if (entry.mfdDate && entry.expDate && entry.expDate < entry.mfdDate) {
+      return { success: false, message: "⚠️ EXP दिनांक MFD दिनांकापेक्षा आधीचा असू शकत नाही." };
+    }
+
+    const dup = nwbdcpSampleDispatches.find(d => {
+      if (getSampleTestType(d) !== 'BP') return false;
+      if (String(d.dispatchDate || '').slice(0, 10) !== entry.dispatchDate) return false;
+      const bd = d.bleachingData || {};
+      return norm(d.subcenter) === norm(entry.subcenter) &&
+        norm(d.gramPanchayat || bd.gramPanchayat) === norm(entry.gramPanchayat) &&
+        norm(bd.batchNo || d.sourceCode) === norm(entry.batchNo);
+    });
+
+    if (dup) {
+      skippedDuplicates.push({
+        subcenter: entry.subcenter,
+        gramPanchayat: entry.gramPanchayat,
+        batchNo: entry.batchNo,
+        existingSampleId: dup.sampleId || ''
+      });
+      continue;
+    }
+
+    const existingForDate = nwbdcpSampleDispatches.filter(d =>
+      String(d.dispatchDate || '').slice(0, 10) === entry.dispatchDate && getSampleTestType(d) === 'BP'
+    );
+    let maxSrNo = 0;
+    existingForDate.forEach(d => {
+      const sNo = parseInt(d.dispatchSrNo, 10);
+      if (!isNaN(sNo) && sNo > maxSrNo) maxSrNo = sNo;
+    });
+    const nextSrNo = maxSrNo + 1;
+    const sampleId = generateUniqueSampleId(entry.dispatchDate, 'BP');
+    const bleachingData = {
+      subcenter: entry.subcenter,
+      gramPanchayat: entry.gramPanchayat,
+      companyName: entry.companyName,
+      brandName: entry.brandName,
+      batchNo: entry.batchNo,
+      mfdDate: entry.mfdDate,
+      expDate: entry.expDate,
+      chlorinePercent: null,
+      result: SAMPLE_STATUSES.AWAITED
+    };
+
+    const record = {
+      sampleId,
+      testType: 'BP',
+      dispatchSrNo: nextSrNo,
+      sourceId: `BP_${entry.batchNo.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)}`,
+      sourceCode: entry.batchNo,
+      subcenter: entry.subcenter,
+      gramPanchayat: entry.gramPanchayat,
+      village: entry.gramPanchayat,
+      sourceName: `${entry.companyName} — ${entry.brandName}`,
+      sourceType: 'ब्लीचिंग पावडर (TCL)',
+      ownership: 'शासकीय',
+      location: `बॅच: ${entry.batchNo}`,
+      collectionDate: entry.collectionDate,
+      dispatchDate: entry.dispatchDate,
+      labName: entry.labName,
+      dispatchedBy: entry.dispatchedBy,
+      remarks: entry.remarks,
+      status: SAMPLE_STATUSES.DISPATCHED,
+      result: SAMPLE_STATUSES.AWAITED,
+      reportReceivedDate: '',
+      labRefNo: '',
+      labRemarks: '',
+      bleachingData,
+      createdDate: new Date().toISOString(),
+      createdBy: user,
+      history: [{
+        action: 'BP_DISPATCHED',
+        testType: 'BP',
+        status: SAMPLE_STATUSES.DISPATCHED,
+        date: entry.dispatchDate,
+        by: user,
+        bleachingData: { ...bleachingData },
+        notes: `ब्लीचिंग पावडर नमुना नोंदवला: ${entry.companyName} / ${entry.brandName} (Batch: ${entry.batchNo})`
+      }]
+    };
+
+    nwbdcpSampleDispatches.push(record);
+    createdRecords.push(record);
+  }
+
+  if (createdRecords.length === 0) {
+    return {
+      success: false,
+      skippedCount: skippedDuplicates.length,
+      skippedDuplicates,
+      message: "⚠️ या ग्रामपंचायत व बॅच क्रमांकाचा ब्लीचिंग पावडर नमुना या तारखेला आधीच नोंदवला आहे."
+    };
+  }
+
+  addNwbdcpAuditLog(
+    'DISPATCH_BLEACHING_POWDER',
+    `${createdRecords.length} ब्लीचिंग पावडर नमुने नोंदवले (${createdRecords.map(r => r.sampleId).join(', ')})`,
+    user
+  );
+  saveNwbdcpDbToDisk();
+
+  return {
+    success: true,
+    message: skippedDuplicates.length > 0
+      ? `✅ ${createdRecords.length} ब्लीचिंग पावडर नमुना नोंदवला (${skippedDuplicates.length} दुबार टाळले).`
+      : `✅ ${createdRecords.length} ब्लीचिंग पावडर नमुना यशस्वीरित्या जतन झाला!`,
+    samples: createdRecords,
+    dispatchedCount: createdRecords.length,
+    skippedCount: skippedDuplicates.length,
+    skippedDuplicates
+  };
+}
+
+export function updateBleachingPowderResult(payload, user = "System") {
+  const {
+    sampleId = '',
+    reportReceivedDate = '',
+    chlorinePercent = '',
+    result = '',
+    labRefNo = '',
+    labRemarks = '',
+    reportCopy = null
+  } = payload || {};
+
+  const sample = nwbdcpSampleDispatches.find(d => d.sampleId === sampleId && getSampleTestType(d) === 'BP');
+  if (!sample) {
+    return { success: false, message: "⚠️ ब्लीचिंग पावडर नमुना सापडला नाही." };
+  }
+  if (!reportReceivedDate) {
+    return { success: false, message: "⚠️ कृपया अहवाल प्राप्ती दिनांक निवडा." };
+  }
+
+  const parsedPct = chlorinePercent === '' || chlorinePercent === null || chlorinePercent === undefined
+    ? NaN
+    : Number(chlorinePercent);
+  if (!Number.isFinite(parsedPct) || parsedPct < 0 || parsedPct > 100) {
+    return { success: false, message: "⚠️ कृपया % क्लोरीन (0 ते 100 मधील) योग्य संख्या प्रविष्ट करा." };
+  }
+
+  const cleanResult = String(result || '').trim();
+  if (cleanResult !== BLEACHING_RESULTS.FIT && cleanResult !== BLEACHING_RESULTS.UNFIT) {
+    return { success: false, message: "⚠️ कृपया निकाल निवडा: 'योग्य' किंवा 'अयोग्य'." };
+  }
+
+  const cleanDate = String(reportReceivedDate).slice(0, 10);
+  const roundedPct = Math.round(parsedPct * 100) / 100;
+
+  sample.reportReceivedDate = cleanDate;
+  sample.result = cleanResult;
+  sample.labRefNo = String(labRefNo || '').trim() || sample.labRefNo || '';
+  sample.labRemarks = String(labRemarks || '').trim();
+
+  if (reportCopy && (reportCopy.reportFileUrl || reportCopy.storageObjectId)) {
+    sample.reportFileName = reportCopy.reportFileName || '';
+    sample.reportFileUrl = reportCopy.reportFileUrl || '';
+    sample.reportFileType = reportCopy.reportFileType || '';
+    sample.reportFileSize = reportCopy.reportFileSize || '';
+    sample.reportUploadedAt = reportCopy.reportUploadedAt || new Date().toISOString();
+    sample.reportUploadedBy = reportCopy.reportUploadedBy || user;
+    sample.storageProvider = reportCopy.storageProvider || 'GOOGLE_DRIVE';
+    sample.storageObjectId = reportCopy.storageObjectId || '';
+  }
+
+  const updatedBleachingData = {
+    ...(sample.bleachingData || {}),
+    chlorinePercent: roundedPct,
+    result: cleanResult
+  };
+  sample.bleachingData = updatedBleachingData;
+  sample.status = (sample.reportFileUrl || sample.storageObjectId) ? 'अहवाल अपडेट पूर्ण' : 'अहवाल प्राप्त';
+  sample.updatedDate = new Date().toISOString();
+  sample.updatedBy = user;
+
+  if (!Array.isArray(sample.history)) sample.history = [];
+  sample.history.push({
+    action: 'BP_RESULT',
+    testType: 'BP',
+    status: sample.status,
+    result: cleanResult,
+    date: cleanDate,
+    by: user,
+    reportFileName: sample.reportFileName || null,
+    reportFileUrl: sample.reportFileUrl || null,
+    bleachingData: { ...updatedBleachingData },
+    notes: `ब्लीचिंग पावडर निकाल: क्लोरीन ${roundedPct}% — ${cleanResult}`
+  });
+
+  addNwbdcpAuditLog(
+    'UPDATE_BLEACHING_RESULT',
+    `${sample.sampleId}: क्लोरीन ${roundedPct}% (${cleanResult})`,
+    user
+  );
+  saveNwbdcpDbToDisk();
+
+  return {
+    success: true,
+    message: `✅ ${sample.sampleId} चा निकाल जतन झाला (${roundedPct}% क्लोरीन — ${cleanResult})!`,
+    sample
+  };
+}
+
