@@ -3658,6 +3658,133 @@
     return { success: true, source: newSource, log, message: 'नवीन जलस्त्रोत यशस्वीरित्या जोडला गेला!' };
   }
 
+  function normalizeWaterSourceTypeStatic(raw) {
+    const s = cleanStr(raw);
+    if (!s) return 'इतर';
+    const low = s.toLowerCase();
+    if (low.includes('हात') || low.includes('hand') || low === 'hp') return 'हातपंप';
+    if (low.includes('विद्युत') || low.includes('मोटर') || low.includes('electric') || low.includes('bore') || low.includes('बोर') || low === 'ep' || low.includes('submers')) return 'विद्युत पंप';
+    if (low.includes('विहीर') || low.includes('विहिर') || low.includes('well') || low === 'wll') return 'विहीर';
+    if (low.includes('आड') || low === 'aad') return 'आड';
+    if (low.includes('नळ') || low.includes('पाणीपुरवठा') || low.includes('tap') || low.includes('pipe') || low.includes('pwss') || low.includes('pws') || low.includes('scheme') || low.includes('योजना')) return 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)';
+    if (low.includes('स्टॅन्ड') || low.includes('स्टँड') || low.includes('stand')) return 'स्टॅन्ड पोस्ट';
+    if (low.includes('ro') || low.includes('आरओ') || low.includes('आर.ओ')) return 'RO Plant';
+    return 'इतर';
+  }
+
+  function bulkSaveWaterSources({ waterSources, auditLogs }, rows, options = {}, user = 'Web User') {
+    const list = Array.isArray(waterSources) ? waterSources : [];
+    const inputRows = Array.isArray(rows) ? rows : [];
+    if (inputRows.length === 0) {
+      return { success: false, message: 'अपलोड करण्यासाठी किमान एक वैध नोंद निवडा.', addedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 0, savedSources: [], skipped: [], errors: [] };
+    }
+    const updateDuplicates = Boolean(options.updateDuplicates);
+    const defaultSubcenter = cleanStr(options.defaultSubcenter);
+    const defaultVillage = cleanStr(options.defaultVillage);
+    const overrideLoc = Boolean(options.overrideSubcenterVillage);
+    const now = new Date().toISOString().slice(0, 10);
+    const savedSources = [];
+    const skipped = [];
+    const errors = [];
+    let addedCount = 0;
+    let updatedCount = 0;
+
+    inputRows.forEach((raw, idx) => {
+      const rowNo = Number(raw?.rowNo) || (idx + 1);
+      const subcenter = overrideLoc && defaultSubcenter ? defaultSubcenter : cleanStr(raw?.subcenter || defaultSubcenter);
+      const village = overrideLoc && defaultVillage ? defaultVillage : cleanStr(raw?.village || defaultVillage);
+      const sourceName = cleanStr(raw?.sourceName);
+      const sourceCodeInput = cleanStr(raw?.sourceCode || raw?.sourceId);
+      const sourceType = normalizeWaterSourceTypeStatic(raw?.sourceType);
+      const ownLow = cleanStr(raw?.ownership).toLowerCase();
+      const ownership = (ownLow.includes('खाजगी') || ownLow.includes('priv') || ownLow.includes('pvt')) ? 'खाजगी' : 'शासकीय';
+      const stLow = cleanStr(raw?.status).toLowerCase();
+      const status = (stLow === 'inactive' || stLow === 'अकार्यक्षम' || stLow === 'बंद' || stLow === 'closed') ? 'Inactive' : 'Active';
+      const location = cleanStr(raw?.location);
+      const gramPanchayat = cleanStr(raw?.gramPanchayat);
+
+      if (!subcenter || !village || !sourceName) {
+        errors.push({ rowNo, message: 'उपकेंद्र, गाव आणि जलस्त्रोताचे नाव आवश्यक आहे.', sourceName, village });
+        return;
+      }
+
+      const existing = list.find(s => {
+        if (sourceCodeInput && cleanStr(s.sourceCode || s.sourceId).toLowerCase() === sourceCodeInput.toLowerCase()) return true;
+        return cleanStr(s.village).toLowerCase() === village.toLowerCase() && cleanStr(s.sourceName).toLowerCase() === sourceName.toLowerCase();
+      });
+
+      if (existing) {
+        if (!updateDuplicates) {
+          skipped.push({ rowNo, sourceName, village, reason: 'दुबार नोंद' });
+          return;
+        }
+        existing.subcenter = subcenter;
+        existing.village = village;
+        existing.sourceName = sourceName;
+        existing.sourceType = sourceType;
+        existing.ownership = ownership;
+        existing.status = status;
+        if (location) existing.location = location;
+        if (gramPanchayat) existing.gramPanchayat = gramPanchayat;
+        if (sourceCodeInput) { existing.sourceCode = sourceCodeInput; existing.sourceId = sourceCodeInput; }
+        existing.updatedDate = now;
+        existing.updatedBy = user;
+        updatedCount++;
+        savedSources.push(existing);
+        return;
+      }
+
+      let code = sourceCodeInput;
+      if (!code) {
+        const used = new Set(list.map(s => cleanStr(s.sourceCode || s.sourceId).toLowerCase()));
+        let base = generateWaterSourceCode(list, subcenter, sourceType);
+        const m = base.match(/^(.*?)(\d+)$/);
+        let n = m ? Number(m[2]) : list.length + 1;
+        const prefix = m ? m[1] : `${base}-`;
+        do {
+          code = `${prefix}${String(n).padStart(3, '0')}`;
+          n++;
+        } while (used.has(code.toLowerCase()));
+      }
+
+      const newSource = {
+        id: `SRC_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+        sourceCode: code,
+        sourceId: code,
+        subcenter,
+        gramPanchayat,
+        village,
+        sourceName,
+        sourceType,
+        ownership,
+        status,
+        location,
+        createdDate: now,
+        createdBy: user
+      };
+      list.push(newSource);
+      addedCount++;
+      savedSources.push(newSource);
+    });
+
+    const log = (addedCount > 0 || updatedCount > 0)
+      ? addAuditLogEntry(auditLogs, 'BULK_UPLOAD_WATER_SOURCES', `Excel अपलोड: नवीन ${addedCount}, अपडेट ${updatedCount}, वगळले ${skipped.length}`, user)
+      : null;
+
+    return {
+      success: true,
+      addedCount,
+      updatedCount,
+      skippedCount: skipped.length,
+      errorCount: errors.length,
+      savedSources,
+      skipped,
+      errors,
+      log,
+      message: `अपलोड पूर्ण: नवीन ${addedCount}, अपडेट ${updatedCount}, वगळले (दुबार) ${skipped.length}, त्रुटी ${errors.length}.`
+    };
+  }
+
   function toggleWaterSourceStatus({ waterSources, auditLogs }, id, user = 'Web User') {
     const idx = (waterSources || []).findIndex(w => w.id === id);
     if (idx === -1) return { success: false, message: 'जलस्त्रोत सापडला नाही.' };
@@ -4624,6 +4751,7 @@
     filterWaterSources,
     filterDispatchedSamples,
     saveWaterSource,
+    bulkSaveWaterSources,
     toggleWaterSourceStatus,
     deleteWaterSource,
     generateUniqueSampleId,

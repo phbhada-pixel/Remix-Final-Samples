@@ -6881,9 +6881,14 @@
               <span style="font-size:11.5px; font-weight:700; color:#0369a1; background:#e0f2fe; border:1px solid #bae6fd; padding:3px 9px; border-radius:6px;">सामाईक यादी (अणुजीव व रासायनिक दोन्हीसाठी)</span>
             </div>
           </div>
-          <button type="button" onclick="openNwbdcpAddSourceModal()" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; font-size:13.5px; padding:10px 18px;">
-            <span>➕ नवीन जलस्त्रोत नोंदवा</span>
-          </button>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="nwbdcpBtnOpenUploadSources" onclick="openNwbdcpUploadSourcesModal()" class="mui-btn" style="background:#0f766e; color:#ffffff; border:none; font-size:13px; font-weight:800; padding:10px 16px; white-space:nowrap;">
+              <span>📤 Excel अपलोड करा</span>
+            </button>
+            <button type="button" onclick="openNwbdcpAddSourceModal()" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; font-size:13.5px; padding:10px 18px; white-space:nowrap;">
+              <span>➕ नवीन जलस्त्रोत नोंदवा</span>
+            </button>
+          </div>
         </div>
 
         <!-- Filter Bar -->
@@ -22312,6 +22317,140 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     </div>
   </div>
 
+  <!-- 1B. Bulk Upload Water Sources (Excel) Utility Modal -->
+  <div id="nwbdcpModalUploadSources" class="sheet-modal">
+    <div class="sheet-modal-body" style="max-width:960px; width:96vw; padding:0; border-radius:14px; display:flex; flex-direction:column; max-height:92vh; overflow:hidden; background:#ffffff;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px 22px; background:#f0fdfa; border-bottom:1px solid #99f6e4; flex-shrink:0;">
+        <div>
+          <h3 style="margin:0; font-size:17px; font-weight:800; color:#0f766e;">
+            📤 जलस्त्रोत Excel अपलोड युटिलिटी (Subcenter / Village-wise)
+          </h3>
+          <div style="font-size:12px; color:#115e59; margin-top:2px;">
+            अणुजीव (BIO) आणि रासायनिक (CHEM) दोन्ही तपासणींसाठी सामाईक जलस्त्रोत एकाच वेळी अपलोड करा (.xlsx, .xls, .csv)
+          </div>
+        </div>
+        <button type="button" onclick="closeNwbdcpUploadSourcesModal()" aria-label="Close" style="background:#ffffff; border:1px solid #99f6e4; width:32px; height:32px; border-radius:50%; font-size:15px; font-weight:800; cursor:pointer; color:#0f766e; flex-shrink:0; display:flex; align-items:center; justify-content:center;">✕</button>
+      </div>
+
+      <div style="padding:18px 22px; overflow-y:auto; flex:1 1 auto;">
+        <!-- Step 1: Subcenterwise / Villagewise Selection & Template -->
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:14px 16px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div style="font-size:13px; font-weight:800; color:#0f172a;">
+              १. उपकेंद्र व गाव निवडा (Subcenterwise & Villagewise Selection)
+            </div>
+            <button type="button" onclick="downloadNwbdcpWaterSourcesTemplate()" style="background:#ffffff; color:#0f766e; border:1.5px solid #0f766e; padding:6px 12px; border-radius:7px; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">
+              📥 Excel नमुना (Template) डाउनलोड करा
+            </button>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; align-items:end;">
+            <div>
+              <label for="nwbdcpUploadSrcSubcenter" style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">उपकेंद्र (Subcenter):</label>
+              <select id="nwbdcpUploadSrcSubcenter" class="filter-select" onchange="onNwbdcpUploadSrcSubcenterChange(this.value)" style="width:100%;">
+                <option value="">-- सर्व उपकेंद्रे (Excel मधील वापरा) --</option>
+              </select>
+            </div>
+            <div>
+              <label for="nwbdcpUploadSrcVillage" style="font-size:12px; font-weight:700; color:#334155; margin-bottom:4px; display:block;">गाव (Village):</label>
+              <select id="nwbdcpUploadSrcVillage" class="filter-select" onchange="recomputeNwbdcpUploadSourcesPreview()" style="width:100%;">
+                <option value="">-- सर्व गावे (Excel मधील वापरा) --</option>
+              </select>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; padding-bottom:2px;">
+              <label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:#1e293b; cursor:pointer;">
+                <input type="checkbox" id="nwbdcpUploadSrcOverrideLoc" onchange="recomputeNwbdcpUploadSourcesPreview()" style="width:15px; height:15px;">
+                <span>निवडलेले उपकेंद्र/गाव सर्व ओळींना लागू करा</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:#1e293b; cursor:pointer;">
+                <input type="checkbox" id="nwbdcpUploadSrcFilterToSelection" onchange="recomputeNwbdcpUploadSourcesPreview()" style="width:15px; height:15px;">
+                <span>फक्त निवडलेल्या उपकेंद्र/गावातील ओळी दाखवा</span>
+              </label>
+            </div>
+          </div>
+          <div style="font-size:11px; color:#475569; margin-top:8px;">
+            * Excel मध्ये <b>उपकेंद्र</b> किंवा <b>गाव</b> कॉलम रिकामा असल्यास वर निवडलेले मूल्य आपोआप लागू होते. &quot;सर्व ओळींना लागू करा&quot; निवडल्यास Excel मधील कोणतीही ओळ थेट त्या गावात अपलोड करता येते.
+          </div>
+        </div>
+
+        <!-- Step 2: File Upload -->
+        <div id="nwbdcpUploadSrcDropZone" style="background:#ffffff; border:2px dashed #0d9488; border-radius:10px; padding:16px; margin-bottom:14px; text-align:center;"
+          ondragover="event.preventDefault(); this.style.background='#f0fdfa';"
+          ondragleave="this.style.background='#ffffff';"
+          ondrop="event.preventDefault(); this.style.background='#ffffff'; handleNwbdcpUploadSrcDrop(event);">
+          <div style="font-size:13.5px; font-weight:800; color:#0f766e; margin-bottom:6px;">
+            २. Excel / CSV फाईल निवडा किंवा येथे ड्रॅग करा
+          </div>
+          <div style="display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:10px;">
+            <input type="file" id="nwbdcpUploadSrcFileInput" accept=".xlsx,.xls,.csv" onchange="handleNwbdcpUploadSourcesFile(this)" style="font-size:12.5px; max-width:100%;">
+            <select id="nwbdcpUploadSrcSheetSelect" class="filter-select" onchange="onNwbdcpUploadSrcSheetChange(this.value)" style="display:none; font-size:12px; padding:5px 8px; max-width:240px;"></select>
+            <button type="button" onclick="clearNwbdcpUploadSourcesState()" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:6px 10px; border-radius:6px; font-size:11.5px; font-weight:700; cursor:pointer;">साफ करा</button>
+          </div>
+          <div id="nwbdcpUploadSrcFileMeta" style="font-size:11.5px; color:#64748b; margin-top:6px;">
+            आवश्यक कॉलम: <b>उपकेंद्र</b> (ऐच्छिक), <b>गाव</b> (ऐच्छिक), <b>जलस्त्रोताचे नाव</b> | ऐच्छिक: स्त्रोत प्रकार, मालकी, ठिकाण, स्त्रोत आयडी, स्थिती
+          </div>
+        </div>
+
+        <!-- Step 3: Duplicate Policy & Live Preview -->
+        <div id="nwbdcpUploadSrcPreviewWrap" style="display:none;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <span id="nwbdcpUpChipTotal" style="font-size:11.5px; font-weight:800; background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:4px 9px; border-radius:6px;">एकूण: 0</span>
+              <span id="nwbdcpUpChipNew" style="font-size:11.5px; font-weight:800; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; padding:4px 9px; border-radius:6px;">नवीन: 0</span>
+              <span id="nwbdcpUpChipUpdate" style="font-size:11.5px; font-weight:800; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:4px 9px; border-radius:6px;">अपडेट: 0</span>
+              <span id="nwbdcpUpChipDup" style="font-size:11.5px; font-weight:800; background:#fffbeb; color:#92400e; border:1px solid #fde68a; padding:4px 9px; border-radius:6px;">दुबार: 0</span>
+              <span id="nwbdcpUpChipErr" style="font-size:11.5px; font-weight:800; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:4px 9px; border-radius:6px;">त्रुटी: 0</span>
+            </div>
+            <label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:#1e293b; cursor:pointer;">
+              <input type="checkbox" id="nwbdcpUploadSrcUpdateDup" onchange="recomputeNwbdcpUploadSourcesPreview()" style="width:15px; height:15px;">
+              <span>दुबार नोंदी अपडेट करा (Update existing)</span>
+            </label>
+          </div>
+
+          <div style="border:1px solid #cbd5e1; border-radius:10px; overflow:hidden;">
+            <div style="max-height:310px; overflow:auto;">
+              <table class="table-modern" style="margin:0; font-size:11.5px;">
+                <thead style="position:sticky; top:0; z-index:2; background:#f8fafc;">
+                  <tr>
+                    <th style="width:34px; text-align:center; padding:7px 4px;">
+                      <input type="checkbox" id="nwbdcpUploadSrcSelectAll" onchange="toggleAllNwbdcpUploadSrcRows(this.checked)" checked>
+                    </th>
+                    <th style="width:42px; text-align:center; padding:7px 4px;">ओळ</th>
+                    <th style="padding:7px 6px; white-space:nowrap;">उपकेंद्र</th>
+                    <th style="padding:7px 6px; white-space:nowrap;">गाव</th>
+                    <th style="padding:7px 6px; min-width:160px;">जलस्त्रोताचे नाव</th>
+                    <th style="padding:7px 6px; white-space:nowrap;">स्त्रोत प्रकार</th>
+                    <th style="padding:7px 6px; white-space:nowrap;">मालकी</th>
+                    <th style="padding:7px 6px;">ठिकाण</th>
+                    <th style="padding:7px 6px; white-space:nowrap;">कोड</th>
+                    <th style="padding:7px 6px; white-space:nowrap;">स्थिती / पडताळणी</th>
+                  </tr>
+                </thead>
+                <tbody id="nwbdcpUploadSrcPreviewBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="nwbdcpUploadSrcResultBox" style="display:none; margin-top:12px; border-radius:8px; padding:10px 14px; font-size:12.5px; font-weight:700;"></div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:14px 22px; background:#f8fafc; border-top:1px solid #e2e8f0; flex-shrink:0;">
+        <div id="nwbdcpUploadSrcFooterInfo" style="font-size:12px; font-weight:700; color:#475569;">
+          निवडलेल्या नोंदी: 0
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" onclick="closeNwbdcpUploadSourcesModal()" class="mui-btn mui-btn-contained-secondary" style="white-space:nowrap; flex-shrink:0; padding:9px 14px; font-size:12.5px;">
+            रद्द करा
+          </button>
+          <button type="button" id="nwbdcpBtnSubmitUploadSources" onclick="submitNwbdcpUploadWaterSources()" disabled class="mui-btn mui-btn-contained-primary" style="background:#0f766e; font-weight:800; opacity:0.55; white-space:nowrap; flex-shrink:0; padding:9px 14px; font-size:12.5px;">
+            ☁️ जलस्त्रोत अपलोड करा (0)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Post-Dispatch Success & Workflow Actions Modal -->
   <div id="nwbdcpModalDispatchSuccess" class="sheet-modal">
     <div class="sheet-modal-body" style="max-width:560px; padding:24px; border-radius:14px; border:1px solid #a7f3d0;">
@@ -23765,6 +23904,559 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         }
       })
       .catch(err => showToast('⚠️ नेटवर्क त्रुटी: ' + err.message, 'error'));
+    }
+
+    // =========================================================================
+    // WATER SOURCES BULK EXCEL UPLOAD UTILITY (Subcenterwise & Villagewise)
+    // =========================================================================
+    let nwbdcpUploadWorkbook = null;
+    let nwbdcpUploadRawRows = [];
+    let nwbdcpUploadParsedRows = [];
+    let nwbdcpUploadSelectedRowNos = new Set();
+
+    function populateNwbdcpUploadSourceDropdowns(preserveSelection = true) {
+      const scEl = document.getElementById('nwbdcpUploadSrcSubcenter');
+      const vEl = document.getElementById('nwbdcpUploadSrcVillage');
+      const scList = (nwbdcpMasterData && Array.isArray(nwbdcpMasterData.subcenters)) ? nwbdcpMasterData.subcenters : [];
+      if (!scEl) return;
+      const prevSc = preserveSelection && scEl.value ? scEl.value : (document.getElementById('nwbdcpSrcFilterSubcenter')?.value || '');
+      scEl.innerHTML = '<option value="">-- सर्व उपकेंद्रे (Excel मधील वापरा) --</option>' +
+        scList.map(s => `<option value="${escapeNwbdcpHtml(s.name)}">${escapeNwbdcpHtml(s.name)}</option>`).join('');
+      if (prevSc && prevSc !== 'ALL' && Array.from(scEl.options).some(o => o.value === prevSc)) {
+        scEl.value = prevSc;
+      } else {
+        scEl.value = '';
+      }
+      const prevVil = preserveSelection && vEl?.value ? vEl.value : (document.getElementById('nwbdcpSrcFilterVillage')?.value || '');
+      onNwbdcpUploadSrcSubcenterChange(scEl.value);
+      if (vEl && prevVil && prevVil !== 'ALL' && Array.from(vEl.options).some(o => o.value === prevVil)) {
+        vEl.value = prevVil;
+      }
+    }
+
+    function openNwbdcpUploadSourcesModal() {
+      populateNwbdcpUploadSourceDropdowns(false);
+      const resBox = document.getElementById('nwbdcpUploadSrcResultBox');
+      if (resBox) resBox.style.display = 'none';
+      recomputeNwbdcpUploadSourcesPreview();
+      document.getElementById('nwbdcpModalUploadSources').classList.add('open');
+
+      if (!nwbdcpMasterData || !Array.isArray(nwbdcpMasterData.subcenters) || nwbdcpMasterData.subcenters.length === 0) {
+        nwbdcpFetchOrStatic(
+          '/api/nwbdcp/master-data',
+          { method: 'GET' },
+          async () => ({
+            success: true,
+            subcenters: window.clientSubcenters || [],
+            villages: window.clientVillages || []
+          })
+        ).then(res => {
+          if (res && res.success) {
+            nwbdcpMasterData.subcenters = res.subcenters || [];
+            nwbdcpMasterData.villages = res.villages || [];
+            populateNwbdcpMasterDropdowns();
+            populateNwbdcpUploadSourceDropdowns(true);
+            recomputeNwbdcpUploadSourcesPreview();
+          }
+        }).catch(err => console.warn('Upload modal master load error:', err));
+      }
+    }
+
+    function closeNwbdcpUploadSourcesModal() {
+      document.getElementById('nwbdcpModalUploadSources')?.classList.remove('open');
+    }
+
+    function onNwbdcpUploadSrcSubcenterChange(scName) {
+      const vEl = document.getElementById('nwbdcpUploadSrcVillage');
+      if (!vEl) return;
+      const allV = (nwbdcpMasterData && Array.isArray(nwbdcpMasterData.villages)) ? nwbdcpMasterData.villages : [];
+      const list = scName ? allV.filter(v => String(v.subcenter || '').trim() === String(scName).trim()) : allV;
+      vEl.innerHTML = '<option value="">-- सर्व गावे (Excel मधील वापरा) --</option>' +
+        list.map(v => `<option value="${escapeNwbdcpHtml(v.villageName)}">${escapeNwbdcpHtml(v.villageName)}</option>`).join('');
+      recomputeNwbdcpUploadSourcesPreview();
+    }
+
+    function clearNwbdcpUploadSourcesState() {
+      nwbdcpUploadWorkbook = null;
+      nwbdcpUploadRawRows = [];
+      nwbdcpUploadParsedRows = [];
+      nwbdcpUploadSelectedRowNos = new Set();
+      const fi = document.getElementById('nwbdcpUploadSrcFileInput');
+      if (fi) fi.value = '';
+      const sheetSel = document.getElementById('nwbdcpUploadSrcSheetSelect');
+      if (sheetSel) { sheetSel.style.display = 'none'; sheetSel.innerHTML = ''; }
+      const meta = document.getElementById('nwbdcpUploadSrcFileMeta');
+      if (meta) meta.innerHTML = 'आवश्यक कॉलम: <b>उपकेंद्र</b> (ऐच्छिक), <b>गाव</b> (ऐच्छिक), <b>जलस्त्रोताचे नाव</b> | ऐच्छिक: स्त्रोत प्रकार, मालकी, ठिकाण, स्त्रोत आयडी, स्थिती';
+      const wrap = document.getElementById('nwbdcpUploadSrcPreviewWrap');
+      if (wrap) wrap.style.display = 'none';
+      const resBox = document.getElementById('nwbdcpUploadSrcResultBox');
+      if (resBox) resBox.style.display = 'none';
+      updateNwbdcpUploadFooter();
+    }
+
+    function downloadNwbdcpWaterSourcesTemplate() {
+      const scVal = document.getElementById('nwbdcpUploadSrcSubcenter')?.value || '';
+      const vilVal = document.getElementById('nwbdcpUploadSrcVillage')?.value || '';
+      const allV = (nwbdcpMasterData && Array.isArray(nwbdcpMasterData.villages)) ? nwbdcpMasterData.villages : [];
+      const headers = [
+        'उपकेंद्र (Subcenter)',
+        'गाव (Village)',
+        'जलस्त्रोताचे नाव (Source Name)',
+        'स्त्रोत प्रकार (Source Type)',
+        'मालकी (Ownership)',
+        'ठिकाण / परिसर (Location)',
+        'स्त्रोत आयडी (Source Code - Optional)',
+        'स्थिती (Status)'
+      ];
+      let sampleVillages = [];
+      if (vilVal && scVal) sampleVillages = [{ subcenter: scVal, villageName: vilVal }];
+      else if (vilVal) {
+        const hit = allV.find(v => v.villageName === vilVal);
+        sampleVillages = [hit || { subcenter: '', villageName: vilVal }];
+      } else if (scVal) {
+        sampleVillages = allV.filter(v => v.subcenter === scVal);
+      } else {
+        sampleVillages = allV.slice(0, 3);
+      }
+      if (sampleVillages.length === 0) sampleVillages = [{ subcenter: 'भादा', villageName: 'भादा' }];
+
+      const rows = sampleVillages.map(v => [
+        v.subcenter || '',
+        v.villageName || '',
+        `${v.villageName || 'गाव'} जि.प. शाळा परिसर हातपंप`,
+        'हातपंप',
+        'शासकीय',
+        'जि.प. शाळेजवळ',
+        '',
+        'Active'
+      ]);
+
+      const suffix = vilVal ? `_${vilVal}` : (scVal ? `_${scVal}` : '_All');
+      if (typeof XLSX !== 'undefined') {
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+        ws['!cols'] = [{ wch: 18 }, { wch: 18 }, { wch: 34 }, { wch: 28 }, { wch: 14 }, { wch: 24 }, { wch: 22 }, { wch: 12 }];
+        XLSX.utils.book_append_sheet(wb, ws, 'Water_Sources_Upload');
+
+        const refRows = [['उपकेंद्र (Subcenter)', 'गाव (Village)', 'वैध स्त्रोत प्रकार (Source Types)', 'मालकी (Ownership)']];
+        const validTypes = ['हातपंप', 'विद्युत पंप', 'विहीर', 'आड', 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)', 'स्टॅन्ड पोस्ट', 'RO Plant', 'इतर'];
+        const maxLen = Math.max(allV.length, validTypes.length);
+        for (let i = 0; i < maxLen; i++) {
+          refRows.push([
+            allV[i]?.subcenter || '',
+            allV[i]?.villageName || '',
+            validTypes[i] || '',
+            i === 0 ? 'शासकीय' : (i === 1 ? 'खाजगी' : '')
+          ]);
+        }
+        const wsRef = XLSX.utils.aoa_to_sheet(refRows);
+        wsRef['!cols'] = [{ wch: 18 }, { wch: 20 }, { wch: 38 }, { wch: 14 }];
+        XLSX.utils.book_append_sheet(wb, wsRef, 'Valid_Lists');
+        XLSX.writeFile(wb, `NWBDCP_Water_Sources_Template${suffix}.xlsx`);
+        showToast('📥 Excel नमुना फाईल डाउनलोड झाली!');
+      } else {
+        const csvLines = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const blob = new Blob(['\uFEFF' + csvLines], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `NWBDCP_Water_Sources_Template${suffix}.csv`;
+        a.click();
+        showToast('📥 CSV नमुना फाईल डाउनलोड झाली!');
+      }
+    }
+
+    function handleNwbdcpUploadSrcDrop(ev) {
+      const files = ev.dataTransfer?.files;
+      if (files && files.length > 0) {
+        readNwbdcpUploadSourcesFileObj(files[0]);
+      }
+    }
+
+    function handleNwbdcpUploadSourcesFile(input) {
+      const file = input && input.files ? input.files[0] : null;
+      if (file) readNwbdcpUploadSourcesFileObj(file);
+    }
+
+    function readNwbdcpUploadSourcesFileObj(file) {
+      const resBox = document.getElementById('nwbdcpUploadSrcResultBox');
+      if (resBox) resBox.style.display = 'none';
+      if (typeof XLSX === 'undefined') {
+        showToast('⚠️ Excel लायब्ररी उपलब्ध नाही. कृपया पेज रिफ्रेश करा.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          nwbdcpUploadWorkbook = XLSX.read(data, { type: 'array', codepage: 65001 });
+          const sheetNames = nwbdcpUploadWorkbook.SheetNames || [];
+          if (sheetNames.length === 0) {
+            showToast('⚠️ Excel फाईलमध्ये कोणतीही शीट सापडली नाही.', 'error');
+            return;
+          }
+          const sheetSel = document.getElementById('nwbdcpUploadSrcSheetSelect');
+          if (sheetSel) {
+            if (sheetNames.length > 1) {
+              sheetSel.innerHTML = sheetNames.map(n => `<option value="${escapeNwbdcpHtml(n)}">${escapeNwbdcpHtml(n)}</option>`).join('');
+              sheetSel.style.display = 'inline-block';
+            } else {
+              sheetSel.style.display = 'none';
+            }
+          }
+          const meta = document.getElementById('nwbdcpUploadSrcFileMeta');
+          if (meta) meta.innerHTML = `✅ फाईल लोड झाली: <b>${escapeNwbdcpHtml(file.name)}</b> (${sheetNames.length} शीट)`;
+          parseNwbdcpUploadWorkbookSheet(sheetNames[0]);
+        } catch (err) {
+          console.error('Water source Excel read error:', err);
+          showToast('⚠️ Excel वाचताना त्रुटी: ' + err.message, 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function onNwbdcpUploadSrcSheetChange(sheetName) {
+      if (nwbdcpUploadWorkbook && sheetName) {
+        parseNwbdcpUploadWorkbookSheet(sheetName);
+      }
+    }
+
+    function detectNwbdcpSourceColKey(rawHeader) {
+      const h = String(rawHeader || '').trim().toLowerCase();
+      if (!h) return '';
+      if (h.includes('उपकेंद्र') || h.includes('subcenter') || h.includes('sub-center') || h.includes('sub center') || h === 'sc') return 'subcenter';
+      if (h.includes('ग्रामपंचायत') || h.includes('gram') || h === 'gp') return 'gramPanchayat';
+      if (h.includes('गाव') || h.includes('village')) return 'village';
+      if (h.includes('स्त्रोत आयडी') || h.includes('कोड') || h.includes('source id') || h.includes('source code') || h === 'code' || h === 'id') return 'sourceCode';
+      if (h.includes('प्रकार') || h.includes('type') || h.includes('वर्गवारी') || h.includes('category')) return 'sourceType';
+      if (h.includes('मालकी') || h.includes('owner')) return 'ownership';
+      if (h.includes('ठिकाण') || h.includes('परिसर') || h.includes('पत्ता') || h.includes('location') || h.includes('landmark') || h.includes('address')) return 'location';
+      if (h.includes('स्थिती') || h.includes('status')) return 'status';
+      if (h.includes('स्त्रोताचे नाव') || h.includes('स्त्रोत नाव') || h.includes('source name') || h.includes('जलस्त्रोत') || h.includes('water source') || h === 'name' || h === 'नाव') return 'sourceName';
+      return '';
+    }
+
+    function normalizeNwbdcpSrcTypeClient(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return 'इतर';
+      const low = s.toLowerCase();
+      if (low.includes('हात') || low.includes('hand') || low === 'hp') return 'हातपंप';
+      if (low.includes('विद्युत') || low.includes('मोटर') || low.includes('electric') || low.includes('bore') || low.includes('बोर') || low === 'ep' || low.includes('submers')) return 'विद्युत पंप';
+      if (low.includes('विहीर') || low.includes('विहिर') || low.includes('well') || low === 'wll') return 'विहीर';
+      if (low.includes('आड') || low === 'aad') return 'आड';
+      if (low.includes('नळ') || low.includes('पाणीपुरवठा') || low.includes('tap') || low.includes('pipe') || low.includes('pwss') || low.includes('pws') || low.includes('scheme') || low.includes('योजना')) return 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)';
+      if (low.includes('स्टॅन्ड') || low.includes('स्टँड') || low.includes('stand')) return 'स्टॅन्ड पोस्ट';
+      if (low.includes('ro') || low.includes('आरओ') || low.includes('आर.ओ')) return 'RO Plant';
+      return 'इतर';
+    }
+
+    function parseNwbdcpUploadWorkbookSheet(sheetName) {
+      const ws = nwbdcpUploadWorkbook.Sheets[sheetName];
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      if (!aoa || aoa.length === 0) {
+        nwbdcpUploadRawRows = [];
+        recomputeNwbdcpUploadSourcesPreview();
+        return;
+      }
+
+      // Find header row in first 10 rows
+      let headerIdx = 0;
+      let bestScore = -1;
+      for (let r = 0; r < Math.min(10, aoa.length); r++) {
+        const score = (aoa[r] || []).reduce((acc, cell) => acc + (detectNwbdcpSourceColKey(cell) ? 1 : 0), 0);
+        if (score > bestScore) { bestScore = score; headerIdx = r; }
+      }
+
+      const headers = (aoa[headerIdx] || []).map(h => detectNwbdcpSourceColKey(h));
+      const useFallbackPositional = bestScore < 1;
+      const rows = [];
+
+      for (let r = headerIdx + (useFallbackPositional ? 0 : 1); r < aoa.length; r++) {
+        const arr = aoa[r] || [];
+        const hasAny = arr.some(c => String(c == null ? '' : c).trim() !== '');
+        if (!hasAny) continue;
+
+        const obj = { rowNo: r + 1, subcenter: '', village: '', sourceName: '', sourceType: '', ownership: '', location: '', sourceCode: '', status: '', gramPanchayat: '' };
+        if (useFallbackPositional) {
+          obj.subcenter = String(arr[0] ?? '').trim();
+          obj.village = String(arr[1] ?? '').trim();
+          obj.sourceName = String(arr[2] ?? '').trim();
+          obj.sourceType = String(arr[3] ?? '').trim();
+          obj.ownership = String(arr[4] ?? '').trim();
+          obj.location = String(arr[5] ?? '').trim();
+          obj.sourceCode = String(arr[6] ?? '').trim();
+          obj.status = String(arr[7] ?? '').trim();
+        } else {
+          arr.forEach((cell, cIdx) => {
+            const k = headers[cIdx];
+            if (k && !obj[k]) obj[k] = String(cell == null ? '' : cell).trim();
+          });
+        }
+        rows.push(obj);
+      }
+
+      nwbdcpUploadRawRows = rows;
+      nwbdcpUploadSelectedRowNos = new Set();
+      recomputeNwbdcpUploadSourcesPreview(true);
+    }
+
+    function recomputeNwbdcpUploadSourcesPreview(resetSelection = false) {
+      const wrap = document.getElementById('nwbdcpUploadSrcPreviewWrap');
+      const tbody = document.getElementById('nwbdcpUploadSrcPreviewBody');
+      if (!wrap || !tbody) return;
+
+      if (nwbdcpUploadRawRows.length === 0) {
+        wrap.style.display = 'none';
+        nwbdcpUploadParsedRows = [];
+        updateNwbdcpUploadFooter();
+        return;
+      }
+
+      const defaultSc = document.getElementById('nwbdcpUploadSrcSubcenter')?.value || '';
+      const defaultVil = document.getElementById('nwbdcpUploadSrcVillage')?.value || '';
+      const overrideLoc = !!document.getElementById('nwbdcpUploadSrcOverrideLoc')?.checked;
+      const filterToSel = !!document.getElementById('nwbdcpUploadSrcFilterToSelection')?.checked;
+      const updateDup = !!document.getElementById('nwbdcpUploadSrcUpdateDup')?.checked;
+
+      const existingList = nwbdcpWaterSourcesList || [];
+      const seenInFile = new Set();
+
+      const processed = [];
+      nwbdcpUploadRawRows.forEach(raw => {
+        const subcenter = (overrideLoc && defaultSc) ? defaultSc : (raw.subcenter || defaultSc);
+        const village = (overrideLoc && defaultVil) ? defaultVil : (raw.village || defaultVil);
+        const sourceName = String(raw.sourceName || '').trim();
+        const sourceCode = String(raw.sourceCode || '').trim();
+        const sourceType = normalizeNwbdcpSrcTypeClient(raw.sourceType);
+        const ownLow = String(raw.ownership || '').toLowerCase();
+        const ownership = (ownLow.includes('खाजगी') || ownLow.includes('priv') || ownLow.includes('pvt')) ? 'खाजगी' : 'शासकीय';
+        const stLow = String(raw.status || '').toLowerCase();
+        const status = (stLow === 'inactive' || stLow === 'अकार्यक्षम' || stLow === 'बंद' || stLow === 'closed') ? 'Inactive' : 'Active';
+
+        if (filterToSel && !overrideLoc) {
+          if (defaultSc && String(subcenter).trim() !== String(defaultSc).trim()) return;
+          if (defaultVil && String(village).trim() !== String(defaultVil).trim()) return;
+        }
+
+        const missing = [];
+        if (!subcenter) missing.push('उपकेंद्र');
+        if (!village) missing.push('गाव');
+        if (!sourceName) missing.push('स्त्रोत नाव');
+
+        let rowState = 'new';
+        let note = 'नवीन नोंद';
+        const dupKey = `${village.toLowerCase()}||${sourceName.toLowerCase()}`;
+        const codeKey = sourceCode ? `code||${sourceCode.toLowerCase()}` : '';
+
+        if (missing.length > 0) {
+          rowState = 'error';
+          note = `${missing.join(', ')} आवश्यक`;
+        } else {
+          const existsInDb = existingList.some(s => {
+            if (sourceCode && String(s.sourceCode || s.sourceId || '').trim().toLowerCase() === sourceCode.toLowerCase()) return true;
+            return String(s.village || '').trim().toLowerCase() === village.toLowerCase() &&
+              String(s.sourceName || '').trim().toLowerCase() === sourceName.toLowerCase();
+          });
+          const existsInFile = seenInFile.has(dupKey) || (codeKey && seenInFile.has(codeKey));
+          if (existsInDb) {
+            rowState = updateDup ? 'update' : 'dup';
+            note = updateDup ? 'विद्यमान अपडेट होईल' : 'दुबार (आधीपासून आहे)';
+          } else if (existsInFile) {
+            rowState = 'dup';
+            note = 'फाईलमध्ये दुबार';
+          }
+          seenInFile.add(dupKey);
+          if (codeKey) seenInFile.add(codeKey);
+        }
+
+        processed.push({
+          rowNo: raw.rowNo,
+          subcenter,
+          village,
+          gramPanchayat: raw.gramPanchayat || '',
+          sourceName,
+          sourceType,
+          ownership,
+          location: raw.location || '',
+          sourceCode,
+          status,
+          rowState,
+          note
+        });
+      });
+
+      nwbdcpUploadParsedRows = processed;
+      if (resetSelection) {
+        nwbdcpUploadSelectedRowNos = new Set(processed.filter(r => r.rowState === 'new' || r.rowState === 'update').map(r => r.rowNo));
+      } else {
+        // Auto-include newly eligible rows when user toggles updateDuplicates
+        const validSet = new Set(processed.filter(r => r.rowState === 'new' || r.rowState === 'update').map(r => r.rowNo));
+        nwbdcpUploadSelectedRowNos.forEach(n => { if (!validSet.has(n)) nwbdcpUploadSelectedRowNos.delete(n); });
+        if (nwbdcpUploadSelectedRowNos.size === 0 && validSet.size > 0) {
+          validSet.forEach(n => nwbdcpUploadSelectedRowNos.add(n));
+        }
+      }
+
+      const cNew = processed.filter(r => r.rowState === 'new').length;
+      const cUpd = processed.filter(r => r.rowState === 'update').length;
+      const cDup = processed.filter(r => r.rowState === 'dup').length;
+      const cErr = processed.filter(r => r.rowState === 'error').length;
+
+      document.getElementById('nwbdcpUpChipTotal').innerText = `एकूण: ${processed.length}`;
+      document.getElementById('nwbdcpUpChipNew').innerText = `नवीन: ${cNew}`;
+      document.getElementById('nwbdcpUpChipUpdate').innerText = `अपडेट: ${cUpd}`;
+      document.getElementById('nwbdcpUpChipDup').innerText = `दुबार: ${cDup}`;
+      document.getElementById('nwbdcpUpChipErr').innerText = `त्रुटी: ${cErr}`;
+
+      wrap.style.display = 'block';
+      if (processed.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:24px; color:#64748b;">निवडलेल्या उपकेंद्र/गावानुसार कोणतीही ओळ आढळली नाही.</td></tr>';
+      } else {
+        tbody.innerHTML = processed.map(r => {
+          const selectable = r.rowState === 'new' || r.rowState === 'update';
+          const checked = selectable && nwbdcpUploadSelectedRowNos.has(r.rowNo);
+          const badgeStyle = r.rowState === 'new'
+            ? 'background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0;'
+            : (r.rowState === 'update'
+              ? 'background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;'
+              : (r.rowState === 'dup'
+                ? 'background:#fffbeb; color:#92400e; border:1px solid #fde68a;'
+                : 'background:#fef2f2; color:#991b1b; border:1px solid #fecaca;'));
+          return `
+            <tr style="${r.rowState === 'error' ? 'background:#fef2f2;' : (r.rowState === 'dup' ? 'background:#fffbeb;' : '')}">
+              <td style="text-align:center; padding:5px 4px;">
+                <input type="checkbox" ${checked ? 'checked' : ''} ${selectable ? '' : 'disabled'} onchange="toggleNwbdcpUploadSrcRow(${r.rowNo}, this.checked)">
+              </td>
+              <td style="text-align:center; color:#64748b; padding:5px 4px;">${r.rowNo}</td>
+              <td style="padding:5px 6px; white-space:nowrap; font-weight:700;">${escapeNwbdcpHtml(r.subcenter || '—')}</td>
+              <td style="padding:5px 6px; white-space:nowrap; font-weight:700;">${escapeNwbdcpHtml(r.village || '—')}</td>
+              <td style="padding:5px 6px; font-weight:700; color:#0369a1;">${escapeNwbdcpHtml(r.sourceName || '—')}</td>
+              <td style="padding:5px 6px; white-space:nowrap;">${escapeNwbdcpHtml(r.sourceType)}</td>
+              <td style="padding:5px 6px; white-space:nowrap;">${escapeNwbdcpHtml(r.ownership)}</td>
+              <td style="padding:5px 6px; color:#475569;">${escapeNwbdcpHtml(r.location || '—')}</td>
+              <td style="padding:5px 6px; font-family:monospace; font-size:10.5px;">${escapeNwbdcpHtml(r.sourceCode || 'ऑटो')}</td>
+              <td style="padding:5px 6px; white-space:nowrap;"><span style="${badgeStyle} padding:2px 6px; border-radius:4px; font-size:10.5px; font-weight:700;">${escapeNwbdcpHtml(r.note)}</span></td>
+            </tr>
+          `;
+        }).join('');
+      }
+      updateNwbdcpUploadFooter();
+    }
+
+    function toggleNwbdcpUploadSrcRow(rowNo, checked) {
+      if (checked) nwbdcpUploadSelectedRowNos.add(rowNo);
+      else nwbdcpUploadSelectedRowNos.delete(rowNo);
+      updateNwbdcpUploadFooter();
+    }
+
+    function toggleAllNwbdcpUploadSrcRows(checked) {
+      nwbdcpUploadSelectedRowNos = new Set();
+      if (checked) {
+        nwbdcpUploadParsedRows.forEach(r => {
+          if (r.rowState === 'new' || r.rowState === 'update') nwbdcpUploadSelectedRowNos.add(r.rowNo);
+        });
+      }
+      recomputeNwbdcpUploadSourcesPreview(false);
+    }
+
+    function updateNwbdcpUploadFooter() {
+      const selCount = nwbdcpUploadSelectedRowNos.size;
+      const info = document.getElementById('nwbdcpUploadSrcFooterInfo');
+      if (info) info.innerText = `अपलोडसाठी निवडलेल्या वैध नोंदी: ${selCount}`;
+      const btn = document.getElementById('nwbdcpBtnSubmitUploadSources');
+      if (btn) {
+        btn.disabled = selCount === 0;
+        btn.style.opacity = selCount === 0 ? '0.55' : '1';
+        btn.innerText = `☁️ जलस्त्रोत अपलोड करा (${selCount})`;
+      }
+      const allCb = document.getElementById('nwbdcpUploadSrcSelectAll');
+      if (allCb) {
+        const eligible = nwbdcpUploadParsedRows.filter(r => r.rowState === 'new' || r.rowState === 'update').length;
+        allCb.checked = eligible > 0 && selCount === eligible;
+        allCb.indeterminate = selCount > 0 && selCount < eligible;
+      }
+    }
+
+    function submitNwbdcpUploadWaterSources() {
+      const selectedRows = nwbdcpUploadParsedRows.filter(r => nwbdcpUploadSelectedRowNos.has(r.rowNo));
+      if (selectedRows.length === 0) {
+        showToast('⚠️ अपलोड करण्यासाठी किमान एक वैध नोंद निवडा.', 'error');
+        return;
+      }
+      const defaultSubcenter = document.getElementById('nwbdcpUploadSrcSubcenter')?.value || '';
+      const defaultVillage = document.getElementById('nwbdcpUploadSrcVillage')?.value || '';
+      const overrideSubcenterVillage = !!document.getElementById('nwbdcpUploadSrcOverrideLoc')?.checked;
+      const updateDuplicates = !!document.getElementById('nwbdcpUploadSrcUpdateDup')?.checked;
+
+      const payload = {
+        rows: selectedRows.map(r => ({
+          rowNo: r.rowNo,
+          subcenter: r.subcenter,
+          village: r.village,
+          gramPanchayat: r.gramPanchayat,
+          sourceName: r.sourceName,
+          sourceType: r.sourceType,
+          ownership: r.ownership,
+          location: r.location,
+          sourceCode: r.sourceCode,
+          status: r.status
+        })),
+        defaultSubcenter,
+        defaultVillage,
+        overrideSubcenterVillage,
+        updateDuplicates,
+        user: 'Web User'
+      };
+
+      const btn = document.getElementById('nwbdcpBtnSubmitUploadSources');
+      if (btn) { btn.disabled = true; btn.innerText = '⏳ अपलोड सुरू आहे...'; }
+
+      nwbdcpFetchOrStatic(
+        '/api/nwbdcp/water-sources/bulk-upload',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        },
+        async () => {
+          const state = nwbdcpStateObj();
+          const H = window.StaticClientHelpers;
+          const res = H.bulkSaveWaterSources(state, payload.rows, payload, 'Web User');
+          if (res.success && Array.isArray(res.savedSources) && res.savedSources.length > 0 && window.sbRestUpsert) {
+            const up = await window.sbRestUpsert('NWBDCP_WaterSources', res.savedSources.map(H.mapWaterSourceToDb), 'id');
+            if (!up.success) return { success: false, error: up.error };
+            if (res.log) await window.sbRestUpsert('NWBDCP_AuditLogs', [H.mapAuditLogToDb(res.log)], 'id');
+          }
+          return res;
+        }
+      )
+      .then(res => {
+        const resBox = document.getElementById('nwbdcpUploadSrcResultBox');
+        if (res && res.success) {
+          showToast(res.message || '✅ जलस्त्रोत यशस्वीरित्या अपलोड झाले!');
+          if (resBox) {
+            resBox.style.display = 'block';
+            resBox.style.background = '#ecfdf5';
+            resBox.style.border = '1px solid #a7f3d0';
+            resBox.style.color = '#065f46';
+            resBox.innerText = `✅ ${res.message || 'अपलोड पूर्ण झाले!'} (अणुजीव व रासायनिक दोन्ही यादीत उपलब्ध)`;
+          }
+          nwbdcpUploadSelectedRowNos = new Set();
+          loadNwbdcpWaterSources();
+          setTimeout(() => recomputeNwbdcpUploadSourcesPreview(false), 600);
+        } else {
+          const msg = res?.error || res?.message || 'अपलोड अयशस्वी झाले.';
+          showToast('⚠️ ' + msg, 'error');
+          if (resBox) {
+            resBox.style.display = 'block';
+            resBox.style.background = '#fef2f2';
+            resBox.style.border = '1px solid #fecaca';
+            resBox.style.color = '#991b1b';
+            resBox.innerText = `⚠️ ${msg}`;
+          }
+        }
+      })
+      .catch(err => showToast('⚠️ नेटवर्क त्रुटी: ' + err.message, 'error'))
+      .finally(() => updateNwbdcpUploadFooter());
     }
 
     function toggleNwbdcpSourceStatusClient(id) {

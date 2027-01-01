@@ -120,6 +120,7 @@ import {
   getNwbdcpReferenceMasterData,
   getWaterSources,
   saveWaterSource,
+  bulkSaveWaterSources,
   toggleWaterSourceStatus,
   deleteWaterSource,
   dispatchWaterSamples,
@@ -184,6 +185,7 @@ import {
   deleteTransferHistoryFromSupabase,
   saveAppConfigToSupabase,
   syncWaterSourceToSupabase,
+  syncWaterSourcesBatchToSupabase,
   deleteWaterSourceFromSupabase,
   syncSampleDispatchesToSupabase,
   syncRetestToSupabase,
@@ -2750,6 +2752,46 @@ app.post('/api/nwbdcp/water-source', async (req, res) => {
       const lastLog = nwbdcpAuditLogs[nwbdcpAuditLogs.length - 1];
       if (lastLog) await syncAuditLogToSupabase(lastLog);
     }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/nwbdcp/water-sources/bulk-upload', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (rows.length === 0) {
+      return res.status(400).json({ success: false, error: 'अपलोड करण्यासाठी किमान एक वैध जलस्त्रोत नोंद निवडा.' });
+    }
+    if (rows.length > 2000) {
+      return res.status(400).json({ success: false, error: 'एका वेळी जास्तीत जास्त 2000 जलस्त्रोत नोंदी अपलोड करता येतात.' });
+    }
+
+    const result = bulkSaveWaterSources(
+      rows,
+      {
+        updateDuplicates: Boolean(body.updateDuplicates),
+        defaultSubcenter: body.defaultSubcenter || '',
+        defaultVillage: body.defaultVillage || '',
+        overrideSubcenterVillage: Boolean(body.overrideSubcenterVillage)
+      },
+      body.user || 'Web User'
+    );
+
+    if (result.success && Array.isArray(result.savedSources) && result.savedSources.length > 0 && isSupabaseConfigured()) {
+      const sbRes = await syncWaterSourcesBatchToSupabase(result.savedSources);
+      if (!sbRes.success) {
+        return res.status(500).json({
+          success: false,
+          error: `Supabase सिंक त्रुटी: ${sbRes.error || 'डेटा सेव्ह होऊ शकला नाही.'}`
+        });
+      }
+      const lastLog = nwbdcpAuditLogs[nwbdcpAuditLogs.length - 1];
+      if (lastLog) await syncAuditLogToSupabase(lastLog);
+    }
+
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

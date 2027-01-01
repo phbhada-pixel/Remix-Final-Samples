@@ -307,6 +307,173 @@ export function saveWaterSource(data, user = "System") {
   }
 }
 
+export function normalizeWaterSourceType(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return 'इतर';
+  if (PREDEFINED_SOURCE_TYPES.includes(s)) return s;
+  const low = s.toLowerCase();
+  if (low.includes('हात') || low.includes('hand') || low === 'hp') return 'हातपंप';
+  if (low.includes('विद्युत') || low.includes('मोटर') || low.includes('electric') || low.includes('bore') || low.includes('बोर') || low === 'ep' || low.includes('submers')) return 'विद्युत पंप';
+  if (low.includes('विहीर') || low.includes('विहिर') || low.includes('well') || low === 'wll') return 'विहीर';
+  if (low.includes('आड') || low === 'aad') return 'आड';
+  if (low.includes('नळ') || low.includes('पाणीपुरवठा') || low.includes('tap') || low.includes('pipe') || low.includes('pwss') || low.includes('pws') || low.includes('scheme') || low.includes('योजना')) return 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)';
+  if (low.includes('स्टॅन्ड') || low.includes('स्टँड') || low.includes('stand')) return 'स्टॅन्ड पोस्ट';
+  if (low.includes('ro') || low.includes('आरओ') || low.includes('आर.ओ')) return 'RO Plant';
+  return 'इतर';
+}
+
+export function normalizeWaterOwnership(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return 'शासकीय';
+  if (PREDEFINED_OWNERSHIPS.includes(s)) return s;
+  const low = s.toLowerCase();
+  if (low.includes('खाजगी') || low.includes('priv') || low.includes('pvt')) return 'खाजगी';
+  return 'शासकीय';
+}
+
+export function normalizeWaterStatus(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return 'Active';
+  if (s === 'inactive' || s === 'अकार्यक्षम' || s === 'बंद' || s === 'closed' || s === 'disabled' || s === '0' || s === 'false') {
+    return 'Inactive';
+  }
+  return 'Active';
+}
+
+export function bulkSaveWaterSources(rows, options = {}, user = 'System') {
+  const inputRows = Array.isArray(rows) ? rows : [];
+  if (inputRows.length === 0) {
+    return { success: false, message: 'अपलोड करण्यासाठी किमान एक वैध नोंद निवडा.', addedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 0, savedSources: [], skipped: [], errors: [] };
+  }
+
+  const updateDuplicates = Boolean(options.updateDuplicates);
+  const defaultSubcenter = String(options.defaultSubcenter || '').trim();
+  const defaultVillage = String(options.defaultVillage || '').trim();
+  const overrideLocation = Boolean(options.overrideSubcenterVillage);
+  const today = new Date().toISOString().slice(0, 10);
+
+  const savedSources = [];
+  const skipped = [];
+  const errors = [];
+  let addedCount = 0;
+  let updatedCount = 0;
+
+  const findExisting = (village, sourceName, sourceCode) => {
+    const cleanCode = String(sourceCode || '').trim().toLowerCase();
+    const cleanVil = String(village || '').trim().toLowerCase();
+    const cleanName = String(sourceName || '').trim().toLowerCase();
+    return nwbdcpWaterSources.find(s => {
+      if (cleanCode && String(s.sourceCode || s.sourceId || '').trim().toLowerCase() === cleanCode) return true;
+      return String(s.village || '').trim().toLowerCase() === cleanVil &&
+        String(s.sourceName || '').trim().toLowerCase() === cleanName;
+    });
+  };
+
+  inputRows.forEach((raw, idx) => {
+    const rowNo = Number(raw?.rowNo) || (idx + 1);
+    const subcenter = overrideLocation && defaultSubcenter
+      ? defaultSubcenter
+      : String(raw?.subcenter || defaultSubcenter || '').trim();
+    const village = overrideLocation && defaultVillage
+      ? defaultVillage
+      : String(raw?.village || defaultVillage || '').trim();
+    const sourceName = String(raw?.sourceName || '').trim();
+    const sourceCodeInput = String(raw?.sourceCode || raw?.sourceId || '').trim();
+    const sourceType = normalizeWaterSourceType(raw?.sourceType);
+    const ownership = normalizeWaterOwnership(raw?.ownership);
+    const status = normalizeWaterStatus(raw?.status);
+    const location = String(raw?.location || '').trim();
+    const gramPanchayat = String(raw?.gramPanchayat || '').trim();
+
+    if (!subcenter || !village || !sourceName) {
+      const missing = [];
+      if (!subcenter) missing.push('उपकेंद्र');
+      if (!village) missing.push('गाव');
+      if (!sourceName) missing.push('जलस्त्रोताचे नाव');
+      errors.push({ rowNo, message: `${missing.join(', ')} आवश्यक आहे.`, sourceName, village });
+      return;
+    }
+
+    const existing = findExisting(village, sourceName, sourceCodeInput);
+    if (existing) {
+      if (!updateDuplicates) {
+        skipped.push({ rowNo, sourceName, village, sourceCode: existing.sourceCode || existing.sourceId || '', reason: 'दुबार नोंद (आधीपासून अस्तित्वात आहे)' });
+        return;
+      }
+      existing.subcenter = subcenter;
+      existing.village = village;
+      existing.sourceName = sourceName;
+      existing.sourceType = sourceType;
+      existing.ownership = ownership;
+      existing.status = status;
+      if (location) existing.location = location;
+      if (gramPanchayat) existing.gramPanchayat = gramPanchayat;
+      if (sourceCodeInput) {
+        existing.sourceCode = sourceCodeInput;
+        existing.sourceId = sourceCodeInput;
+      }
+      existing.updatedDate = today;
+      existing.updatedBy = user;
+      updatedCount++;
+      savedSources.push(existing);
+      return;
+    }
+
+    // Generate collision-free unique sourceCode across existing & newly added batch items
+    let code = sourceCodeInput;
+    if (!code) {
+      const typeCode = getSourceTypeCode(sourceType);
+      const cleanVil = village.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'BHD';
+      let seqNum = nwbdcpWaterSources.filter(s => String(s.village || '').trim().toLowerCase() === village.toLowerCase() && s.sourceType === sourceType).length + 1;
+      const usedCodes = new Set(nwbdcpWaterSources.map(s => String(s.sourceCode || s.sourceId || '').toLowerCase()));
+      do {
+        code = `WS-${cleanVil}-${typeCode}-${String(seqNum).padStart(3, '0')}`;
+        seqNum++;
+      } while (usedCodes.has(code.toLowerCase()));
+    }
+
+    const newSource = {
+      id: `SRC_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+      sourceCode: code,
+      sourceId: code,
+      subcenter,
+      gramPanchayat,
+      village,
+      sourceName,
+      sourceType,
+      ownership,
+      status,
+      location,
+      createdDate: today,
+      createdBy: user
+    };
+    nwbdcpWaterSources.push(newSource);
+    addedCount++;
+    savedSources.push(newSource);
+  });
+
+  if (addedCount > 0 || updatedCount > 0) {
+    addNwbdcpAuditLog(
+      'BULK_UPLOAD_WATER_SOURCES',
+      `Excel द्वारे जलस्त्रोत अपलोड: नवीन ${addedCount}, अपडेट ${updatedCount}, वगळले ${skipped.length}, त्रुटी ${errors.length}`,
+      user
+    );
+    saveNwbdcpDbToDisk();
+  }
+
+  return {
+    success: true,
+    addedCount,
+    updatedCount,
+    skippedCount: skipped.length,
+    errorCount: errors.length,
+    savedSources,
+    skipped,
+    errors,
+    message: `अपलोड पूर्ण: नवीन ${addedCount}, अपडेट ${updatedCount}, वगळले (दुबार) ${skipped.length}, त्रुटी ${errors.length}.`
+  };
+}
+
 export function toggleWaterSourceStatus(sourceId, user = "System") {
   const source = nwbdcpWaterSources.find(s => s.id === sourceId);
   if (!source) {

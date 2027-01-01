@@ -1152,6 +1152,20 @@ export async function syncWaterSourceToSupabase(source) {
   }
 }
 
+export async function syncWaterSourcesBatchToSupabase(sourcesArray) {
+  try {
+    const list = (Array.isArray(sourcesArray) ? sourcesArray : []).filter(Boolean);
+    if (list.length === 0) return { success: true, count: 0 };
+    const client = assertSupabaseConfigured();
+    const rows = list.map(mapWaterSourceToDb);
+    const res = await upsertInChunks(client, SUPABASE_TABLES.waterSources, rows, 'id');
+    return { success: true, count: res.count || rows.length };
+  } catch (err) {
+    console.error('[SupabaseStore] syncWaterSourcesBatchToSupabase error:', err.message);
+    return { success: false, code: err.code, error: err.message };
+  }
+}
+
 export async function deleteWaterSourceFromSupabase(id) {
   try {
     const client = assertSupabaseConfigured();
