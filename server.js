@@ -138,6 +138,10 @@ import {
 } from './services/nwbdcpStore.js';
 
 import {
+  buildChemicalReportHtml
+} from './services/waterSampleChemical.js';
+
+import {
   generateDailyMalariaReportWebApp,
   generateMonthlyReportWebApp,
   generateEmployeeRegisterWebApp,
@@ -3066,6 +3070,68 @@ app.post('/api/nwbdcp/bleaching-result', async (req, res) => {
   }
 });
 
+// 7c. Official 2-Page Individual Chemical Examination Report Print View (DPHL Latur / BIS 10500:2012)
+app.get('/api/nwbdcp/chemical-report/:sampleId/print', (req, res) => {
+  try {
+    const sampleId = String(req.params.sampleId || '').trim();
+    const record = nwbdcpSampleDispatches.find(d => d.sampleId === sampleId);
+    if (!record) {
+      return res.status(404).send('<h3>Chemical sample not found.</h3>');
+    }
+    const c = record.chemicalData && typeof record.chemicalData === 'object' ? record.chemicalData : {};
+    const resStr = String(record.result || '');
+    const inferredCategory = c.remarkCategory && ['A', 'B', 'C'].includes(String(c.remarkCategory).toUpperCase())
+      ? String(c.remarkCategory).toUpperCase()
+      : (resStr.includes('श्रेणी C') || resStr.includes('अयोग्य')
+        ? 'C'
+        : (resStr.includes('श्रेणी B') ? 'B' : 'A'));
+    const sampleObj = {
+      sample_id: record.sampleId,
+      village: record.village || '',
+      subcenter: record.subcenter || '',
+      water_source_name: record.sourceName || '',
+      collection_date: record.collectionDate || record.dispatchDate || ''
+    };
+    const examObj = {
+      examination_id: `${record.sampleId}`
+    };
+    const reportPayload = {
+      labName: c.labName || record.labName || 'District Public Health Laboratory, Latur',
+      labPhone: c.labPhone || '220905',
+      labEmail: c.labEmail || '',
+      labRefNo: c.labRefNo || record.labRefNo || '',
+      reportDate: c.reportDate || record.reportReceivedDate || '',
+      dateOfReceipt: c.dateOfReceipt || record.dispatchDate || record.collectionDate || '',
+      dateOfExamination: c.dateOfExamination || '',
+      forwardedTo: c.forwardedTo || 'वैद्यकीय अधिकारी, प्राथमिक आरोग्य केंद्र भादा, ता. औसा, जि. लातूर',
+      letterRefNo: c.letterRefNo || '',
+      letterDate: c.letterDate || record.dispatchDate || '',
+      feeRs: c.feeRs || '',
+      receiptNoDate: c.receiptNoDate || '',
+      signatoryTitle: c.signatoryTitle || 'Chief Bacteriologist, District Public Health Laboratory, LATUR-413531',
+      sampleLabel: c.sampleLabel || `ग्राम- ${record.village || ''}${record.sourceName ? `, ${record.sourceName}` : ''}`,
+      physicalAppearance: c.physicalAppearance || '',
+      odour: c.odour || '',
+      turbidity: c.turbidity,
+      ph: c.ph,
+      chlorides: c.chlorides,
+      nitrates: c.nitrates,
+      totalHardness: c.totalHardness,
+      alkalinity: c.alkalinity,
+      tds: c.tds,
+      iron: c.iron,
+      fluoride: c.fluoride,
+      otherTests: c.otherTests || '',
+      remarkCategory: inferredCategory,
+      remarksText: c.remarksText || record.labRemarks || ''
+    };
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(buildChemicalReportHtml(sampleObj, examObj, reportPayload));
+  } catch (err) {
+    res.status(500).send(`<h3>Error rendering report: ${String(err.message || err)}</h3>`);
+  }
+});
+
 // 8. Export NWBDCP Water Sources (.xlsx / .csv)
 app.get('/api/export/nwbdcp-water-sources.xlsx', (req, res) => {
   try {
@@ -3182,7 +3248,7 @@ app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
       "प्रयोगशाळा (Lab Name)",
       "प्रयोगशाळा जा.क्र. (Lab Ref No)",
       "अहवाल दिनांक (Report Date)",
-      ...(isChem ? ["pH", "गढूळपणा (NTU)", "TDS", "जडत्व (TH)", "अल्कता (Alk)", "क्लोराईड (Cl)", "नायट्रेट (NO3)", "लोह (Fe)", "फ्लोराईड (F)"] : []),
+      ...(isChem ? ["नमुना प्राप्ती दिनांक (Date of Receipt)", "तपासणी दिनांक (Date of Examination)", "दिसणे (Physical Appearance)", "वास (Odour)", "गढूळपणा (Turbidity NTU)", "pH Value", "क्लोराईड (Chlorides Cl)", "नायट्रेट (Nitrates NO3)", "एकूण जडत्व (Total Hardness)", "अल्कता (Alkalinity)", "TDS", "लोह (Iron Fe)", "फ्लोराईड (Fluoride F)", "इतर चाचण्या (Other Tests)", "पत्र संदर्भ क्र. (Ref Letter No)", "शुल्क रु. (Fee Rs.)", "पावती क्र. व दिनांक (Receipt No & Date)"] : []),
       "नमुना निकाल (Result)",
       "स्थिती (Status)",
       "अपलोड अहवाल फाईल (Report File)",
@@ -3206,7 +3272,7 @@ app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
         s.labName || '',
         s.labRefNo || '',
         s.reportReceivedDate || '',
-        ...(isChem ? [c.ph ?? '', c.turbidity ?? '', c.tds ?? '', c.totalHardness ?? '', c.alkalinity ?? '', c.chlorides ?? '', c.nitrates ?? '', c.iron ?? '', c.fluoride ?? ''] : []),
+        ...(isChem ? [c.dateOfReceipt || '', c.dateOfExamination || '', c.physicalAppearance || '', c.odour || '', c.turbidity ?? '', c.ph ?? '', c.chlorides ?? '', c.nitrates ?? '', c.totalHardness ?? '', c.alkalinity ?? '', c.tds ?? '', c.iron ?? '', c.fluoride ?? '', c.otherTests || '', c.letterRefNo || '', c.feeRs || '', c.receiptNoDate || ''] : []),
         s.result || '',
         s.status || '',
         s.reportFileName || '',
