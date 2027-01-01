@@ -615,22 +615,36 @@ export function mapSampleDispatchToDb(s) {
 
 export function mapDbToSampleDispatch(d) {
   const sampleId = d.sample_id || d.id || '';
-  const history = Array.isArray(d.history) ? d.history : [];
+  let history = [];
+  if (Array.isArray(d.history)) {
+    history = d.history;
+  } else if (typeof d.history === 'string' && d.history.trim().startsWith('[')) {
+    try { history = JSON.parse(d.history) || []; } catch { history = []; }
+  }
   const upperSampleId = String(sampleId).toUpperCase();
   const testType = upperSampleId.startsWith('BP-')
     ? 'BP'
     : (upperSampleId.startsWith('CHEM-') ? 'CHEM' : 'BIO');
   let chemicalData = null;
   let bleachingData = null;
-  for (let i = history.length - 1; i >= 0; i--) {
+  for (let i = 0; i < history.length; i++) {
     const h = history[i];
-    if (!chemicalData && h && h.chemicalData && typeof h.chemicalData === 'object') {
-      chemicalData = h.chemicalData;
+    if (h && h.chemicalData && typeof h.chemicalData === 'object') {
+      chemicalData = { ...(chemicalData || {}), ...h.chemicalData };
     }
-    if (!bleachingData && h && h.bleachingData && typeof h.bleachingData === 'object') {
-      bleachingData = { ...h.bleachingData };
+    if (h && h.bleachingData && typeof h.bleachingData === 'object') {
+      bleachingData = { ...(bleachingData || {}), ...h.bleachingData };
     }
-    if (chemicalData && bleachingData) break;
+  }
+  if (d.bleaching_data && typeof d.bleaching_data === 'object') {
+    bleachingData = { ...(bleachingData || {}), ...d.bleaching_data };
+  }
+  if (testType === 'BP') {
+    bleachingData = { ...(bleachingData || {}) };
+    if (!bleachingData.batchNo && d.source_code) bleachingData.batchNo = String(d.source_code);
+    if (!bleachingData.mfdDate && bleachingData.mfd) bleachingData.mfdDate = String(bleachingData.mfd);
+    if (!bleachingData.expDate && bleachingData.exp) bleachingData.expDate = String(bleachingData.exp);
+    if (!bleachingData.gramPanchayat && d.gram_panchayat) bleachingData.gramPanchayat = String(d.gram_panchayat);
   }
   return {
     sampleId,

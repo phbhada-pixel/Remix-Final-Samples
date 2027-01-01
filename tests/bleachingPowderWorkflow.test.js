@@ -141,3 +141,68 @@ test('Bleaching Powder (BP) workflow: validation, IDs, duplicates, result update
     nwbdcpSampleDispatches.splice(beforeLen);
   }
 });
+
+test('GitHub Pages StaticClientHelpers hydrates Bleaching Powder Batch No, MFD, EXP from Supabase rows and supports static save/result', async () => {
+  await import('../static-helpers.js');
+  const H = globalThis.StaticClientHelpers;
+
+  const state = { sampleDispatches: [] };
+  const dispatched = H.dispatchBleachingPowderSamples(state, {
+    subcenter: 'भादा',
+    gramPanchayat: 'भादा',
+    collectionDate: '2027-01-10',
+    dispatchDate: '2027-01-12',
+    companyName: 'Grasim',
+    brandName: 'Shakti TCL',
+    batchNo: 'GH-BP-42',
+    mfdDate: '2026-09-01',
+    expDate: '2027-08-31'
+  }, 'Web User');
+  assert.equal(dispatched.success, true);
+  assert.equal(state.sampleDispatches.length, 1);
+  const sample = state.sampleDispatches[0];
+  assert.equal(sample.bleachingData.batchNo, 'GH-BP-42');
+  assert.equal(sample.bleachingData.mfdDate, '2026-09-01');
+  assert.equal(sample.bleachingData.expDate, '2027-08-31');
+
+  const updated = H.updateBleachingPowderResult(state, {
+    sampleId: sample.sampleId,
+    reportReceivedDate: '2027-01-18',
+    chlorinePercent: 31.5,
+    result: 'योग्य',
+    labRefNo: 'LAB-77'
+  }, 'Web User');
+  assert.equal(updated.success, true);
+
+  // Simulate GitHub Pages hydrating a Supabase row with JSON-string history & partial newer entry
+  const dbRow = H.mapSampleDispatchToDb(updated.sample);
+  const partialHistoryRow = {
+    ...dbRow,
+    history: JSON.stringify([
+      dbRow.history[0],
+      { action: 'BP_RESULT', testType: 'BP', bleachingData: { chlorinePercent: 28.4, result: 'अयोग्य' } }
+    ])
+  };
+
+  const hydratedStatic = H.mapDbToSampleDispatch(partialHistoryRow);
+  assert.equal(hydratedStatic.testType, 'BP');
+  assert.equal(hydratedStatic.bleachingData.batchNo, 'GH-BP-42');
+  assert.equal(hydratedStatic.bleachingData.mfdDate, '2026-09-01');
+  assert.equal(hydratedStatic.bleachingData.expDate, '2027-08-31');
+  assert.equal(hydratedStatic.bleachingData.companyName, 'Grasim');
+  assert.equal(hydratedStatic.bleachingData.brandName, 'Shakti TCL');
+  assert.equal(hydratedStatic.bleachingData.chlorinePercent, 28.4);
+  assert.equal(hydratedStatic.bleachingData.result, 'अयोग्य');
+
+  const hydratedServer = mapDbToSampleDispatch(partialHistoryRow);
+  assert.equal(hydratedServer.bleachingData.batchNo, 'GH-BP-42');
+  assert.equal(hydratedServer.bleachingData.mfdDate, '2026-09-01');
+  assert.equal(hydratedServer.bleachingData.expDate, '2027-08-31');
+  assert.equal(hydratedServer.bleachingData.chlorinePercent, 28.4);
+
+  // Fallback to source_code if history lacks batchNo
+  const noHistoryRow = { ...dbRow, history: [] };
+  assert.equal(H.mapDbToSampleDispatch(noHistoryRow).bleachingData.batchNo, 'GH-BP-42');
+  assert.equal(mapDbToSampleDispatch(noHistoryRow).bleachingData.batchNo, 'GH-BP-42');
+});
+
