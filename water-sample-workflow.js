@@ -1081,6 +1081,10 @@
     await loadSubcenters();
     await loadSamplesAndExams();
     goToStep(1);
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (requestedTab && ['workflow', 'chemical', 'dashboard', 'history'].includes(requestedTab)) {
+      switchMainTab(requestedTab);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

@@ -6421,11 +6421,19 @@
             </span>
           </div>
           <div class="prog-card-body">
-            <div class="prog-card-footer" style="margin-top:0; padding-top:8px; border-top:none;">
-              <button type="button" class="prog-action-btn" onclick="event.stopPropagation(); selectProgram('nwbdcp');">
-                <span>प्रकल्प उघडा</span>
-                <span style="font-size:16px;">➔</span>
+            <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; color:#334155; margin-bottom:10px;">
+              <div>• <b>अणुजीव तपासणी (जैविक / BIO):</b> नमुना नोंदवही, पाठवणी, पत्र व स्टिकर्स</div>
+              <div>• <b>रासायनिक तपासणी (Chemical / BIS 10500):</b> स्वतंत्र तपासणी फॉर्म व अहवाल</div>
+            </div>
+            <div class="prog-card-footer" style="margin-top:0; padding-top:8px; border-top:1px solid #e2e8f0; display:flex; flex-wrap:nowrap; gap:8px;">
+              <button type="button" class="prog-action-btn" style="flex:1; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="event.stopPropagation(); selectProgram('nwbdcp');">
+                <span>अणुजीव तपासणी</span>
+                <span style="font-size:14px;">➔</span>
               </button>
+              <a href="/water-sample-workflow.html?tab=chemical" onclick="event.stopPropagation();" class="prog-action-btn" style="flex:1; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; background:#b45309; color:#ffffff; text-decoration:none; border:1px solid #92400e; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+                <span>रासायनिक तपासणी</span>
+                <span style="font-size:14px;">➔</span>
+              </a>
             </div>
           </div>
         </div>
@@ -6527,6 +6535,9 @@
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <a href="/water-sample-workflow.html?tab=chemical" class="header-chip" style="background:#b45309; color:#fff; text-decoration:none; border:1px solid #fcd34d; font-weight:800;" title="रासायनिक तपासणी (Chemical BIS 10500) उघडा">
+            🧪 रासायनिक तपासणी
+          </a>
           <a href="/api/export/nwbdcp-water-sources.xlsx" target="_blank" download class="header-chip" style="background:#0284c7; color:#fff; text-decoration:none; border:1px solid #7dd3fc; font-weight:700;">
             📥 जलस्त्रोत यादी
           </a>
@@ -6541,8 +6552,8 @@
     </div>
 
     <!-- NWBDCP Navigation Subtab Bar -->
-    <div style="background:#ffffff; border-bottom:1.5px solid #e2e8f0; padding:10px 20px; sticky:top; top:0; z-index:90; box-shadow:0 2px 6px rgba(0,0,0,0.03);">
-      <div style="max-width:1380px; margin:0 auto; display:flex; align-items:center; gap:8px; overflow-x:auto; padding-bottom:4px;" class="scrollbar-thin">
+    <div style="background:#ffffff; border-bottom:1.5px solid #e2e8f0; padding:10px 20px; position:sticky; top:0; z-index:90; box-shadow:0 2px 6px rgba(0,0,0,0.03);">
+      <div style="max-width:1380px; margin:0 auto; display:flex; align-items:center; flex-wrap:wrap; gap:7px;">
         <button id="nwbdcpBtnTabSources" class="subtab-btn active" onclick="switchNwbdcpSubtab('sources')">
           🚰 जलस्त्रोत नोंदवही
         </button>
@@ -6564,6 +6575,12 @@
         <button id="nwbdcpBtnTabImport" class="subtab-btn" onclick="switchNwbdcpSubtab('import')">
           📥 जुने नमुने लोड करा
         </button>
+        <a href="/water-sample-workflow.html?tab=chemical" class="subtab-btn" style="background:#fffbeb; color:#92400e; border:1.5px solid #f59e0b; text-decoration:none; font-weight:800; white-space:nowrap;">
+          🧪 रासायनिक तपासणी (Chemical)
+        </a>
+        <a href="/water-sample-workflow.html?tab=workflow" class="subtab-btn" style="background:#f0fdfa; color:#004d40; border:1px solid #5eead4; text-decoration:none; font-weight:700; white-space:nowrap;">
+          💧 जैविक + रासायनिक (Dual)
+        </a>
       </div>
     </div>
 
@@ -6949,7 +6966,10 @@
                 प्रयोगशाळेकडून प्राप्त झालेल्या रासायनिक व जैविक तपासणी निकालांची नोंद करा व <b style="color:#b91c1c;">प्रयोगशाळा अहवालाची अधिकृत प्रत (PDF/JPG/PNG) अपलोड करणे अनिवार्य आहे</b>.
               </p>
             </div>
-            <div style="display:flex; gap:10px; align-items:center;">
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <a href="/water-sample-workflow.html?tab=chemical" style="background:#b45309; color:#ffffff; text-decoration:none; padding:7px 14px; border-radius:8px; font-size:12.5px; font-weight:800; white-space:nowrap;">
+                🧪 रासायनिक अहवाल भरा (BIS 10500) ➔
+              </a>
               <div style="font-size:12.5px; font-weight:700; color:#1e293b; background:#e0f2fe; padding:6px 14px; border-radius:8px; border:1px solid #bae6fd;">
                 प्रलंबित अहवाल: <span id="nwbdcpPendingResultsCount" style="color:#d97706; font-size:15px; font-weight:800;">0</span>
               </div>
