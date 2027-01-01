@@ -240,9 +240,12 @@ export function createWaterSampleRouter() {
       const actor = getActor(req);
       const sources = Array.isArray(req.body?.sources) ? req.body.sources : [];
 
-      if (!subcenterId || !subcenterName) return res.status(400).json({ success: false, error: 'Subcenter ID and name are required.' });
       if (!isValidIsoDate(collectionDate)) return res.status(400).json({ success: false, error: 'Valid collectionDate (YYYY-MM-DD) is required.' });
       if (sources.length === 0) return res.status(400).json({ success: false, error: 'Select at least one water source.' });
+      const hasPerSourceSubcenter = sources.every((src) => sanitizeText(src?.subcenterId, 120) && sanitizeText(src?.subcenterName, 160));
+      if ((!subcenterId || !subcenterName) && !hasPerSourceSubcenter) {
+        return res.status(400).json({ success: false, error: 'Subcenter ID and name are required.' });
+      }
 
       const existing = await listWorkflowSamples();
       const existingIds = new Set(existing.map((s) => s.sample_id));
@@ -255,7 +258,9 @@ export function createWaterSampleRouter() {
         const sourceId = sanitizeText(src.waterSourceId || src.id, 120);
         const sourceName = sanitizeText(src.waterSourceName || src.sourceName, 200);
         const village = sanitizeText(src.village, 120);
-        if (!sourceId || !sourceName || seenInBatch.has(sourceId)) continue;
+        const rowSubcenterId = sanitizeText(src.subcenterId, 120) || subcenterId;
+        const rowSubcenterName = sanitizeText(src.subcenterName, 160) || subcenterName;
+        if (!sourceId || !sourceName || !rowSubcenterId || !rowSubcenterName || seenInBatch.has(sourceId)) continue;
         seenInBatch.add(sourceId);
 
         const dup = findDuplicateRegistration(existing, sourceId, collectionDate);
@@ -267,9 +272,9 @@ export function createWaterSampleRouter() {
         const sampleId = generateUniqueSampleId(collectionDate, existingIds, 1);
         toInsertSamples.push({
           sample_id: sampleId,
-          subcenter_id: subcenterId,
-          subcenter_name: subcenterName,
-          village: village || subcenterName,
+          subcenter_id: rowSubcenterId,
+          subcenter_name: rowSubcenterName,
+          village: village || rowSubcenterName,
           water_source_id: sourceId,
           water_source_code: sanitizeText(src.waterSourceCode || src.sourceCode, 80),
           water_source_name: sourceName,

@@ -31,7 +31,9 @@
     currentStep: 1,
     activeMainTab: 'workflow',
     subcenters: [],
-    selectedSubcenter: null,
+    selectedSubcenterIds: new Set(),
+    availableVillages: [],
+    selectedVillages: new Set(),
     waterSources: [],
     selectedSourceIds: new Set(),
     samples: [],
@@ -297,6 +299,66 @@
     }
   }
 
+  function getSelectedSubcenters() {
+    return state.subcenters.filter((sc) => state.selectedSubcenterIds.has(sc.id));
+  }
+
+  function updateStep1Summary() {
+    const selected = getSelectedSubcenters();
+    const countEl = $('step1SubcenterCount');
+    if (countEl) countEl.textContent = `${selected.length} / ${state.subcenters.length} selected`;
+    const infoEl = $('step1SubcenterInfo');
+    if (!infoEl) return;
+    if (selected.length === 0) {
+      infoEl.textContent = '';
+      return;
+    }
+    const totalVillages = selected.reduce((sum, sc) => sum + ((sc.villages || []).length), 0);
+    infoEl.textContent = `Selected: ${selected.map((s) => s.name).join(', ')} • Total master villages: ${totalVillages}`;
+  }
+
+  function renderStep1Subcenters() {
+    const list = $('step1SubcenterList');
+    if (!list) return;
+    if (state.subcenters.length === 0) {
+      list.innerHTML = '<div class="text-xs text-slate-500 py-3 col-span-full">No subcenters found.</div>';
+      updateStep1Summary();
+      return;
+    }
+    list.innerHTML = state.subcenters.map((sc) => {
+      const checked = state.selectedSubcenterIds.has(sc.id);
+      const villageCount = (sc.villages || []).length;
+      return `
+        <label class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition select-none ${checked ? 'bg-tealphc-50 border-tealphc-600 ring-1 ring-tealphc-200' : 'bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300'}">
+          <input type="checkbox" class="subcenter-chk mt-0.5 w-4 h-4 accent-teal-700 rounded border-slate-300 shrink-0 cursor-pointer" data-subcenter-id="${escapeHtml(sc.id)}" ${checked ? 'checked' : ''}>
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-bold text-slate-900 leading-snug">${escapeHtml(sc.name)}</span>
+            <span class="block text-[11px] text-slate-500 mt-0.5">मुख्यालय: ${escapeHtml(sc.headquarter || '—')} • ${villageCount} गावे</span>
+          </span>
+        </label>`;
+    }).join('');
+
+    list.querySelectorAll('.subcenter-chk').forEach((chk) => {
+      chk.addEventListener('change', async () => {
+        const sid = chk.getAttribute('data-subcenter-id');
+        if (chk.checked) state.selectedSubcenterIds.add(sid);
+        else state.selectedSubcenterIds.delete(sid);
+        const card = chk.closest('label');
+        if (card) {
+          card.classList.toggle('bg-tealphc-50', chk.checked);
+          card.classList.toggle('border-tealphc-600', chk.checked);
+          card.classList.toggle('ring-1', chk.checked);
+          card.classList.toggle('ring-tealphc-200', chk.checked);
+          card.classList.toggle('bg-white', !chk.checked);
+          card.classList.toggle('border-slate-200', !chk.checked);
+        }
+        updateStep1Summary();
+        await loadWaterSourcesForSelected();
+      });
+    });
+    updateStep1Summary();
+  }
+
   async function loadSubcenters() {
     try {
       const data = await apiFetch('/subcenters');
@@ -304,54 +366,202 @@
     } catch {
       state.subcenters = [];
     }
-    const sel1 = $('step1SubcenterSelect');
+    const validIds = new Set(state.subcenters.map((sc) => sc.id));
+    state.selectedSubcenterIds = new Set([...state.selectedSubcenterIds].filter((id) => validIds.has(id)));
+    renderStep1Subcenters();
+
     const dashSel = $('dashSubcenterFilter');
-    sel1.innerHTML = '<option value="">-- Select Subcenter --</option>';
-    dashSel.innerHTML = '<option value="">All Subcenters</option>';
-    state.subcenters.forEach((sc) => {
-      const o1 = document.createElement('option');
-      o1.value = sc.id;
-      o1.textContent = sc.name;
-      sel1.appendChild(o1);
-      const o2 = document.createElement('option');
-      o2.value = sc.name;
-      o2.textContent = sc.name;
-      dashSel.appendChild(o2);
-    });
+    if (dashSel) {
+      const prevDash = dashSel.value;
+      dashSel.innerHTML = '<option value="">All Subcenters</option>';
+      state.subcenters.forEach((sc) => {
+        const o2 = document.createElement('option');
+        o2.value = sc.name;
+        o2.textContent = sc.name;
+        dashSel.appendChild(o2);
+      });
+      if (prevDash && state.subcenters.some((sc) => sc.name === prevDash)) dashSel.value = prevDash;
+    }
   }
 
-  async function loadWaterSourcesForSelected() {
-    if (!state.selectedSubcenter) {
+  function buildAvailableVillages() {
+    const villageMap = new Map();
+    state.waterSources.forEach((src) => {
+      const vName = String(src.village || '').trim() || src._subcenterName || '—';
+      const entry = villageMap.get(vName) || { name: vName, count: 0, subcenters: new Set() };
+      entry.count += 1;
+      if (src._subcenterName) entry.subcenters.add(src._subcenterName);
+      villageMap.set(vName, entry);
+    });
+    return [...villageMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'mr'));
+  }
+
+  async function loadWaterSourcesForSelected({ preserveVillageSelection = true } = {}) {
+    const selectedSubs = getSelectedSubcenters();
+    if (selectedSubs.length === 0) {
       state.waterSources = [];
+      state.availableVillages = [];
+      state.selectedVillages.clear();
+      state.selectedSourceIds.clear();
+      renderStep2Villages();
       renderWaterSourcesTable();
       return;
     }
+    const prevVillageNames = new Set(state.availableVillages.map((v) => v.name));
     try {
-      const data = await apiFetch(`/water-sources?subcenter=${encodeURIComponent(state.selectedSubcenter.name)}`);
-      state.waterSources = data.sources || [];
+      const responses = await Promise.all(
+        selectedSubs.map(async (sc) => {
+          const data = await apiFetch(`/water-sources?subcenter=${encodeURIComponent(sc.name)}`);
+          return (data.sources || []).map((src) => ({
+            ...src,
+            _subcenterId: sc.id,
+            _subcenterName: sc.name
+          }));
+        })
+      );
+      const deduped = new Map();
+      responses.flat().forEach((src) => {
+        if (src && src.id && !deduped.has(src.id)) {
+          deduped.set(src.id, src);
+        }
+      });
+      state.waterSources = [...deduped.values()];
     } catch (err) {
       state.waterSources = [];
       showToast(err.message, 'warning');
     }
+
+    state.availableVillages = buildAvailableVillages();
+    const nextVillageSet = new Set();
+    state.availableVillages.forEach((v) => {
+      if (!preserveVillageSelection || !prevVillageNames.has(v.name) || state.selectedVillages.has(v.name)) {
+        nextVillageSet.add(v.name);
+      }
+    });
+    state.selectedVillages = nextVillageSet;
+
+    const validSourceIds = new Set(
+      state.waterSources
+        .filter((s) => state.selectedVillages.has(String(s.village || '').trim() || s._subcenterName || '—'))
+        .map((s) => s.id)
+    );
+    state.selectedSourceIds = new Set([...state.selectedSourceIds].filter((id) => validSourceIds.has(id)));
+
+    renderStep2Villages();
     renderWaterSourcesTable();
   }
 
+  function renderStep2Villages() {
+    const container = $('step2VillageList');
+    const countEl = $('step2VillageCount');
+    if (!container) return;
+    const total = state.availableVillages.length;
+    if (countEl) countEl.textContent = `${state.selectedVillages.size} / ${total} selected`;
+
+    if (state.selectedSubcenterIds.size === 0) {
+      container.innerHTML = '<div class="text-xs text-slate-500 col-span-full">Select subcenter(s) in Step 1 first.</div>';
+      return;
+    }
+    if (total === 0) {
+      container.innerHTML = '<div class="text-xs text-slate-500 col-span-full">No villages with water sources found for selected subcenter(s).</div>';
+      return;
+    }
+
+    container.innerHTML = state.availableVillages.map((v) => {
+      const checked = state.selectedVillages.has(v.name);
+      return `
+        <label class="flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer transition select-none ${checked ? 'bg-white border-tealphc-600 text-tealphc-900 font-bold shadow-xs' : 'bg-white/70 border-slate-200 text-slate-600 hover:border-slate-300'}">
+          <input type="checkbox" class="village-chk w-3.5 h-3.5 accent-teal-700 rounded border-slate-300 shrink-0 cursor-pointer" data-village-name="${escapeHtml(v.name)}" ${checked ? 'checked' : ''}>
+          <span class="truncate flex-1" title="${escapeHtml(v.name)}">${escapeHtml(v.name)}</span>
+          <span class="village-count-badge text-[10px] font-mono px-1.5 py-0.5 rounded ${checked ? 'bg-tealphc-50 text-tealphc-800' : 'bg-slate-100 text-slate-500'}">${v.count}</span>
+        </label>`;
+    }).join('');
+
+    container.querySelectorAll('.village-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const vName = chk.getAttribute('data-village-name');
+        if (chk.checked) {
+          state.selectedVillages.add(vName);
+        } else {
+          state.selectedVillages.delete(vName);
+          state.waterSources.forEach((s) => {
+            const sv = String(s.village || '').trim() || s._subcenterName || '—';
+            if (sv === vName) state.selectedSourceIds.delete(s.id);
+          });
+        }
+        const card = chk.closest('label');
+        if (card) {
+          card.classList.toggle('bg-white', chk.checked);
+          card.classList.toggle('border-tealphc-600', chk.checked);
+          card.classList.toggle('text-tealphc-900', chk.checked);
+          card.classList.toggle('font-bold', chk.checked);
+          card.classList.toggle('shadow-xs', chk.checked);
+          card.classList.toggle('bg-white/70', !chk.checked);
+          card.classList.toggle('border-slate-200', !chk.checked);
+          card.classList.toggle('text-slate-600', !chk.checked);
+          card.classList.toggle('hover:border-slate-300', !chk.checked);
+          const badge = card.querySelector('.village-count-badge');
+          if (badge) {
+            badge.classList.toggle('bg-tealphc-50', chk.checked);
+            badge.classList.toggle('text-tealphc-800', chk.checked);
+            badge.classList.toggle('bg-slate-100', !chk.checked);
+            badge.classList.toggle('text-slate-500', !chk.checked);
+          }
+        }
+        const liveCountEl = $('step2VillageCount');
+        if (liveCountEl) liveCountEl.textContent = `${state.selectedVillages.size} / ${state.availableVillages.length} selected`;
+        renderWaterSourcesTable();
+      });
+    });
+  }
+
+  function getFilteredWaterSources() {
+    const term = String($('step2SourceSearch')?.value || '').trim().toLowerCase();
+    return state.waterSources.filter((s) => {
+      const sv = String(s.village || '').trim() || s._subcenterName || '—';
+      if (!state.selectedVillages.has(sv)) return false;
+      if (!term) return true;
+      return `${s.sourceCode} ${s._subcenterName || ''} ${s.village} ${s.sourceName} ${s.sourceType}`.toLowerCase().includes(term);
+    });
+  }
+
+  function syncStep2HeaderCheckbox(filtered) {
+    const hdr = $('step2HeaderCheckbox');
+    if (!hdr) return;
+    if (filtered.length === 0) {
+      hdr.checked = false;
+      hdr.indeterminate = false;
+      return;
+    }
+    const checkedCount = filtered.filter((s) => state.selectedSourceIds.has(s.id)).length;
+    hdr.checked = checkedCount === filtered.length;
+    hdr.indeterminate = checkedCount > 0 && checkedCount < filtered.length;
+  }
+
   function renderWaterSourcesTable() {
-    $('step2SubcenterName').textContent = state.selectedSubcenter ? state.selectedSubcenter.name : '—';
+    const selectedSubs = getSelectedSubcenters();
+    $('step2SubcenterName').textContent = selectedSubs.length > 0 ? selectedSubs.map((s) => s.name).join(', ') : '—';
     const tbody = $('step2SourcesBody');
-    const term = String($('step2SourceSearch').value || '').trim().toLowerCase();
-    const filtered = state.waterSources.filter((s) => !term || `${s.sourceCode} ${s.village} ${s.sourceName} ${s.sourceType}`.toLowerCase().includes(term));
+    const filtered = getFilteredWaterSources();
+    syncStep2HeaderCheckbox(filtered);
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">${state.selectedSubcenter ? 'No water sources found.' : 'Select a subcenter in Step 1 first.'}</td></tr>`;
+      let emptyMsg = 'Select subcenter(s) in Step 1 first.';
+      if (selectedSubs.length > 0 && state.availableVillages.length > 0 && state.selectedVillages.size === 0) {
+        emptyMsg = 'Tick at least one village (गाव) above to view water sources.';
+      } else if (selectedSubs.length > 0) {
+        emptyMsg = 'No water sources found for the selected village(s) / search.';
+      }
+      tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">${emptyMsg}</td></tr>`;
       $('step2SelectedCount').textContent = `${state.selectedSourceIds.size} source(s) selected`;
       return;
     }
     tbody.innerHTML = filtered.map((src) => `
       <tr class="hover:bg-slate-50">
-        <td class="px-3 py-2"><input type="checkbox" class="src-chk rounded border-slate-300" data-source-id="${escapeHtml(src.id)}" ${state.selectedSourceIds.has(src.id) ? 'checked' : ''}></td>
+        <td class="px-3 py-2"><input type="checkbox" class="src-chk w-4 h-4 accent-teal-700 rounded border-slate-300 cursor-pointer" data-source-id="${escapeHtml(src.id)}" ${state.selectedSourceIds.has(src.id) ? 'checked' : ''}></td>
         <td class="px-3 py-2 font-mono text-[11px] font-semibold text-slate-700">${escapeHtml(src.sourceCode || src.id)}</td>
-        <td class="px-3 py-2">${escapeHtml(src.village || '—')}</td>
+        <td class="px-3 py-2 text-slate-600">${escapeHtml(src._subcenterName || '—')}</td>
+        <td class="px-3 py-2 font-medium text-slate-800">${escapeHtml(src.village || '—')}</td>
         <td class="px-3 py-2 font-medium text-slate-900">${escapeHtml(src.sourceName || '—')}</td>
         <td class="px-3 py-2">${escapeHtml(src.sourceType || '—')}</td>
         <td class="px-3 py-2">${escapeHtml(src.ownership || '—')}</td>
@@ -362,6 +572,7 @@
         const sid = chk.getAttribute('data-source-id');
         if (chk.checked) state.selectedSourceIds.add(sid);
         else state.selectedSourceIds.delete(sid);
+        syncStep2HeaderCheckbox(filtered);
         $('step2SelectedCount').textContent = `${state.selectedSourceIds.size} source(s) selected`;
       });
     });
@@ -370,13 +581,15 @@
 
   function renderRegistrationPreview() {
     const box = $('step3PreviewList');
+    const selectedSubs = getSelectedSubcenters();
     const selectedSources = state.waterSources.filter((s) => state.selectedSourceIds.has(s.id));
-    if (!state.selectedSubcenter || selectedSources.length === 0) {
-      box.textContent = 'Select sources in Step 2 to review dual registration (BIO + CHEM auto-created for each).';
+    if (selectedSubs.length === 0 || selectedSources.length === 0) {
+      box.textContent = 'Select subcenter(s), village(s), and water source(s) to review dual registration (BIO + CHEM auto-created for each).';
       return;
     }
-    box.innerHTML = `<div class="font-bold text-slate-800 mb-1">${escapeHtml(state.selectedSubcenter.name)} — ${selectedSources.length} source(s) → will create ${selectedSources.length * 2} examinations:</div>` +
-      selectedSources.map((s, i) => `<div>${i + 1}. <strong>${escapeHtml(s.sourceName)}</strong> (${escapeHtml(s.village)}) → <span class="text-tealphc-800 font-semibold">-BIO</span> + <span class="text-chem-800 font-semibold">-CHEM</span></div>`).join('');
+    const subSummary = [...new Set(selectedSources.map((s) => s._subcenterName).filter(Boolean))].join(', ');
+    box.innerHTML = `<div class="font-bold text-slate-800 mb-1">${escapeHtml(subSummary || '—')} — ${selectedSources.length} source(s) → will create ${selectedSources.length * 2} examinations:</div>` +
+      selectedSources.map((s, i) => `<div>${i + 1}. <strong>${escapeHtml(s.sourceName)}</strong> (${escapeHtml(s._subcenterName || '—')} • ${escapeHtml(s.village)}) → <span class="text-tealphc-800 font-semibold">-BIO</span> + <span class="text-chem-800 font-semibold">-CHEM</span></div>`).join('');
   }
 
   async function loadSamplesAndExams() {
@@ -694,34 +907,65 @@
       });
     }
 
-    // Step 1 & 2
-    $('step1SubcenterSelect').addEventListener('change', async () => {
-      state.selectedSubcenter = state.subcenters.find((s) => s.id === $('step1SubcenterSelect').value) || null;
-      state.selectedSourceIds.clear();
-      $('step1SubcenterInfo').textContent = state.selectedSubcenter ? `Headquarter: ${state.selectedSubcenter.headquarter || '—'} • Villages: ${(state.selectedSubcenter.villages || []).length}` : '';
+    // Step 1 & 2 (Multi-select subcenters & villages)
+    $('step1SelectAllBtn').addEventListener('click', async () => {
+      state.selectedSubcenterIds = new Set(state.subcenters.map((sc) => sc.id));
+      renderStep1Subcenters();
       await loadWaterSourcesForSelected();
     });
-    $('step1NextBtn').addEventListener('click', () => state.selectedSubcenter ? goToStep(2) : showToast('Select a subcenter first.', 'warning'));
+    $('step1ClearAllBtn').addEventListener('click', async () => {
+      state.selectedSubcenterIds.clear();
+      renderStep1Subcenters();
+      await loadWaterSourcesForSelected();
+    });
+    $('step1NextBtn').addEventListener('click', () => state.selectedSubcenterIds.size > 0 ? goToStep(2) : showToast('Select at least one subcenter first.', 'warning'));
+    $('step2VillageSelectAllBtn').addEventListener('click', () => {
+      state.selectedVillages = new Set(state.availableVillages.map((v) => v.name));
+      renderStep2Villages();
+      renderWaterSourcesTable();
+    });
+    $('step2VillageClearAllBtn').addEventListener('click', () => {
+      state.selectedVillages.clear();
+      state.selectedSourceIds.clear();
+      renderStep2Villages();
+      renderWaterSourcesTable();
+    });
+    $('step2HeaderCheckbox').addEventListener('change', (e) => {
+      const filtered = getFilteredWaterSources();
+      if (e.target.checked) filtered.forEach((s) => state.selectedSourceIds.add(s.id));
+      else filtered.forEach((s) => state.selectedSourceIds.delete(s.id));
+      renderWaterSourcesTable();
+    });
     $('step2SourceSearch').addEventListener('input', renderWaterSourcesTable);
-    $('step2SelectAllBtn').addEventListener('click', () => { state.waterSources.forEach((s) => state.selectedSourceIds.add(s.id)); renderWaterSourcesTable(); });
-    $('step2ClearAllBtn').addEventListener('click', () => { state.selectedSourceIds.clear(); renderWaterSourcesTable(); });
+    $('step2SelectAllBtn').addEventListener('click', () => {
+      getFilteredWaterSources().forEach((s) => state.selectedSourceIds.add(s.id));
+      renderWaterSourcesTable();
+    });
+    $('step2ClearAllBtn').addEventListener('click', () => {
+      state.selectedSourceIds.clear();
+      renderWaterSourcesTable();
+    });
     $('step2NextBtn').addEventListener('click', () => state.selectedSourceIds.size > 0 ? goToStep(3) : showToast('Select at least one water source.', 'warning'));
 
     // Step 3: Dual Register
     $('step3RegisterBtn').addEventListener('click', async () => {
-      if (!state.selectedSubcenter) return showToast('Select a subcenter first.', 'warning');
+      const selectedSubs = getSelectedSubcenters();
+      if (selectedSubs.length === 0) return showToast('Select at least one subcenter first.', 'warning');
       const selectedSources = state.waterSources.filter((s) => state.selectedSourceIds.has(s.id));
       if (selectedSources.length === 0) return showToast('Select at least one water source.', 'warning');
       const box = $('step3ResultBox');
       try {
+        const firstSub = selectedSubs[0];
         const res = await apiFetch('/samples/register', {
           method: 'POST',
           body: JSON.stringify({
-            subcenterId: state.selectedSubcenter.id,
-            subcenterName: state.selectedSubcenter.name,
+            subcenterId: firstSub.id,
+            subcenterName: firstSub.name,
             collectionDate: $('step3CollectionDate').value,
             remarks: $('step3Remarks').value,
             sources: selectedSources.map((s) => ({
+              subcenterId: s._subcenterId || firstSub.id,
+              subcenterName: s._subcenterName || firstSub.name,
               waterSourceId: s.id,
               waterSourceCode: s.sourceCode,
               waterSourceName: s.sourceName,
@@ -1076,14 +1320,23 @@
     $('step6DispatchDate').value = todayIso();
     renderStepper();
     bindEvents();
+    const rawTab = new URLSearchParams(window.location.search).get('tab');
+    const requestedTab = (rawTab && ['workflow', 'chemical', 'dashboard', 'history'].includes(rawTab)) ? rawTab : 'workflow';
+    if (requestedTab !== 'workflow') {
+      switchMainTab(requestedTab);
+    }
     await initChemicalParamsTable();
     await loadStatus();
     await loadSubcenters();
     await loadSamplesAndExams();
-    goToStep(1);
-    const requestedTab = new URLSearchParams(window.location.search).get('tab');
-    if (requestedTab && ['workflow', 'chemical', 'dashboard', 'history'].includes(requestedTab)) {
-      switchMainTab(requestedTab);
+    if (requestedTab === 'workflow') {
+      goToStep(1);
+    } else if (requestedTab === 'chemical') {
+      syncChemicalExamSelect();
+    } else if (requestedTab === 'dashboard') {
+      loadDashboard();
+    } else if (requestedTab === 'history') {
+      loadActivityHistory();
     }
   }
 

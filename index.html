@@ -6151,9 +6151,21 @@
     }
 
     .prog-card:hover {
-      transform: translateY(-6px);
       box-shadow: 0 20px 35px rgba(15, 23, 42, 0.12), 0 4px 10px rgba(15, 23, 42, 0.04);
       border-color: #cbd5e1;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .prog-card:hover {
+        transform: translateY(-6px);
+      }
+      .prog-card.prog-card-multi:hover {
+        transform: none;
+      }
+    }
+
+    .prog-card.prog-card-multi {
+      cursor: default;
     }
 
     .prog-card-header {
@@ -6218,11 +6230,27 @@
       gap: 8px;
       transition: all 0.2s ease;
       font-family: inherit;
+      position: relative;
+      z-index: 2;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: rgba(2, 132, 199, 0.2);
+      user-select: none;
     }
 
-    .prog-action-btn:hover {
-      filter: brightness(0.95);
-      transform: scale(1.01);
+    .prog-action-btn > * {
+      pointer-events: none;
+    }
+
+    .prog-action-btn:active {
+      transform: scale(0.98);
+      filter: brightness(0.9);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .prog-action-btn:hover {
+        filter: brightness(0.95);
+        transform: scale(1.01);
+      }
     }
 
     /* THEMES FOR PROGRAM CARDS */
@@ -6403,8 +6431,8 @@
           </div>
         </div>
 
-        <!-- 2. NWBDCP PROGRAM CARD (TO BE DEVELOPED) -->
-        <div class="prog-card prog-theme-nwbdcp" onclick="selectProgram('nwbdcp')" role="button" tabindex="0" aria-label="राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम पहा">
+        <!-- 2. NWBDCP PROGRAM CARD (DUAL: ANUJIV + CHEMICAL) -->
+        <div class="prog-card prog-theme-nwbdcp prog-card-multi" aria-label="राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम">
           <div class="prog-card-header">
             <div style="display:flex; align-items:center; gap:12px;">
               <div class="prog-card-icon">
@@ -6425,12 +6453,12 @@
               <div>• <b>अणुजीव तपासणी (जैविक / BIO):</b> नमुना नोंदवही, पाठवणी, पत्र व स्टिकर्स</div>
               <div>• <b>रासायनिक तपासणी (Chemical / BIS 10500):</b> स्वतंत्र तपासणी फॉर्म व अहवाल</div>
             </div>
-            <div class="prog-card-footer" style="margin-top:0; padding-top:8px; border-top:1px solid #e2e8f0; display:flex; flex-wrap:nowrap; gap:8px;">
-              <button type="button" class="prog-action-btn" style="flex:1; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="event.stopPropagation(); selectProgram('nwbdcp');">
+            <div class="prog-card-footer" style="margin-top:0; padding-top:8px; border-top:1px solid #e2e8f0; display:flex; flex-wrap:wrap; gap:8px;">
+              <button type="button" id="btnOpenAnujivProgram" class="prog-action-btn" style="flex:1 1 140px; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="selectProgram('nwbdcp');">
                 <span>अणुजीव तपासणी</span>
                 <span style="font-size:14px;">➔</span>
               </button>
-              <a href="/water-sample-workflow.html?tab=chemical" onclick="event.stopPropagation();" class="prog-action-btn" style="flex:1; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; background:#b45309; color:#ffffff; text-decoration:none; border:1px solid #92400e; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+              <a id="btnOpenChemicalProgram" href="water-sample-workflow.html?tab=chemical" target="_self" onclick="return openWaterSampleWorkflow('chemical', event);" class="prog-action-btn" style="flex:1 1 140px; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; background:#b45309; color:#ffffff; text-decoration:none; border:1px solid #92400e; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
                 <span>रासायनिक तपासणी</span>
                 <span style="font-size:14px;">➔</span>
               </a>
@@ -6535,7 +6563,7 @@
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <a href="/water-sample-workflow.html?tab=chemical" class="header-chip" style="background:#b45309; color:#fff; text-decoration:none; border:1px solid #fcd34d; font-weight:800;" title="रासायनिक तपासणी (Chemical BIS 10500) उघडा">
+          <a href="water-sample-workflow.html?tab=chemical" target="_self" onclick="return openWaterSampleWorkflow('chemical', event);" class="header-chip" style="background:#b45309; color:#fff; text-decoration:none; border:1px solid #fcd34d; font-weight:800; touch-action:manipulation;" title="रासायनिक तपासणी (Chemical BIS 10500) उघडा">
             🧪 रासायनिक तपासणी
           </a>
           <a href="/api/export/nwbdcp-water-sources.xlsx" target="_blank" download class="header-chip" style="background:#0284c7; color:#fff; text-decoration:none; border:1px solid #7dd3fc; font-weight:700;">
@@ -6575,10 +6603,10 @@
         <button id="nwbdcpBtnTabImport" class="subtab-btn" onclick="switchNwbdcpSubtab('import')">
           📥 जुने नमुने लोड करा
         </button>
-        <a href="/water-sample-workflow.html?tab=chemical" class="subtab-btn" style="background:#fffbeb; color:#92400e; border:1.5px solid #f59e0b; text-decoration:none; font-weight:800; white-space:nowrap;">
+        <a href="water-sample-workflow.html?tab=chemical" target="_self" onclick="return openWaterSampleWorkflow('chemical', event);" class="subtab-btn" style="background:#fffbeb; color:#92400e; border:1.5px solid #f59e0b; text-decoration:none; font-weight:800; white-space:nowrap; touch-action:manipulation;">
           🧪 रासायनिक तपासणी (Chemical)
         </a>
-        <a href="/water-sample-workflow.html?tab=workflow" class="subtab-btn" style="background:#f0fdfa; color:#004d40; border:1px solid #5eead4; text-decoration:none; font-weight:700; white-space:nowrap;">
+        <a href="water-sample-workflow.html?tab=workflow" target="_self" onclick="return openWaterSampleWorkflow('workflow', event);" class="subtab-btn" style="background:#f0fdfa; color:#004d40; border:1px solid #5eead4; text-decoration:none; font-weight:700; white-space:nowrap; touch-action:manipulation;">
           💧 जैविक + रासायनिक (Dual)
         </a>
       </div>
@@ -6967,7 +6995,7 @@
               </p>
             </div>
             <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-              <a href="/water-sample-workflow.html?tab=chemical" style="background:#b45309; color:#ffffff; text-decoration:none; padding:7px 14px; border-radius:8px; font-size:12.5px; font-weight:800; white-space:nowrap;">
+              <a href="water-sample-workflow.html?tab=chemical" target="_self" onclick="return openWaterSampleWorkflow('chemical', event);" style="background:#b45309; color:#ffffff; text-decoration:none; padding:7px 14px; border-radius:8px; font-size:12.5px; font-weight:800; white-space:nowrap; touch-action:manipulation;">
                 🧪 रासायनिक अहवाल भरा (BIS 10500) ➔
               </a>
               <div style="font-size:12.5px; font-weight:700; color:#1e293b; background:#e0f2fe; padding:6px 14px; border-radius:8px; border:1px solid #bae6fd;">
@@ -12579,7 +12607,7 @@
         }
       } else if (programId === 'nwbdcp') {
         if (progNWBDCP) progNWBDCP.style.display = 'block';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
       } else if (programId === 'ntep') {
         if (progNTEP) progNTEP.style.display = 'block';
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -12587,6 +12615,29 @@
         if (progNLEP) progNLEP.style.display = 'block';
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
+    }
+
+    function openWaterSampleWorkflow(tab, evt) {
+      if (evt) {
+        if (typeof evt.stopPropagation === 'function') evt.stopPropagation();
+        if (evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey || (typeof evt.button === 'number' && evt.button !== 0)) {
+          return true;
+        }
+        if (typeof evt.preventDefault === 'function') evt.preventDefault();
+      }
+      const allowedTabs = ['workflow', 'chemical', 'dashboard', 'history'];
+      const targetTab = allowedTabs.includes(String(tab || '')) ? String(tab) : 'chemical';
+      const targetUrl = 'water-sample-workflow.html?tab=' + encodeURIComponent(targetTab);
+      try {
+        window.location.assign(targetUrl);
+      } catch (e) {
+        try {
+          window.location.href = targetUrl;
+        } catch (err) {
+          return true;
+        }
+      }
+      return false;
     }
 
     function showProgramSelection() {
