@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+import {
+  nwbdcpSampleDispatches,
+  dispatchWaterSamples as serverDispatchWaterSamples,
+  generateNwbdcpReports as serverGenerateNwbdcpReports
+} from '../services/nwbdcpStore.js';
+
+function loadStaticHelpers() {
+  const code = fs.readFileSync('static-helpers.js', 'utf8');
+  const context = { window: {}, globalThis: {} };
+  context.window = context;
+  context.globalThis = context;
+  vm.runInNewContext(code, context);
+  return context.StaticClientHelpers;
+}
+
+test('isSafeReportUrl allows safe http/https/relative paths and rejects dangerous URLs', () => {
+  const H = loadStaticHelpers();
+  assert.equal(H.isSafeReportUrl('https://drive.google.com/file/d/abc/view'), true);
+  assert.equal(H.isSafeReportUrl('http://localhost:3000/api/nwbdcp/report-file/123'), true);
+  assert.equal(H.isSafeReportUrl('/api/nwbdcp/report-file/123'), true);
+  assert.equal(H.isSafeReportUrl('javascript:alert(1)'), false);
+  assert.equal(H.isSafeReportUrl('data:text/html,<script>alert(1)</script>'), false);
+  assert.equal(H.isSafeReportUrl('//evil.example.com/report.pdf'), false);
+  assert.equal(H.isSafeReportUrl(''), false);
+});
+
+test('StaticClientHelpers dispatchWaterSamples blocks same-date duplicates by ID or normalized name+village', () => {
+  const H = loadStaticHelpers();
+  const state = { sampleDispatches: [], auditLogs: [] };
+
+  const first = H.dispatchWaterSamples(state, {
+    dispatchDate: '2026-12-31',
+    collectionDate: '2026-12-31',
+    selectedSources: [
+      { id: 'SRC-1', subcenter: 'शिवली', village: 'जायफळ', sourceName: 'अंदोरा रोड विहीर', sourceType: 'विहीर' },
+      { id: 'SRC-2', subcenter: 'शिवली', village: 'जायफळ', sourceName: 'जि.प. शाळा पंप', sourceType: 'विद्युत पंप' }
+    ]
+  }, 'Tester');
+
+  assert.equal(first.success, true);
+  assert.equal(first.dispatchedCount, 2);
+  assert.equal(first.skippedCount, 0);
+  assert.equal(state.sampleDispatches[0].dispatchSrNo, 1);
+  assert.equal(state.sampleDispatches[1].dispatchSrNo, 2);
+
+  // Repeat exact sourceId + normalized name/village with extra spaces on same date, plus 1 new source
+  const second = H.dispatchWaterSamples(state, {
+    dispatchDate: '2026-12-31',
+    collectionDate: '2026-12-31',
+    selectedSources: [
+      { id: 'SRC-1', subcenter: 'शिवली', village: 'जायफळ', sourceName: 'अंदोरा रोड विहीर', sourceType: 'विहीर' },
+      { id: 'SRC-DIFFERENT-ID', subcenter: 'शिवली', village: '  जायफळ ', sourceName: 'जि.प.   शाळा पंप', sourceType: 'विद्युत पंप' },
+      { id: 'SRC-3', subcenter: 'शिवली', village: 'जायफळ', sourceName: 'ग्रामपंचायत नळ योजना', sourceType: 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)' }
+    ]
+  }, 'Tester');
+
+  assert.equal(second.success, true);
+  assert.equal(second.dispatchedCount, 1);
+  assert.equal(second.skippedCount, 2);
+  assert.equal(second.skippedDuplicates.length, 2);
+  assert.equal(state.sampleDispatches.length, 3);
+  assert.equal(state.sampleDispatches[2].dispatchSrNo, 3);
+
+  // All duplicates on same date must fail gracefully
+  const allDup = H.dispatchWaterSamples(state, {
+    dispatchDate: '2026-12-31',
+    selectedSources: [
+      { id: 'SRC-1', subcenter: 'शिवली', village: 'जायफळ', sourceName: 'अंदोरा रोड विहीर', sourceType: 'विहीर' }
+    ]
+  }, 'Tester');
+  assert.equal(allDup.success, false);
+  assert.equal(allDup.skippedCount, 1);
+
+  // Same source on a DIFFERENT date must succeed with fresh Sr No 1
+  const nextDay = H.dispatchWaterSamples(state, {
+    dispatchDate: '2027-01-01',
+    selectedSources: [
+      { id: 'SRC-1', subcenter: 'शिवली', village: 'जायफळ', sourceName: 'अंदोरा रोड विहीर', sourceType: 'विहीर' }
+    ]
+  }, 'Tester');
+  assert.equal(nextDay.success, true);
+  assert.equal(nextDay.dispatchedCount, 1);
+  assert.equal(nextDay.records[0].dispatchSrNo, 1);
+});
+
+test('groupNwbdcpSamplesByBatchDate groups descending by date, ascending by Sr No, and dedupes safe report links', () => {
+  const H = loadStaticHelpers();
+  const groups = H.groupNwbdcpSamplesByBatchDate([
+    { sampleId: 'NWBDCP-20261231-0002', dispatchDate: '2026-12-31', dispatchSrNo: 2, result: 'पिण्यास अयोग्य', reportFileUrl: 'https://example.com/r1.pdf', reportFileName: 'r1.pdf' },
+    { sampleId: 'NWBDCP-20261231-0001', dispatchDate: '2026-12-31', dispatchSrNo: 1, result: 'पिण्यास योग्य', reportFileUrl: 'https://example.com/r1.pdf', reportFileName: 'r1.pdf' },
+    { sampleId: 'NWBDCP-20270102-0001', dispatchDate: '2027-01-02', dispatchSrNo: 1, result: 'अहवाल अप्राप्त', reportFileUrl: 'javascript:alert(1)' },
+    { sampleId: 'NWBDCP-20270102-0002', dispatchDate: '2027-01-02', dispatchSrNo: 2, result: 'पिण्यास योग्य', reportFileUrl: '/api/nwbdcp/report-file/99', reportFileName: 'jan-rep.pdf' }
+  ]);
+
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].dispatchDate, '2027-01-02');
+  assert.equal(groups[0].batchCode, 'B-20270102');
+  assert.equal(groups[0].batchNumber, 2);
+  assert.equal(groups[0].suitable, 1);
+  assert.equal(groups[0].awaited, 1);
+  assert.equal(groups[0].reportUploadedCount, 1);
+  assert.equal(groups[0].reportLinks.length, 1);
+  assert.equal(groups[0].reportLinks[0].url, '/api/nwbdcp/report-file/99');
+
+  assert.equal(groups[1].dispatchDate, '2026-12-31');
+  assert.equal(groups[1].batchCode, 'B-20261231');
+  assert.equal(groups[1].batchNumber, 1);
+  assert.deepEqual(Array.from(groups[1].samples, s => s.dispatchSrNo), [1, 2]);
+  assert.equal(groups[1].suitable, 1);
+  assert.equal(groups[1].unsuitable, 1);
+  assert.equal(groups[1].awaited, 0);
+  assert.equal(groups[1].reportLinks.length, 1);
+});
+
+test('Backend nwbdcpStore blocks same-date duplicates and groups reports batch/date-wise safely', () => {
+  const backup = [...nwbdcpSampleDispatches];
+  nwbdcpSampleDispatches.length = 0;
+
+  try {
+    const first = serverDispatchWaterSamples({
+      dispatchDate: '2026-12-31',
+      collectionDate: '2026-12-31',
+      selectedSources: [
+        { id: 'TEST-SRC-1', subcenter: 'शिवली', village: 'जायफळ', sourceName: 'टेस्ट विहीर', sourceType: 'विहीर' }
+      ]
+    }, 'UnitTest');
+    assert.equal(first.success, true);
+    assert.equal(first.dispatchedCount, 1);
+
+    const dupAndNew = serverDispatchWaterSamples({
+      dispatchDate: '2026-12-31',
+      collectionDate: '2026-12-31',
+      selectedSources: [
+        { id: 'TEST-SRC-99', subcenter: 'शिवली', village: ' जायफळ ', sourceName: 'टेस्ट   विहीर', sourceType: 'विहीर' },
+        { id: 'TEST-SRC-2', subcenter: 'शिवली', village: 'जायफळ', sourceName: 'टेस्ट शाळा पंप', sourceType: 'विद्युत पंप' }
+      ]
+    }, 'UnitTest');
+    assert.equal(dupAndNew.success, true);
+    assert.equal(dupAndNew.dispatchedCount, 1);
+    assert.equal(dupAndNew.skippedCount, 1);
+    assert.equal(nwbdcpSampleDispatches.length, 2);
+
+    nwbdcpSampleDispatches[0].result = 'पिण्यास योग्य';
+    nwbdcpSampleDispatches[0].reportFileUrl = '//evil.example.com/bad.pdf';
+    nwbdcpSampleDispatches[1].result = 'पिण्यास अयोग्य';
+    nwbdcpSampleDispatches[1].reportFileUrl = 'https://drive.google.com/file/d/ok/view';
+    nwbdcpSampleDispatches[1].reportFileName = 'lab.pdf';
+
+    const report = serverGenerateNwbdcpReports('REGISTER', { year: '2026' });
+    assert.equal(report.dateGroups.length, 1);
+    const batch = report.dateGroups[0];
+    assert.equal(batch.batchCode, 'B-20261231');
+    assert.equal(batch.suitable, 1);
+    assert.equal(batch.unsuitable, 1);
+    assert.equal(batch.reportLinks.length, 1);
+    assert.equal(batch.reportLinks[0].url, 'https://drive.google.com/file/d/ok/view');
+    assert.deepEqual(batch.samples.map(s => s.dispatchSrNo), [1, 2]);
+  } finally {
+    nwbdcpSampleDispatches.length = 0;
+    nwbdcpSampleDispatches.push(...backup);
+  }
+});

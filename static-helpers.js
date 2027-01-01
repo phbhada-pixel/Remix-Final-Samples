@@ -3683,6 +3683,75 @@
     return list;
   }
 
+  function normalizeNwbdcpText(val) {
+    return String(val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function isSafeReportUrl(url) {
+    const s = String(url || '').trim();
+    if (!s) return false;
+    return /^https?:\/\//i.test(s) || (s.startsWith('/') && !s.startsWith('//'));
+  }
+
+  function groupNwbdcpSamplesByBatchDate(samples) {
+    const byDate = {};
+    (Array.isArray(samples) ? samples : []).forEach(d => {
+      const dKey = String(d.dispatchDate || 'अज्ञात दिनांक').trim().slice(0, 10) || 'अज्ञात दिनांक';
+      if (!byDate[dKey]) byDate[dKey] = [];
+      byDate[dKey].push(d);
+    });
+
+    const sortedDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+    return sortedDates.map((date, gIdx) => {
+      const batchSamples = [...byDate[date]].sort((a, b) => {
+        const srA = Number(a.dispatchSrNo) || 0;
+        const srB = Number(b.dispatchSrNo) || 0;
+        if (srA && srB && srA !== srB) return srA - srB;
+        return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
+      });
+
+      const reportLinkMap = new Map();
+      batchSamples.forEach(s => {
+        const url = String(s.reportFileUrl || '').trim();
+        if (isSafeReportUrl(url) && !reportLinkMap.has(url)) {
+          reportLinkMap.set(url, {
+            url,
+            fileName: s.reportFileName || 'प्रयोगशाळा अहवाल',
+            labRefNo: s.labRefNo || '',
+            sampleId: s.sampleId || '',
+            reportReceivedDate: s.reportReceivedDate || ''
+          });
+        }
+      });
+
+      const suitable = batchSamples.filter(s => s.result === 'पिण्यास योग्य').length;
+      const unsuitable = batchSamples.filter(s => s.result === 'पिण्यास अयोग्य').length;
+      const totalReceived = suitable + unsuitable;
+      const awaited = batchSamples.length - totalReceived;
+      const reportUploadedCount = batchSamples.filter(s => isSafeReportUrl(s.reportFileUrl)).length;
+
+      return {
+        batchCode: `B-${date.replace(/-/g, '')}`,
+        batchNumber: sortedDates.length - gIdx,
+        dispatchDate: date,
+        date,
+        count: batchSamples.length,
+        total: batchSamples.length,
+        totalReceived,
+        suitable,
+        unsuitable,
+        awaited,
+        potable: suitable,
+        contaminated: unsuitable,
+        pending: awaited,
+        reportUploadedCount,
+        reportLinks: Array.from(reportLinkMap.values()),
+        labName: batchSamples[0]?.labName || '',
+        samples: batchSamples
+      };
+    });
+  }
+
   function dispatchWaterSamples({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
     const list = Array.isArray(sampleDispatches) ? sampleDispatches : [];
     const { collectionDate, dispatchDate, labName, dispatchedBy, remarks, selectedSources } = payload || {};
@@ -3690,14 +3759,49 @@
     if (!selectedSources || !Array.isArray(selectedSources) || selectedSources.length === 0) {
       return { success: false, message: 'कृपया किमान एक जलस्त्रोत निवडा.' };
     }
+
+    const cleanDispatchDate = String(dispatchDate).trim().slice(0, 10);
+    const cleanCollectionDate = String(collectionDate || cleanDispatchDate).trim().slice(0, 10);
+
+    const existingForDate = list.filter(d => String(d.dispatchDate || '').trim().slice(0, 10) === cleanDispatchDate);
+    let maxSrNo = 0;
+    existingForDate.forEach(d => {
+      const sNo = parseInt(d.dispatchSrNo, 10);
+      if (!isNaN(sNo) && sNo > maxSrNo) maxSrNo = sNo;
+    });
+    if (maxSrNo === 0 && existingForDate.length > 0) {
+      maxSrNo = existingForDate.length;
+    }
+
     const createdRecords = [];
+    const skippedDuplicates = [];
     selectedSources.forEach(src => {
-      const duplicate = list.find(d => d.sourceId === src.id && d.dispatchDate === dispatchDate);
-      if (duplicate) return;
-      const sampleId = generateUniqueSampleId(list, dispatchDate);
+      const srcId = String(src.id || '').trim();
+      const srcNameNorm = normalizeNwbdcpText(src.sourceName);
+      const srcVillageNorm = normalizeNwbdcpText(src.village);
+
+      const duplicate = list.find(d => {
+        if (String(d.dispatchDate || '').trim().slice(0, 10) !== cleanDispatchDate) return false;
+        const dSrcId = String(d.sourceId || '').trim();
+        if (srcId && dSrcId && dSrcId === srcId) return true;
+        return Boolean(srcNameNorm && srcVillageNorm && normalizeNwbdcpText(d.sourceName) === srcNameNorm && normalizeNwbdcpText(d.village) === srcVillageNorm);
+      });
+      if (duplicate) {
+        skippedDuplicates.push({
+          sourceId: srcId,
+          sourceName: src.sourceName || '',
+          village: src.village || '',
+          existingSampleId: duplicate.sampleId || ''
+        });
+        return;
+      }
+
+      const sampleId = generateUniqueSampleId(list, cleanDispatchDate);
+      maxSrNo++;
       const record = {
         sampleId,
-        sourceId: src.id,
+        dispatchSrNo: maxSrNo,
+        sourceId: srcId,
         sourceCode: src.sourceCode || src.id,
         subcenter: src.subcenter,
         gramPanchayat: src.gramPanchayat || src.village,
@@ -3706,8 +3810,8 @@
         sourceType: src.sourceType,
         ownership: src.ownership || 'शासकीय',
         location: src.location || '',
-        collectionDate: collectionDate || dispatchDate,
-        dispatchDate,
+        collectionDate: cleanCollectionDate,
+        dispatchDate: cleanDispatchDate,
         labName: labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, धाराशीव',
         dispatchedBy: dispatchedBy || user,
         remarks: remarks || '',
@@ -3723,16 +3827,39 @@
         reportUploadedAt: '',
         createdDate: new Date().toISOString(),
         createdBy: user,
-        history: [{ action: 'DISPATCHED', date: dispatchDate, user, note: `प्रयोगशाळा: ${labName || 'जिल्हा आरोग्य प्रयोगशाळा'}` }]
+        history: [{ action: 'DISPATCHED', date: cleanDispatchDate, user, note: `प्रयोगशाळा: ${labName || 'जिल्हा आरोग्य प्रयोगशाळा'}` }]
       };
       list.push(record);
       createdRecords.push(record);
     });
     if (createdRecords.length === 0) {
-      return { success: false, message: 'निवडलेल्या जलस्त्रोतांचे नमुने या तारखेला आधीच पाठवले गेले आहेत.' };
+      return {
+        success: false,
+        skippedCount: skippedDuplicates.length,
+        skippedDuplicates,
+        message: 'निवडलेल्या जलस्त्रोतांचे नमुने या तारखेला आधीच पाठवले गेले आहेत.'
+      };
     }
-    const log = addAuditLogEntry(auditLogs, 'DISPATCH_SAMPLES', `${dispatchDate} रोजी ${createdRecords.length} पाणी नमुने पाठवले.`, user);
-    return { success: true, count: createdRecords.length, records: createdRecords, samples: createdRecords, newSamples: createdRecords, log, message: `यशस्वी! ${createdRecords.length} पाणी नमुने प्रयोगशाळेकडे पाठवले गेले.` };
+    const log = addAuditLogEntry(
+      auditLogs,
+      'DISPATCH_SAMPLES',
+      `${cleanDispatchDate} रोजी ${createdRecords.length} पाणी नमुने पाठवले${skippedDuplicates.length ? ` (${skippedDuplicates.length} दुबार टाळले)` : ''}.`,
+      user
+    );
+    return {
+      success: true,
+      count: createdRecords.length,
+      dispatchedCount: createdRecords.length,
+      skippedCount: skippedDuplicates.length,
+      skippedDuplicates,
+      records: createdRecords,
+      samples: createdRecords,
+      newSamples: createdRecords,
+      log,
+      message: skippedDuplicates.length > 0
+        ? `यशस्वी! ${createdRecords.length} नमुने पाठवले (${skippedDuplicates.length} दुबार नोंदी टाळल्या).`
+        : `यशस्वी! ${createdRecords.length} पाणी नमुने प्रयोगशाळेकडे पाठवले गेले.`
+    };
   }
 
   function updateLabResults({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
@@ -3916,22 +4043,7 @@
     const retestPending = (retests || []).filter(r => r.retestStatus !== 'पूर्ण').length;
     const fitnessPercentage = totalReceived > 0 ? Math.round((suitable / totalReceived) * 100) : 0;
 
-    const byDate = {};
-    filtered.forEach(d => {
-      const dKey = d.dispatchDate || 'अज्ञात दिनांक';
-      if (!byDate[dKey]) byDate[dKey] = [];
-      byDate[dKey].push(d);
-    });
-    const dateGroups = Object.keys(byDate).sort().reverse().map(date => ({
-      dispatchDate: date,
-      date,
-      count: byDate[date].length,
-      total: byDate[date].length,
-      potable: byDate[date].filter(s => s.result === 'पिण्यास योग्य').length,
-      contaminated: byDate[date].filter(s => s.result === 'पिण्यास अयोग्य').length,
-      pending: byDate[date].filter(s => s.result === 'अहवाल अप्राप्त' || !s.result).length,
-      samples: byDate[date]
-    }));
+    const dateGroups = groupNwbdcpSamplesByBatchDate(filtered);
 
     const bySubcenter = {};
     filtered.forEach(d => {
@@ -4409,6 +4521,8 @@
     toggleWaterSourceStatus,
     deleteWaterSource,
     generateUniqueSampleId,
+    isSafeReportUrl,
+    groupNwbdcpSamplesByBatchDate,
     dispatchWaterSamples,
     updateLabResults,
     replaceNwbdcpReportCopy,
