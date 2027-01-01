@@ -7452,8 +7452,8 @@
         <div style="background:#ffffff; border:1px solid #bae6fd; border-radius:14px; padding:20px 24px; margin-bottom:20px; box-shadow:0 2px 8px rgba(0,0,0,0.04);">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:16px;">
             <div>
-              <h3 style="margin:0; font-size:18px; font-weight:800; color:#0369a1; display:flex; align-items:center; gap:8px;">
-                <span>📑 NWBDCP पाणी गुणवत्ता अधिकृत अहवाल प्रणाली</span>
+              <h3 id="nwbdcpReportsHeading" style="margin:0; font-size:18px; font-weight:800; color:#0369a1; display:flex; align-items:center; gap:8px;">
+                <span>📑 NWBDCP अणुजीव पाणी गुणवत्ता अधिकृत अहवाल प्रणाली</span>
               </h3>
               <p style="margin:4px 0 0 0; font-size:13px; color:#475569;">
                 शासकीय व जिल्हा पातळीवर सादर करण्यासाठी दैनिक, मासिक, प्रगतीपथावरील व उपकेंद्रनिहाय अहवाल ऑटो-कॅल्क्युलेट करा.
@@ -7463,7 +7463,7 @@
               <button type="button" onclick="printNwbdcpReportArea()" class="mui-btn mui-btn-contained-secondary" style="background:#0f172a; color:#fff; white-space:nowrap;">
                 🖨️ नोंदवही / अहवाल प्रिंट
               </button>
-              <a href="/api/export/nwbdcp-samples.xlsx" target="_blank" download class="mui-btn mui-btn-contained-primary" style="background:#16a34a; text-decoration:none;">
+              <a id="nwbdcpReportsExportSamplesLink" href="/api/export/nwbdcp-samples.xlsx?testType=BIO" target="_blank" download class="mui-btn mui-btn-contained-primary" style="background:#16a34a; text-decoration:none;">
                 📥 Excel एक्सपोर्ट (.xlsx)
               </a>
             </div>
@@ -22794,6 +22794,15 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             : '💧 अणुजीव तपासणी — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम');
       }
       if (exportLink) exportLink.href = `/api/export/nwbdcp-samples.xlsx?testType=${next}`;
+      const reportsExportLink = document.getElementById('nwbdcpReportsExportSamplesLink');
+      if (reportsExportLink) reportsExportLink.href = `/api/export/nwbdcp-samples.xlsx?testType=${isChem ? 'CHEM' : 'BIO'}`;
+      const reportsHeading = document.getElementById('nwbdcpReportsHeading');
+      if (reportsHeading) {
+        reportsHeading.style.color = isChem ? '#92400e' : '#0369a1';
+        reportsHeading.innerHTML = isChem
+          ? '<span>📑 रासायनिक पाणी गुणवत्ता (BIS 10500) अधिकृत अहवाल प्रणाली</span>'
+          : '<span>📑 NWBDCP अणुजीव पाणी गुणवत्ता अधिकृत अहवाल प्रणाली</span>';
+      }
       if (waterSourcesExportLink) waterSourcesExportLink.style.display = isBp ? 'none' : 'inline-flex';
       if (waterTabBar) waterTabBar.style.display = isBp ? 'none' : 'block';
       if (bpWorkspace) bpWorkspace.style.display = isBp ? 'block' : 'none';
@@ -25246,12 +25255,16 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         openNwbdcpRegisterPrintView();
         return;
       }
+      const isChemPrint = window.nwbdcpActiveMode === 'CHEM';
+      const printTitle = isChemPrint
+        ? 'रासायनिक पाणी गुणवत्ता (BIS 10500) अधिकृत अहवाल व नोंदवही'
+        : 'NWBDCP अणुजीव पाणी गुणवत्ता अधिकृत अहवाल व नोंदवही';
       const docHtml = buildNwbdcpStandalonePrintDoc(
-        'NWBDCP पाणी गुणवत्ता अधिकृत अहवाल व नोंदवही',
+        printTitle,
         area.innerHTML,
         '@page { size: A4 landscape; margin: 10mm; } table { width: 100%; font-size: 10.5px; }'
       );
-      openPrintHtml(docHtml, 'NWBDCP पाणी गुणवत्ता अधिकृत अहवाल व नोंदवही');
+      openPrintHtml(docHtml, printTitle);
     }
 
     // Excel (.xlsx) Export for Dispatched Samples — Batch/Date-wise Govt Register with Clickable Report URLs
@@ -26362,6 +26375,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function renderNwbdcpReportData() {
+      const activeMode = window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO';
       const type = document.getElementById('nwbdcpReportTypeSelect')?.value || 'REGISTER';
       const fromDate = document.getElementById('nwbdcpReportFromDate')?.value || '';
       const toDate = document.getElementById('nwbdcpReportToDate')?.value || '';
@@ -26370,14 +26384,25 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const sourceType = document.getElementById('nwbdcpReportTypeFilterSelect')?.value || 'ALL';
       const resultStatus = document.getElementById('nwbdcpReportResultSelect')?.value || 'ALL';
       const rawSearch = document.getElementById('nwbdcpReportSearchInput')?.value || '';
-      const search = encodeURIComponent(rawSearch);
 
-      const url = `/api/nwbdcp/reports?type=${type}&fromDate=${fromDate}&toDate=${toDate}&subcenter=${subcenter}&village=${village}&sourceType=${sourceType}&resultStatus=${resultStatus}&search=${search}`;
+      const params = new URLSearchParams({
+        type,
+        testType: activeMode,
+        fromDate,
+        toDate,
+        subcenter,
+        village,
+        sourceType,
+        resultStatus,
+        search: rawSearch
+      });
+      const url = `/api/nwbdcp/reports?${params.toString()}`;
 
       nwbdcpFetchOrStatic(
         url,
         { method: 'GET' },
         async () => window.StaticClientHelpers.generateNwbdcpReports(nwbdcpStateObj(), type, {
+          testType: activeMode,
           fromDate,
           toDate,
           subcenter,
@@ -26388,8 +26413,10 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         })
       )
       .then(res => {
+        const currentMode = window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO';
+        if (currentMode !== activeMode) return;
         if (res && res.success) {
-          displayNwbdcpReportHtml(res);
+          displayNwbdcpReportHtml({ ...res, testType: res.testType || activeMode });
         }
       });
     }
@@ -26400,26 +26427,32 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       const s = data.summary || {};
       const dateGroups = data.dateGroups || [];
+      const isChemReport = String(data.testType || window.nwbdcpActiveMode || 'BIO').toUpperCase() === 'CHEM';
+      const accentColor = isChemReport ? '#92400e' : '#0369a1';
+      const modeTag = isChemReport ? 'रासायनिक तपासणी (BIS 10500 : 2012)' : 'अणुजीव तपासणी (NWBDCP-BIO)';
+      const fallbackPrefix = isChemReport ? 'CHEM-' : 'B-';
 
-      let reportTitle = 'पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)';
-      if (data.reportType === 'MONTHLY') reportTitle = 'मासिक पाणी नमुना अहवाल';
-      else if (data.reportType === 'PROGRESSIVE') reportTitle = 'प्रगतीपथावरील संचयी अहवाल (Cumulative Progressive Report)';
-      else if (data.reportType === 'DAILY') reportTitle = 'दैनिक पाणी नमुना पाठवणी अहवाल';
-      else if (data.reportType === 'UNSUITABLE') reportTitle = 'पिण्यास अयोग्य / दूषित नमुने व उपाययोजना अहवाल';
+      let reportTitle = isChemReport
+        ? 'रासायनिक पाणी नमुना पाठवणी व तपासणी नोंदवही (BIS 10500 : 2012)'
+        : 'अणुजीव पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)';
+      if (data.reportType === 'MONTHLY') reportTitle = isChemReport ? 'मासिक रासायनिक पाणी नमुना अहवाल' : 'मासिक अणुजीव पाणी नमुना अहवाल';
+      else if (data.reportType === 'PROGRESSIVE') reportTitle = isChemReport ? 'प्रगतीपथावरील संचयी रासायनिक अहवाल (Cumulative Progressive Report)' : 'प्रगतीपथावरील संचयी अहवाल (Cumulative Progressive Report)';
+      else if (data.reportType === 'DAILY') reportTitle = isChemReport ? 'दैनिक रासायनिक पाणी नमुना पाठवणी अहवाल' : 'दैनिक अणुजीव पाणी नमुना पाठवणी अहवाल';
+      else if (data.reportType === 'UNSUITABLE') reportTitle = isChemReport ? 'रासायनिक तपासणीत पिण्यास अयोग्य नमुने व उपाययोजना अहवाल' : 'पिण्यास अयोग्य / दूषित नमुने व उपाययोजना अहवाल';
 
       const headerHtml = `
         <div style="text-align:center; border-bottom:2px solid #0f172a; padding-bottom:12px; margin-bottom:18px;">
           <div style="font-size:13px; font-weight:700; color:#334155;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग</div>
           <h2 style="margin:2px 0; font-size:21px; font-weight:800; color:#0f172a;">प्राथमिक आरोग्य केंद्र, भादा</h2>
-          <div style="font-size:12.5px; font-weight:600; color:#475569;">ता. औसा, जि. लातूर · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
-          <h3 style="margin:8px 0 0 0; font-size:16px; font-weight:800; color:#0369a1;">
+          <div style="font-size:12.5px; font-weight:600; color:#475569;">ता. औसा, जि. लातूर · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP) · ${modeTag}</div>
+          <h3 style="margin:8px 0 0 0; font-size:16px; font-weight:800; color:${accentColor};">
             ${reportTitle}
           </h3>
         </div>
 
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:18px; font-variant-numeric:tabular-nums;">
           <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; text-align:center;">
-            <div style="font-size:22px; font-weight:800; color:#0369a1;">${s.totalSent || 0}</div>
+            <div style="font-size:22px; font-weight:800; color:${accentColor};">${s.totalSent || 0}</div>
             <div style="font-size:11.5px; font-weight:700; color:#475569;">एकूण पाठवलेले</div>
           </div>
           <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; text-align:center;">
@@ -26444,7 +26477,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (dateGroups.length === 0) {
         container.innerHTML = headerHtml + `
           <div style="text-align:center; padding:36px; color:#64748b; font-size:13.5px; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0;">
-            निवडलेल्या फिल्टर्सनुसार कोणताही पाणी नमुना डेटा सापडला नाही.
+            ${isChemReport ? 'निवडलेल्या फिल्टर्सनुसार कोणताही रासायनिक पाणी नमुना डेटा सापडला नाही.' : 'निवडलेल्या फिल्टर्सनुसार कोणताही अणुजीव पाणी नमुना डेटा सापडला नाही.'}
           </div>
         `;
         return;
@@ -26454,14 +26487,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         const rawDate = dg.dispatchDate || '';
         const dispDate = escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(rawDate) || rawDate);
         const batchNum = dg.batchNumber || (dateGroups.length - gIdx);
-        const batchCode = escapeNwbdcpHtml(dg.batchCode || `B-${String(rawDate).replace(/-/g, '')}`);
+        const batchCode = escapeNwbdcpHtml(dg.batchCode || `${fallbackPrefix}${String(rawDate).replace(/-/g, '')}`);
         const batchLinks = Array.isArray(dg.reportLinks) ? dg.reportLinks : [];
         const linksHtml = batchLinks.length > 0
           ? batchLinks.map(rl => `<a href="${escapeNwbdcpHtml(rl.url)}" target="_blank" rel="noopener noreferrer" style="color:#15803d; font-weight:700; text-decoration:underline; white-space:nowrap;">${escapeNwbdcpHtml(rl.fileName || 'अहवाल प्रत')} ↗</a>`).join(' · ')
           : `<span style="color:#64748b;">अपलोड नाही</span>`;
 
-        const gSuitable = typeof dg.suitable === 'number' ? dg.suitable : (dg.samples || []).filter(x => x.result === 'पिण्यास योग्य').length;
-        const gUnsuitable = typeof dg.unsuitable === 'number' ? dg.unsuitable : (dg.samples || []).filter(x => x.result === 'पिण्यास अयोग्य').length;
+        const gSuitable = typeof dg.suitable === 'number' ? dg.suitable : (dg.samples || []).filter(x => { const t = String(x.result || ''); return t.includes('योग्य') && !t.includes('अयोग्य'); }).length;
+        const gUnsuitable = typeof dg.unsuitable === 'number' ? dg.unsuitable : (dg.samples || []).filter(x => String(x.result || '').includes('अयोग्य')).length;
         const gAwaited = typeof dg.awaited === 'number' ? dg.awaited : ((dg.samples || []).length - gSuitable - gUnsuitable);
 
         return `
@@ -26501,7 +26534,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
                 </thead>
                 <tbody>
                   ${(dg.samples || []).map((row, idx) => {
-                    const resColor = row.result === 'पिण्यास योग्य' ? '#15803d' : (row.result === 'पिण्यास अयोग्य' ? '#b91c1c' : '#b45309');
+                    const resStr = String(row.result || '');
+                    const resColor = (resStr.includes('योग्य') && !resStr.includes('अयोग्य')) ? '#15803d' : (resStr.includes('अयोग्य') ? '#b91c1c' : '#b45309');
                     const repUrl = String(row.reportFileUrl || '').trim();
                     const repCell = isSafeNwbdcpUrl(repUrl)
                       ? `<a href="${escapeNwbdcpHtml(repUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1; font-weight:700; text-decoration:underline; white-space:nowrap;">अहवाल पहा ↗</a>`

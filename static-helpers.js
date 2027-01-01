@@ -3714,13 +3714,25 @@
 
   function filterDispatchedSamples(sampleDispatches, filters = {}) {
     let list = [...(sampleDispatches || [])];
+    if (filters.testType && filters.testType !== 'ALL') {
+      const mode = normalizeSampleTestType(filters.testType);
+      list = list.filter(d => getSampleTestType(d) === mode);
+    }
     if (filters.fromDate) list = list.filter(d => d.dispatchDate >= filters.fromDate);
     if (filters.toDate) list = list.filter(d => d.dispatchDate <= filters.toDate);
     if (filters.subcenter && filters.subcenter !== 'ALL') list = list.filter(d => d.subcenter === filters.subcenter);
     if (filters.village && filters.village !== 'ALL') list = list.filter(d => d.village === filters.village);
     if (filters.sourceType && filters.sourceType !== 'ALL') list = list.filter(d => d.sourceType === filters.sourceType);
     if (filters.result && filters.result !== 'ALL') list = list.filter(d => d.result === filters.result);
-    if (filters.resultStatus && filters.resultStatus !== 'ALL') list = list.filter(d => d.result === filters.resultStatus);
+    if (filters.resultStatus && filters.resultStatus !== 'ALL') {
+      if (filters.resultStatus === 'पिण्यास योग्य') {
+        list = list.filter(d => { const t = String(d.result || ''); return t.includes('योग्य') && !t.includes('अयोग्य'); });
+      } else if (filters.resultStatus === 'पिण्यास अयोग्य') {
+        list = list.filter(d => String(d.result || '').includes('अयोग्य'));
+      } else {
+        list = list.filter(d => d.result === filters.resultStatus);
+      }
+    }
     if (filters.search) {
       const q = cleanStr(filters.search).toLowerCase();
       list = list.filter(d =>
@@ -3747,7 +3759,9 @@
     return /^https?:\/\//i.test(s) || (s.startsWith('/') && !s.startsWith('//'));
   }
 
-  function groupNwbdcpSamplesByBatchDate(samples) {
+  function groupNwbdcpSamplesByBatchDate(samples, testType = 'BIO') {
+    const mode = testType === 'ALL' ? 'ALL' : normalizeSampleTestType(testType || 'BIO');
+    const batchPrefix = mode === 'CHEM' ? 'CHEM-' : (mode === 'BP' ? 'BP-' : 'B-');
     const byDate = {};
     (Array.isArray(samples) ? samples : []).forEach(d => {
       const dKey = String(d.dispatchDate || 'अज्ञात दिनांक').trim().slice(0, 10) || 'अज्ञात दिनांक';
@@ -3778,14 +3792,16 @@
         }
       });
 
-      const suitable = batchSamples.filter(s => s.result === 'पिण्यास योग्य').length;
-      const unsuitable = batchSamples.filter(s => s.result === 'पिण्यास अयोग्य').length;
+      const isResSuitable = r => { const t = String(r || ''); return t.includes('योग्य') && !t.includes('अयोग्य'); };
+      const isResUnsuitable = r => String(r || '').includes('अयोग्य');
+      const suitable = batchSamples.filter(s => isResSuitable(s.result)).length;
+      const unsuitable = batchSamples.filter(s => isResUnsuitable(s.result)).length;
       const totalReceived = suitable + unsuitable;
       const awaited = batchSamples.length - totalReceived;
       const reportUploadedCount = batchSamples.filter(s => isSafeReportUrl(s.reportFileUrl)).length;
 
       return {
-        batchCode: `B-${date.replace(/-/g, '')}`,
+        batchCode: `${batchPrefix}${date.replace(/-/g, '')}`,
         batchNumber: sortedDates.length - gIdx,
         dispatchDate: date,
         date,
@@ -4116,16 +4132,23 @@
   }
 
   function generateNwbdcpReports({ sampleDispatches, waterSources, retests }, type, filters = {}) {
-    const filtered = filterDispatchedSamples(sampleDispatches, filters);
+    const activeMode = filters.testType === 'ALL' ? 'ALL' : normalizeSampleTestType(filters.testType || 'BIO');
+    const effectiveFilters = { ...filters, testType: activeMode };
+    const filtered = filterDispatchedSamples(sampleDispatches, effectiveFilters);
+    const isResSuitable = r => { const t = String(r || ''); return t.includes('योग्य') && !t.includes('अयोग्य'); };
+    const isResUnsuitable = r => String(r || '').includes('अयोग्य');
     const totalSent = filtered.length;
-    const suitable = filtered.filter(d => d.result === 'पिण्यास योग्य').length;
-    const unsuitable = filtered.filter(d => d.result === 'पिण्यास अयोग्य').length;
+    const suitable = filtered.filter(d => isResSuitable(d.result)).length;
+    const unsuitable = filtered.filter(d => isResUnsuitable(d.result)).length;
     const totalReceived = suitable + unsuitable;
     const awaited = totalSent - totalReceived;
-    const retestPending = (retests || []).filter(r => r.retestStatus !== 'पूर्ण').length;
+    const filteredRetests = activeMode === 'ALL'
+      ? (retests || [])
+      : (retests || []).filter(r => getSampleTestType(r) === activeMode);
+    const retestPending = filteredRetests.filter(r => r.retestStatus !== 'पूर्ण').length;
     const fitnessPercentage = totalReceived > 0 ? Math.round((suitable / totalReceived) * 100) : 0;
 
-    const dateGroups = groupNwbdcpSamplesByBatchDate(filtered);
+    const dateGroups = groupNwbdcpSamplesByBatchDate(filtered, activeMode);
 
     const bySubcenter = {};
     filtered.forEach(d => {
@@ -4133,8 +4156,8 @@
         bySubcenter[d.subcenter] = { subcenter: d.subcenter, total: 0, potable: 0, contaminated: 0, pending: 0 };
       }
       bySubcenter[d.subcenter].total++;
-      if (d.result === 'पिण्यास योग्य') bySubcenter[d.subcenter].potable++;
-      else if (d.result === 'पिण्यास अयोग्य') bySubcenter[d.subcenter].contaminated++;
+      if (isResSuitable(d.result)) bySubcenter[d.subcenter].potable++;
+      else if (isResUnsuitable(d.result)) bySubcenter[d.subcenter].contaminated++;
       else bySubcenter[d.subcenter].pending++;
     });
 
@@ -4142,16 +4165,17 @@
     filtered.forEach(d => {
       if (!bySourceType[d.sourceType]) bySourceType[d.sourceType] = { sourceType: d.sourceType, total: 0, potable: 0, contaminated: 0, pending: 0 };
       bySourceType[d.sourceType].total++;
-      if (d.result === 'पिण्यास योग्य') bySourceType[d.sourceType].potable++;
-      else if (d.result === 'पिण्यास अयोग्य') bySourceType[d.sourceType].contaminated++;
+      if (isResSuitable(d.result)) bySourceType[d.sourceType].potable++;
+      else if (isResUnsuitable(d.result)) bySourceType[d.sourceType].contaminated++;
       else bySourceType[d.sourceType].pending++;
     });
 
     return {
       success: true,
       reportType: type || 'REGISTER',
+      testType: activeMode,
       generatedAt: new Date().toISOString(),
-      filters,
+      filters: effectiveFilters,
       summary: {
         totalActiveSources: (waterSources || []).filter(w => w.status === 'Active').length,
         totalSent,

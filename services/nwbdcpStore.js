@@ -968,10 +968,10 @@ export function generateNwbdcpReports(reportType, options = {}) {
     testType = "BIO"
   } = options;
 
+  const activeMode = (testType && testType !== 'ALL') ? normalizeSampleTestType(testType) : 'ALL';
   let samples = [...nwbdcpSampleDispatches];
-  if (testType && testType !== 'ALL') {
-    const mode = normalizeSampleTestType(testType);
-    samples = samples.filter(s => getSampleTestType(s) === mode);
+  if (activeMode !== 'ALL') {
+    samples = samples.filter(s => getSampleTestType(s) === activeMode);
   }
 
   // Apply Date / Period Filters
@@ -986,7 +986,15 @@ export function generateNwbdcpReports(reportType, options = {}) {
   if (village && village !== 'ALL') samples = samples.filter(s => s.village === village);
   if (sourceType && sourceType !== 'ALL') samples = samples.filter(s => s.sourceType === sourceType);
   if (ownership && ownership !== 'ALL') samples = samples.filter(s => s.ownership === ownership);
-  if (resultStatus && resultStatus !== 'ALL') samples = samples.filter(s => s.result === resultStatus || s.status === resultStatus);
+  if (resultStatus && resultStatus !== 'ALL') {
+    if (resultStatus === SAMPLE_STATUSES.SUITABLE) {
+      samples = samples.filter(s => { const t = String(s.result || ''); return t.includes('योग्य') && !t.includes('अयोग्य'); });
+    } else if (resultStatus === SAMPLE_STATUSES.UNSUITABLE) {
+      samples = samples.filter(s => String(s.result || '').includes('अयोग्य'));
+    } else {
+      samples = samples.filter(s => s.result === resultStatus || s.status === resultStatus);
+    }
+  }
   if (search) {
     const q = search.toLowerCase().trim();
     samples = samples.filter(s =>
@@ -1057,12 +1065,15 @@ export function generateNwbdcpReports(reportType, options = {}) {
       }
     });
 
-    const gSuitable = batchSamples.filter(s => s.result === SAMPLE_STATUSES.SUITABLE).length;
-    const gUnsuitable = batchSamples.filter(s => s.result === SAMPLE_STATUSES.UNSUITABLE).length;
+    const isResSuitable = r => { const t = String(r || ''); return t.includes('योग्य') && !t.includes('अयोग्य'); };
+    const isResUnsuitable = r => String(r || '').includes('अयोग्य');
+    const gSuitable = batchSamples.filter(s => isResSuitable(s.result)).length;
+    const gUnsuitable = batchSamples.filter(s => isResUnsuitable(s.result)).length;
     const gReceived = gSuitable + gUnsuitable;
     const gAwaited = batchSamples.length - gReceived;
     const gUploaded = batchSamples.filter(s => Boolean(s.reportFileUrl)).length;
-    const batchCode = `B-${String(dKey).replace(/-/g, '')}`;
+    const batchPrefix = activeMode === 'CHEM' ? 'CHEM-' : (activeMode === 'BP' ? 'BP-' : 'B-');
+    const batchCode = `${batchPrefix}${String(dKey).replace(/-/g, '')}`;
 
     return {
       batchCode,
@@ -1082,10 +1093,12 @@ export function generateNwbdcpReports(reportType, options = {}) {
   });
 
   // Aggregate Metrics
+  const isResSuitable = r => { const t = String(r || ''); return t.includes('योग्य') && !t.includes('अयोग्य'); };
+  const isResUnsuitable = r => String(r || '').includes('अयोग्य');
   const totalSent = samples.length;
-  const totalReceived = samples.filter(s => s.result === SAMPLE_STATUSES.SUITABLE || s.result === SAMPLE_STATUSES.UNSUITABLE).length;
-  const suitable = samples.filter(s => s.result === SAMPLE_STATUSES.SUITABLE).length;
-  const unsuitable = samples.filter(s => s.result === SAMPLE_STATUSES.UNSUITABLE).length;
+  const totalReceived = samples.filter(s => isResSuitable(s.result) || isResUnsuitable(s.result)).length;
+  const suitable = samples.filter(s => isResSuitable(s.result)).length;
+  const unsuitable = samples.filter(s => isResUnsuitable(s.result)).length;
   const awaited = totalSent - totalReceived;
 
   // Subcenter Breakdown
@@ -1120,10 +1133,10 @@ export function generateNwbdcpReports(reportType, options = {}) {
     if (subcenterBreakdown[s.subcenter]) {
       const b = subcenterBreakdown[s.subcenter];
       b.totalSent++;
-      if (s.result === SAMPLE_STATUSES.SUITABLE) {
+      if (isResSuitable(s.result)) {
         b.totalReceived++;
         b.suitable++;
-      } else if (s.result === SAMPLE_STATUSES.UNSUITABLE) {
+      } else if (isResUnsuitable(s.result)) {
         b.totalReceived++;
         b.unsuitable++;
       } else {
@@ -1135,10 +1148,10 @@ export function generateNwbdcpReports(reportType, options = {}) {
     if (villageBreakdown[s.village]) {
       const vb = villageBreakdown[s.village];
       vb.totalSent++;
-      if (s.result === SAMPLE_STATUSES.SUITABLE) {
+      if (isResSuitable(s.result)) {
         vb.totalReceived++;
         vb.suitable++;
-      } else if (s.result === SAMPLE_STATUSES.UNSUITABLE) {
+      } else if (isResUnsuitable(s.result)) {
         vb.totalReceived++;
         vb.unsuitable++;
       } else {
@@ -1158,13 +1171,14 @@ export function generateNwbdcpReports(reportType, options = {}) {
       sourceTypeBreakdown[stKey] = { sourceType: stKey, totalSent: 0, suitable: 0, unsuitable: 0, awaited: 0 };
     }
     sourceTypeBreakdown[stKey].totalSent++;
-    if (s.result === SAMPLE_STATUSES.SUITABLE) sourceTypeBreakdown[stKey].suitable++;
-    else if (s.result === SAMPLE_STATUSES.UNSUITABLE) sourceTypeBreakdown[stKey].unsuitable++;
+    if (isResSuitable(s.result)) sourceTypeBreakdown[stKey].suitable++;
+    else if (isResUnsuitable(s.result)) sourceTypeBreakdown[stKey].unsuitable++;
     else sourceTypeBreakdown[stKey].awaited++;
   });
 
   return {
     reportType,
+    testType: activeMode,
     options,
     summary: {
       totalSent,
