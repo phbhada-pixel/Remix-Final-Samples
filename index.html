@@ -24557,8 +24557,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             <div style="font-size:11px; font-weight:700; color:#0369a1;">एकूण पाठवलेले नमुने</div>
           </div>
           <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:8px 10px;">
-            <div style="font-size:18px; font-weight:800; color:#15803d; line-height:1.15;">${totalSuitable}</div>
-            <div style="font-size:11px; font-weight:700; color:#15803d;">पिण्यास योग्य</div>
+            <div style="font-size:18px; font-weight:800; color:#15803d; line-height:1.15;">${totalSuitable + totalCatB}</div>
+            <div style="font-size:11px; font-weight:700; color:#15803d;">पिण्यास योग्य${totalCatB > 0 ? ` <span style="font-weight:600; color:#b45309;">(B: ${totalCatB})</span>` : ''}</div>
           </div>
           <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:8px 10px;">
             <div style="font-size:18px; font-weight:800; color:#b91c1c; line-height:1.15;">${totalUnsuitable}</div>
@@ -24589,7 +24589,17 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
-      container.innerHTML = batches.map(batch => {
+      const isChemReg = window.nwbdcpActiveMode === 'CHEM';
+      const chemLegendHtml = isChemReg
+        ? `<div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:11px; font-weight:700; color:#475569; margin-bottom:8px; padding:6px 10px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px;">
+            <span style="color:#92400e;">BIS 10500 : 2012 निर्देशक रंग:</span>
+            <span style="color:#065f46; background:#f0fdf4; border:1px solid #bbf7d0; padding:1px 6px; border-radius:4px;">मर्यादेत (OK)</span>
+            <span style="color:#92400e; background:#fffbeb; border:1px solid #fcd34d; padding:1px 6px; border-radius:4px;">इष्ट मर्यादेपेक्षा जास्त (श्रेणी B)</span>
+            <span style="color:#991b1b; background:#fef2f2; border:1px solid #fecaca; padding:1px 6px; border-radius:4px;">कमाल मर्यादेबाहेर (श्रेणी C)</span>
+          </div>`
+        : '';
+
+      container.innerHTML = chemLegendHtml + batches.map(batch => {
         const safeDate = escapeNwbdcpHtml(batch.dispatchDate);
         const dispDate = escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(batch.dispatchDate));
         const reportLinksHtml = (batch.reportLinks || []).length > 0
@@ -24608,49 +24618,57 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const resStr = String(d.result || '');
           const resColor = resStr.includes('अयोग्य') ? '#b91c1c' : (resStr.includes('श्रेणी B') ? '#b45309' : (resStr.includes('योग्य') ? '#15803d' : '#b45309'));
 
+          const cPad = isChemReg ? '5px 3px' : '7px 6px';
           return `
             <tr style="${isChecked ? 'background:#f0f9ff;' : ''}">
-              <td style="text-align:center; width:30px; padding:7px 4px;">
+              <td style="text-align:center; width:26px; padding:${isChemReg ? '5px 2px' : '7px 4px'};">
                 <input type="checkbox" value="${safeId}" ${isChecked ? 'checked' : ''} onchange="onNwbdcpRegCheckboxChange('${safeId}', this.checked)">
               </td>
-              <td style="text-align:center; font-weight:800; font-variant-numeric:tabular-nums; color:#0f172a; background:#f8fafc; padding:7px 5px; width:38px;">${permanentSr}</td>
-              <td style="font-family:monospace; font-weight:700; color:#0369a1; white-space:nowrap; font-size:11px; padding:7px 6px;">${safeId}</td>
-              <td style="white-space:nowrap; font-variant-numeric:tabular-nums; font-size:11px; padding:7px 6px;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(d.collectionDate))}</td>
-              <td style="white-space:nowrap; padding:7px 6px; font-size:11.5px;">
-                <div style="font-weight:700; color:#0f172a;">${escapeNwbdcpHtml(d.village)}</div>
-                <div style="font-size:10.5px; color:#64748b;">${escapeNwbdcpHtml(d.subcenter)}</div>
+              <td style="text-align:center; font-weight:800; font-variant-numeric:tabular-nums; color:#0f172a; background:#f8fafc; padding:${isChemReg ? '5px 3px' : '7px 5px'}; width:30px;">${permanentSr}</td>
+              <td style="font-family:monospace; font-weight:700; color:#0369a1; white-space:nowrap; font-size:${isChemReg ? '10px' : '11px'}; padding:${cPad};">${safeId}${isChemReg ? `<div style="font-family:inherit; font-weight:600; font-size:9.5px; color:#64748b; margin-top:1px;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(d.collectionDate))}</div>` : ''}</td>
+              ${isChemReg ? '' : `<td style="white-space:nowrap; font-variant-numeric:tabular-nums; font-size:11px; padding:7px 6px;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(d.collectionDate))}</td>`}
+              <td style="padding:${cPad}; font-size:${isChemReg ? '10.5px' : '11.5px'};">
+                <div style="font-weight:700; color:#0f172a; line-height:1.2;">${escapeNwbdcpHtml(d.village)}</div>
+                <div style="font-size:${isChemReg ? '9.5px' : '10.5px'}; color:#64748b;">${escapeNwbdcpHtml(d.subcenter)}</div>
               </td>
-              <td style="min-width:150px; max-width:210px; padding:7px 6px; font-size:11.5px;">
-                <div style="font-weight:700; color:#0f172a; line-height:1.3;">${escapeNwbdcpHtml(d.sourceName)}</div>
-                <div style="font-family:monospace; font-size:10.5px; color:#64748b;">${escapeNwbdcpHtml(d.sourceCode || d.sourceId || '')}</div>
+              <td style="${isChemReg ? 'min-width:110px; max-width:145px;' : 'min-width:150px; max-width:210px;'} padding:${cPad}; font-size:${isChemReg ? '10.5px' : '11.5px'};">
+                <div style="font-weight:700; color:#0f172a; line-height:1.2;">${escapeNwbdcpHtml(d.sourceName)}</div>
+                <div style="font-family:monospace; font-size:${isChemReg ? '9.5px' : '10.5px'}; color:#64748b;">${escapeNwbdcpHtml(d.sourceCode || d.sourceId || '')}${isChemReg ? ` · ${escapeNwbdcpHtml(d.sourceType || '')}` : ''}</div>
               </td>
-              <td style="font-size:11px; color:#334155; padding:7px 6px; max-width:110px;">
+              ${isChemReg ? '' : `<td style="font-size:11px; color:#334155; padding:7px 6px; max-width:110px;">
                 <div style="line-height:1.25;">${escapeNwbdcpHtml(d.sourceType)}</div>
                 <div style="font-size:10.5px; color:#64748b;">${escapeNwbdcpHtml(d.ownership)}</div>
-              </td>
-              <td style="font-size:11px; color:#334155; padding:7px 6px; max-width:130px;">
+              </td>`}
+              <td style="font-size:${isChemReg ? '9.8px' : '11px'}; color:#334155; padding:${cPad}; ${isChemReg ? 'max-width:85px;' : 'max-width:130px;'}">
                 <div style="font-weight:700; white-space:nowrap;">${d.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(d.reportReceivedDate)) : '—'}</div>
-                ${d.labRefNo ? `<div style="font-size:10px; color:#64748b; word-break:break-word; line-height:1.2;">जा.क्र.: ${escapeNwbdcpHtml(d.labRefNo)}</div>` : ''}
+                ${d.labRefNo ? `<div style="font-size:9.5px; color:#64748b; word-break:break-word; line-height:1.15;">जा.क्र.: ${escapeNwbdcpHtml(d.labRefNo)}</div>` : ''}
               </td>
-              <td style="font-weight:800; color:${resColor}; white-space:nowrap; font-size:11.5px; padding:7px 6px;">${resLabel}</td>
-              <td style="white-space:nowrap; padding:7px 6px;">${renderNwbdcpReportLinkCell(d)}</td>
-              <td style="text-align:center; white-space:nowrap; padding:7px 6px;">
-                <div style="display:inline-flex; gap:3px;">
-                  ${window.nwbdcpActiveMode === 'CHEM' ? `<button type="button" onclick="openNwbdcpChemFullReport('${safeId}')" style="background:#fef3c7; color:#92400e; border:1px solid #d97706; padding:3px 6px; border-radius:5px; font-weight:800; font-size:10.5px; cursor:pointer;" title="संपूर्ण 2-पानांचा रासायनिक अहवाल">अहवाल</button>` : ''}
-                  <button type="button" onclick="openNwbdcpSingleLetterModal('${safeId}')" style="background:#ffffff; color:#0369a1; border:1px solid #bae6fd; padding:3px 6px; border-radius:5px; font-weight:700; font-size:10.5px; cursor:pointer;" title="पत्र">पत्र</button>
-                  <button type="button" onclick="openNwbdcpSingleStickerModal('${safeId}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:3px 6px; border-radius:5px; font-weight:700; font-size:10.5px; cursor:pointer;" title="स्टिकर">स्टिकर</button>
+              ${isChemReg ? buildNwbdcpChemIndicatorCellsHtml(d) : ''}
+              <td style="font-weight:800; color:${resColor}; ${isChemReg ? 'font-size:10px; line-height:1.2; max-width:95px;' : 'white-space:nowrap; font-size:11.5px;'} padding:${cPad};">${resLabel}</td>
+              <td style="white-space:nowrap; padding:${cPad};">${renderNwbdcpReportLinkCell(d)}</td>
+              <td style="text-align:center; white-space:nowrap; padding:${cPad};">
+                <div style="display:inline-flex; gap:2px; ${isChemReg ? 'flex-direction:column;' : ''}">
+                  ${isChemReg ? `<button type="button" onclick="openNwbdcpChemFullReport('${safeId}')" style="background:#fef3c7; color:#92400e; border:1px solid #d97706; padding:2px 5px; border-radius:4px; font-weight:800; font-size:9.5px; cursor:pointer;" title="संपूर्ण 2-पानांचा रासायनिक अहवाल">अहवाल</button>` : ''}
+                  <div style="display:inline-flex; gap:2px; justify-content:center;">
+                    <button type="button" onclick="openNwbdcpSingleLetterModal('${safeId}')" style="background:#ffffff; color:#0369a1; border:1px solid #bae6fd; padding:${isChemReg ? '2px 4px' : '3px 6px'}; border-radius:4px; font-weight:700; font-size:${isChemReg ? '9.5px' : '10.5px'}; cursor:pointer;" title="पत्र">पत्र</button>
+                    <button type="button" onclick="openNwbdcpSingleStickerModal('${safeId}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:${isChemReg ? '2px 4px' : '3px 6px'}; border-radius:4px; font-weight:700; font-size:${isChemReg ? '9.5px' : '10.5px'}; cursor:pointer;" title="स्टिकर">स्टिकर</button>
+                  </div>
                 </div>
               </td>
             </tr>
           `;
         }).join('');
 
+        const displayBatchCode = (isChemReg && String(batch.batchCode || '').startsWith('B-'))
+          ? 'CHEM-' + String(batch.batchCode).slice(2)
+          : String(batch.batchCode || '');
+
         return `
-          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; overflow:hidden;">
+          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; overflow:hidden; margin-bottom:14px;">
             <div style="background:#f8fafc; border-bottom:1px solid #cbd5e1; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
               <div>
                 <div style="font-size:14.5px; font-weight:800; color:#0f172a;">
-                  पाठवणी बॅच #${batch.batchNumber} · दिनांक: ${dispDate} <span style="font-family:monospace; font-size:12px; font-weight:700; color:#0369a1; margin-left:6px;">(${escapeNwbdcpHtml(batch.batchCode)})</span>
+                  पाठवणी बॅच #${batch.batchNumber} · दिनांक: ${dispDate} <span style="font-family:monospace; font-size:12px; font-weight:700; color:${isChemReg ? '#92400e' : '#0369a1'}; margin-left:6px;">(${escapeNwbdcpHtml(displayBatchCode)})</span>
                 </div>
                 <div style="font-size:12px; color:#475569; margin-top:3px; font-variant-numeric:tabular-nums;">
                   एकूण: <b>${batch.count}</b> · योग्य: <b style="color:#15803d;">${batch.suitable}</b> · अयोग्य: <b style="color:#b91c1c;">${batch.unsuitable}</b> · प्रलंबित: <b style="color:#b45309;">${batch.awaited}</b> · अपलोड: <b>${batch.reportUploadedCount || 0}/${batch.count}</b> · ${reportLinksHtml}
@@ -24665,20 +24683,21 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
               </div>
             </div>
             <div style="overflow-x:auto;">
-              <table class="table-modern" style="margin:0; font-size:11px;">
+              <table class="table-modern" style="margin:0; font-size:${isChemReg ? '10px' : '11px'};">
                 <thead>
                   <tr style="background:#ffffff;">
-                    <th style="width:30px; padding:8px 4px;"></th>
-                    <th style="width:38px; text-align:center; white-space:nowrap; padding:8px 5px;">अ.क्र.</th>
-                    <th style="white-space:nowrap; padding:8px 6px;">नमुना आयडी</th>
-                    <th style="white-space:nowrap; padding:8px 6px;">संकलन दिनांक</th>
-                    <th style="white-space:nowrap; padding:8px 6px;">गाव / उपकेंद्र</th>
-                    <th style="min-width:150px; padding:8px 6px;">जलस्त्रोताचे नाव (कोड)</th>
-                    <th style="padding:8px 6px; white-space:nowrap;">प्रकार / मालकी</th>
-                    <th style="padding:8px 6px; white-space:nowrap;">अहवाल / जा.क्र.</th>
-                    <th style="white-space:nowrap; padding:8px 6px;">निकाल</th>
-                    <th style="white-space:nowrap; padding:8px 6px;">अपलोड अहवाल</th>
-                    <th style="text-align:center; white-space:nowrap; padding:8px 6px;">प्रिंट</th>
+                    <th style="width:26px; padding:${isChemReg ? '6px 2px' : '8px 4px'};"></th>
+                    <th style="width:30px; text-align:center; white-space:nowrap; padding:${isChemReg ? '6px 3px' : '8px 5px'};">अ.क्र.</th>
+                    <th style="white-space:nowrap; padding:${isChemReg ? '6px 3px' : '8px 6px'}; text-transform:none;">${isChemReg ? 'नमुना आयडी /<br>संकलन दि.' : 'नमुना आयडी'}</th>
+                    ${isChemReg ? '' : '<th style="white-space:nowrap; padding:8px 6px;">संकलन दिनांक</th>'}
+                    <th style="white-space:nowrap; padding:${isChemReg ? '6px 3px' : '8px 6px'}; text-transform:none;">गाव / उपकेंद्र</th>
+                    <th style="${isChemReg ? 'min-width:110px;' : 'min-width:150px;'} padding:${isChemReg ? '6px 3px' : '8px 6px'}; text-transform:none;">${isChemReg ? 'जलस्त्रोत (कोड / प्रकार)' : 'जलस्त्रोताचे नाव (कोड)'}</th>
+                    ${isChemReg ? '' : '<th style="padding:8px 6px; white-space:nowrap;">प्रकार / मालकी</th>'}
+                    <th style="padding:${isChemReg ? '6px 3px' : '8px 6px'}; white-space:nowrap; text-transform:none;">${isChemReg ? 'अहवाल /<br>जा.क्र.' : 'अहवाल / जा.क्र.'}</th>
+                    ${isChemReg ? buildNwbdcpChemIndicatorHeadersHtml() : ''}
+                    <th style="white-space:nowrap; padding:${isChemReg ? '6px 3px' : '8px 6px'}; text-transform:none;">निकाल</th>
+                    <th style="white-space:nowrap; padding:${isChemReg ? '6px 3px' : '8px 6px'}; text-transform:none;">अपलोड</th>
+                    <th style="text-align:center; white-space:nowrap; padding:${isChemReg ? '6px 3px' : '8px 6px'}; text-transform:none;">प्रिंट</th>
                   </tr>
                 </thead>
                 <tbody>${rowsHtml}</tbody>
@@ -25182,21 +25201,29 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
+      const isChemPrint = window.nwbdcpActiveMode === 'CHEM';
       const totalSent = samples.length;
-      const totalSuitable = samples.filter(s => s.result === 'पिण्यास योग्य').length;
-      const totalUnsuitable = samples.filter(s => s.result === 'पिण्यास अयोग्य').length;
+      const totalSuitable = samples.filter(s => { const t = String(s.result || ''); return t.includes('योग्य') && !t.includes('अयोग्य'); }).length;
+      const totalUnsuitable = samples.filter(s => String(s.result || '').includes('अयोग्य')).length;
       const totalReceived = totalSuitable + totalUnsuitable;
       const totalAwaited = totalSent - totalReceived;
       const totalUploaded = samples.filter(s => isSafeNwbdcpUrl(s.reportFileUrl)).length;
+      const printAccent = isChemPrint ? '#92400e' : '#0369a1';
+      const printHeading = isChemPrint
+        ? 'रासायनिक पाणी नमुना पाठवणी व तपासणी नोंदवही (BIS 10500 : 2012)'
+        : 'पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)';
+      const pPad = isChemPrint ? '3px 2px' : '4px';
+      const pFont = isChemPrint ? '7.8px' : '10px';
+      const printDocTitle = `${isChemPrint ? 'NWBDCP रासायनिक पाणी नमुना नोंदवही' : 'NWBDCP पाणी नमुना नोंदवही'} ${onlyDate ? nwbdcpFormatDateForDisplay(onlyDate) : ''}`.trim();
 
       const bodyHtml = `
-        <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:8px; margin-bottom:12px;">
-          <div style="font-size:11.5px; font-weight:700;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग</div>
-          <h2 style="margin:2px 0; font-size:18px; font-weight:800;">प्राथमिक आरोग्य केंद्र, भादा</h2>
-          <div style="font-size:11.5px; font-weight:600;">ता. औसा, जि. लातूर · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
-          <div style="margin-top:4px; font-size:13.5px; font-weight:800; color:#0369a1;">पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)</div>
+        <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:10px;">
+          <div style="font-size:11px; font-weight:700;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग</div>
+          <h2 style="margin:2px 0; font-size:17px; font-weight:800;">प्राथमिक आरोग्य केंद्र, भादा</h2>
+          <div style="font-size:11px; font-weight:600;">ता. औसा, जि. लातूर · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
+          <div style="margin-top:3px; font-size:13px; font-weight:800; color:${printAccent};">${printHeading}</div>
         </div>
-        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:11px; margin-bottom:10px; padding:6px 10px; border:1px solid #cbd5e1; background:#f8fafc;">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:10.5px; margin-bottom:8px; padding:5px 8px; border:1px solid #cbd5e1; background:#f8fafc;">
           <span><b>एकूण बॅच:</b> ${batches.length}</span>
           <span><b>एकूण नमुने:</b> ${totalSent}</span>
           <span><b>प्राप्त अहवाल:</b> ${totalReceived}</span>
@@ -25205,6 +25232,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           <span><b>प्रलंबित:</b> ${totalAwaited}</span>
           <span><b>अपलोड अहवाल:</b> ${totalUploaded}/${totalSent}</span>
         </div>
+        ${isChemPrint ? `<div style="font-size:8.5px; font-weight:700; color:#475569; margin-bottom:6px;">BIS 10500 : 2012 रंग संकेत — <span style="color:#065f46;">हिरवा: मर्यादेत</span> · <span style="color:#92400e;">पिवळा: इष्ट मर्यादेपेक्षा जास्त (श्रेणी B)</span> · <span style="color:#991b1b;">लाल: कमाल मर्यादेबाहेर (श्रेणी C)</span></div>` : ''}
         ${batches.map(batch => {
           const dispDate = escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(batch.dispatchDate));
           const batchCode = escapeNwbdcpHtml(batch.batchCode || '');
@@ -25212,24 +25240,25 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             ? batch.reportLinks.map(rl => `<a href="${escapeNwbdcpHtml(rl.url)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1; text-decoration:underline;">${escapeNwbdcpHtml(rl.fileName || 'अहवाल प्रत')}</a>`).join(', ')
             : 'प्रलंबित';
           return `
-            <div style="margin-bottom:14px; break-inside:avoid;">
-              <div style="background:#eef2f7; border:1px solid #000; border-bottom:none; padding:5px 8px; font-size:11px; font-weight:800; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <div style="margin-bottom:12px; break-inside:avoid;">
+              <div style="background:#eef2f7; border:1px solid #000; border-bottom:none; padding:4px 7px; font-size:${isChemPrint ? '9.5px' : '11px'}; font-weight:800; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
                 <span>पाठवणी बॅच #${batch.batchNumber} · दिनांक: ${dispDate} (${batchCode}) ${batch.labName ? `· प्रयोगशाळा: ${escapeNwbdcpHtml(batch.labName)}` : ''}</span>
                 <span>एकूण: ${batch.count} · योग्य: ${batch.suitable} · अयोग्य: ${batch.unsuitable} · प्रलंबित: ${batch.awaited} · अपलोड अहवाल: ${linkText}</span>
               </div>
-              <table style="width:100%; border-collapse:collapse; font-size:10px;">
+              <table style="width:100%; border-collapse:collapse; font-size:${pFont};">
                 <thead>
                   <tr style="background:#f8fafc;">
-                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">अ.क्र.</th>
-                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">नमुना आयडी</th>
-                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">संकलन दिनांक</th>
-                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">उपकेंद्र / गाव</th>
-                    <th style="border:1px solid #000; padding:4px;">जलस्त्रोताचे नाव (कोड) व प्रकार / मालकी</th>
-                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">जा.क्र.</th>
-                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">अहवाल दिनांक</th>
-                    <th style="border:1px solid #000; padding:4px; white-space:nowrap;">तपासणी निकाल</th>
-                    <th style="border:1px solid #000; padding:4px;">अपलोड अहवाल लिंक</th>
-                    <th style="border:1px solid #000; padding:4px;">शेरा</th>
+                    <th style="border:1px solid #000; padding:${pPad}; white-space:nowrap;">अ.क्र.</th>
+                    <th style="border:1px solid #000; padding:${pPad}; white-space:nowrap;">नमुना आयडी</th>
+                    <th style="border:1px solid #000; padding:${pPad}; white-space:nowrap;">संकलन दिनांक</th>
+                    <th style="border:1px solid #000; padding:${pPad};">उपकेंद्र / गाव</th>
+                    <th style="border:1px solid #000; padding:${pPad};">जलस्त्रोताचे नाव (कोड) व प्रकार / मालकी</th>
+                    ${isChemPrint ? '' : `<th style="border:1px solid #000; padding:${pPad}; white-space:nowrap;">जा.क्र.</th>`}
+                    <th style="border:1px solid #000; padding:${pPad}; white-space:nowrap;">अहवाल दिनांक</th>
+                    ${isChemPrint ? buildNwbdcpChemIndicatorHeadersHtml({ forPrint: true }) : ''}
+                    <th style="border:1px solid #000; padding:${pPad}; white-space:nowrap;">तपासणी निकाल</th>
+                    ${isChemPrint ? '' : `<th style="border:1px solid #000; padding:${pPad};">अपलोड अहवाल लिंक</th>`}
+                    <th style="border:1px solid #000; padding:${pPad};">शेरा</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -25238,18 +25267,21 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
                     const repCell = isSafeNwbdcpUrl(repUrl)
                       ? `<a href="${escapeNwbdcpHtml(repUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1; text-decoration:underline; word-break:break-all;">${escapeNwbdcpHtml(s.reportFileName || 'अहवाल पहा')}</a>`
                       : 'प्रलंबित';
+                    const resText = String(s.result || 'अहवाल अप्राप्त');
+                    const resPrintColor = resText.includes('अयोग्य') ? '#991b1b' : (resText.includes('श्रेणी B') ? '#92400e' : (resText.includes('योग्य') ? '#065f46' : '#334155'));
                     return `
                       <tr>
-                        <td style="border:1px solid #000; padding:4px; text-align:center; font-weight:700;">${s.dispatchSrNo || (idx + 1)}</td>
-                        <td style="border:1px solid #000; padding:4px; font-family:monospace; font-weight:700; white-space:nowrap;">${escapeNwbdcpHtml(s.sampleId || '')}</td>
-                        <td style="border:1px solid #000; padding:4px; white-space:nowrap; text-align:center;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(s.collectionDate || s.dispatchDate))}</td>
-                        <td style="border:1px solid #000; padding:4px; white-space:nowrap;"><b>${escapeNwbdcpHtml(s.village || '')}</b><br>${escapeNwbdcpHtml(s.subcenter || '')}</td>
-                        <td style="border:1px solid #000; padding:4px;"><b>${escapeNwbdcpHtml(s.sourceName || '')}</b> (${escapeNwbdcpHtml(s.sourceCode || s.sourceId || '')}) · ${escapeNwbdcpHtml(s.sourceType || '')} · ${escapeNwbdcpHtml(s.ownership || 'शासकीय')}</td>
-                        <td style="border:1px solid #000; padding:4px; white-space:nowrap;">${escapeNwbdcpHtml(s.labRefNo || '—')}</td>
-                        <td style="border:1px solid #000; padding:4px; white-space:nowrap; text-align:center;">${s.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(s.reportReceivedDate)) : '—'}</td>
-                        <td style="border:1px solid #000; padding:4px; font-weight:700; white-space:nowrap;">${escapeNwbdcpHtml(s.result || 'अहवाल अप्राप्त')}</td>
-                        <td style="border:1px solid #000; padding:4px;">${repCell}</td>
-                        <td style="border:1px solid #000; padding:4px;">${escapeNwbdcpHtml(s.labRemarks || s.remarks || '—')}</td>
+                        <td style="border:1px solid #000; padding:${pPad}; text-align:center; font-weight:700;">${s.dispatchSrNo || (idx + 1)}</td>
+                        <td style="border:1px solid #000; padding:${pPad}; font-family:monospace; font-weight:700; white-space:nowrap;">${escapeNwbdcpHtml(s.sampleId || '')}</td>
+                        <td style="border:1px solid #000; padding:${pPad}; white-space:nowrap; text-align:center;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(s.collectionDate || s.dispatchDate))}</td>
+                        <td style="border:1px solid #000; padding:${pPad};"><b>${escapeNwbdcpHtml(s.village || '')}</b><br>${escapeNwbdcpHtml(s.subcenter || '')}</td>
+                        <td style="border:1px solid #000; padding:${pPad};"><b>${escapeNwbdcpHtml(s.sourceName || '')}</b> (${escapeNwbdcpHtml(s.sourceCode || s.sourceId || '')}) · ${escapeNwbdcpHtml(s.sourceType || '')} · ${escapeNwbdcpHtml(s.ownership || 'शासकीय')}${isChemPrint && s.labRefNo ? `<br>जा.क्र.: ${escapeNwbdcpHtml(s.labRefNo)}` : ''}</td>
+                        ${isChemPrint ? '' : `<td style="border:1px solid #000; padding:${pPad}; white-space:nowrap;">${escapeNwbdcpHtml(s.labRefNo || '—')}</td>`}
+                        <td style="border:1px solid #000; padding:${pPad}; white-space:nowrap; text-align:center;">${s.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(s.reportReceivedDate)) : '—'}</td>
+                        ${isChemPrint ? buildNwbdcpChemIndicatorCellsHtml(s, { forPrint: true }) : ''}
+                        <td style="border:1px solid #000; padding:${pPad}; font-weight:700; color:${resPrintColor};">${escapeNwbdcpHtml(resText)}</td>
+                        ${isChemPrint ? '' : `<td style="border:1px solid #000; padding:${pPad};">${repCell}</td>`}
+                        <td style="border:1px solid #000; padding:${pPad};">${escapeNwbdcpHtml(s.labRemarks || s.remarks || '—')}</td>
                       </tr>
                     `;
                   }).join('')}
@@ -25258,7 +25290,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             </div>
           `;
         }).join('')}
-        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:24px; font-size:11.5px; break-inside:avoid;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:20px; font-size:11px; break-inside:avoid;">
           <div>छापील दिनांक: ${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(new Date().toISOString().slice(0, 10)))}</div>
           <div style="text-align:center; min-width:220px;">
             <br><br>
@@ -25269,11 +25301,11 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       `;
 
       const docHtml = buildNwbdcpStandalonePrintDoc(
-        `NWBDCP पाणी नमुना नोंदवही ${onlyDate ? nwbdcpFormatDateForDisplay(onlyDate) : ''}`.trim(),
+        printDocTitle,
         bodyHtml,
-        '@page { size: A4 landscape; margin: 10mm; }'
+        isChemPrint ? '@page { size: A4 landscape; margin: 7mm; }' : '@page { size: A4 landscape; margin: 10mm; }'
       );
-      openPrintHtml(docHtml, `NWBDCP पाणी नमुना नोंदवही ${onlyDate ? nwbdcpFormatDateForDisplay(onlyDate) : ''}`.trim());
+      openPrintHtml(docHtml, printDocTitle);
     }
 
     function printNwbdcpReportArea() {
@@ -26197,6 +26229,56 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       return { entered, above, exceed, category: cat, autoRemarks };
     }
 
+    const NWBDCP_CHEM_INDICATOR_HEADERS = {
+      physicalAppearance: { title: '1. दिसणे', sub: 'Clear' },
+      odour: { title: '2. वास', sub: 'Agreeable' },
+      turbidity: { title: '3. Turbidity', sub: '1.0 / 5.0' },
+      ph: { title: '4. pH', sub: '6.5–8.5' },
+      chlorides: { title: '5. Cl', sub: '250 / 1000' },
+      nitrates: { title: '6. NO3', sub: '45' },
+      totalHardness: { title: '7. TH', sub: '200 / 600' },
+      alkalinity: { title: '8. Alk', sub: '200 / 600' },
+      tds: { title: '9. TDS', sub: '500 / 2000' },
+      iron: { title: '10. Fe', sub: '0.3' },
+      fluoride: { title: '11. F', sub: '1.0 / 1.5' },
+      otherTests: { title: '12. इतर', sub: 'Other' }
+    };
+
+    function buildNwbdcpChemIndicatorHeadersHtml(opts = {}) {
+      const forPrint = !!opts.forPrint;
+      const borderStyle = forPrint ? '1px solid #000' : '1px solid #cbd5e1';
+      const pad = forPrint ? '2px 2px' : '5px 3px';
+      const titleSize = forPrint ? '7px' : '9px';
+      const subSize = forPrint ? '6.2px' : '8px';
+      const bg = forPrint ? '#fef3c7' : '#fffbeb';
+      return NWBDCP_BIS_CHEM_PARAMS.map(p => {
+        const meta = NWBDCP_CHEM_INDICATOR_HEADERS[p.key] || { title: `${p.srNo}. ${p.short}`, sub: p.desirableLabel };
+        const fullTitle = `${p.srNo}. ${p.label} (BIS: ${p.desirableLabel} / ${p.permissibleLabel})`;
+        return `<th title="${escapeNwbdcpHtml(fullTitle)}" style="border:${borderStyle}; background:${bg}; color:#78350f; padding:${pad}; text-align:center; white-space:nowrap; font-size:${titleSize}; line-height:1.15; vertical-align:bottom; text-transform:none; letter-spacing:0;">${escapeNwbdcpHtml(meta.title)}<div style="font-size:${subSize}; font-weight:600; color:#92400e; margin-top:1px; text-transform:none;">${escapeNwbdcpHtml(meta.sub)}</div></th>`;
+      }).join('');
+    }
+
+    function buildNwbdcpChemIndicatorCellsHtml(sample, opts = {}) {
+      const forPrint = !!opts.forPrint;
+      const borderStyle = forPrint ? '1px solid #000' : '1px solid #cbd5e1';
+      const pad = forPrint ? '2px 2px' : '5px 3px';
+      const fontSize = forPrint ? '7.4px' : '9.8px';
+      const c = (sample && sample.chemicalData && typeof sample.chemicalData === 'object') ? sample.chemicalData : {};
+      return NWBDCP_BIS_CHEM_PARAMS.map(p => {
+        const raw = c[p.key];
+        const txt = String(raw == null ? '' : raw).trim();
+        const st = evalNwbdcpChemParam(p, raw);
+        let style = `border:${borderStyle}; padding:${pad}; text-align:center; font-size:${fontSize}; font-variant-numeric:tabular-nums; white-space:nowrap;`;
+        if (st === 'ok') style += ' color:#065f46; font-weight:700; background:#f0fdf4;';
+        else if (st === 'amber') style += ' color:#92400e; font-weight:800; background:#fffbeb;';
+        else if (st === 'red') style += ' color:#991b1b; font-weight:800; background:#fef2f2;';
+        else style += ' color:#94a3b8;';
+        const displayVal = txt ? escapeNwbdcpHtml(txt) : '—';
+        const tip = `${p.srNo}. ${p.label}: ${txt || '—'} (Desirable: ${p.desirableLabel} / Permissible: ${p.permissibleLabel})`;
+        return `<td title="${escapeNwbdcpHtml(tip)}" style="${style}">${displayVal}</td>`;
+      }).join('');
+    }
+
     function buildNwbdcpChemReportCardHtml(sample, srIdx = 0) {
       const c = (sample && sample.chemicalData && typeof sample.chemicalData === 'object') ? sample.chemicalData : {};
       const ev = buildNwbdcpChemEvalSummary(c, sample.result);
@@ -26885,19 +26967,20 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             </div>
 
             <div style="overflow-x:auto;">
-              <table style="width:100%; border-collapse:collapse; font-size:12px;">
+              <table style="width:100%; border-collapse:collapse; font-size:${isChemReport ? '10px' : '12px'};">
                 <thead>
                   <tr style="background:#f8fafc; color:#0f172a;">
-                    <th style="border:1px solid #cbd5e1; padding:7px 6px; text-align:center; width:46px; white-space:nowrap;">अ.क्र.</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">नमुना आयडी</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">संकलन दिनांक</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">उपकेंद्र / गाव</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; min-width:190px;">जलस्त्रोताचे नाव (कोड) व प्रकार / मालकी</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">प्रयोगशाळा / जा.क्र.</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">अहवाल प्राप्त दिनांक</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">तपासणी निकाल</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">अपलोड अहवाल (लिंक)</th>
-                    <th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap; min-width:56px;">शेरा</th>
+                    <th style="border:1px solid #cbd5e1; padding:${isChemReport ? '5px 3px' : '7px 6px'}; text-align:center; width:${isChemReport ? '28px' : '46px'}; white-space:nowrap;">अ.क्र.</th>
+                    <th style="border:1px solid #cbd5e1; padding:${isChemReport ? '5px 3px' : '7px 8px'}; white-space:nowrap;">${isChemReport ? 'नमुना आयडी /<br>संकलन दि.' : 'नमुना आयडी'}</th>
+                    ${isChemReport ? '' : '<th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">संकलन दिनांक</th>'}
+                    <th style="border:1px solid #cbd5e1; padding:${isChemReport ? '5px 3px' : '7px 8px'}; white-space:nowrap;">गाव / उपकेंद्र</th>
+                    <th style="border:1px solid #cbd5e1; padding:${isChemReport ? '5px 3px' : '7px 8px'}; ${isChemReport ? 'min-width:110px;' : 'min-width:190px;'}">${isChemReport ? 'जलस्त्रोत (कोड / प्रकार)' : 'जलस्त्रोताचे नाव (कोड) व प्रकार / मालकी'}</th>
+                    ${isChemReport ? '' : '<th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap;">प्रयोगशाळा / जा.क्र.</th>'}
+                    <th style="border:1px solid #cbd5e1; padding:${isChemReport ? '5px 3px' : '7px 8px'}; white-space:nowrap;">${isChemReport ? 'अहवाल /<br>जा.क्र.' : 'अहवाल प्राप्त दिनांक'}</th>
+                    ${isChemReport ? buildNwbdcpChemIndicatorHeadersHtml() : ''}
+                    <th style="border:1px solid #cbd5e1; padding:${isChemReport ? '5px 3px' : '7px 8px'}; white-space:nowrap;">निकाल</th>
+                    <th style="border:1px solid #cbd5e1; padding:${isChemReport ? '5px 3px' : '7px 8px'}; white-space:nowrap;">अपलोड अहवाल</th>
+                    ${isChemReport ? '' : '<th style="border:1px solid #cbd5e1; padding:7px 8px; white-space:nowrap; min-width:56px;">शेरा</th>'}
                   </tr>
                 </thead>
                 <tbody>
@@ -26908,29 +26991,34 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
                     const repCell = isSafeNwbdcpUrl(repUrl)
                       ? `<a href="${escapeNwbdcpHtml(repUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1; font-weight:700; text-decoration:underline; white-space:nowrap;">अहवाल पहा ↗</a>`
                       : `<span style="color:#94a3b8;">प्रलंबित</span>`;
+                    const rPad = isChemReport ? '4px 3px' : '6px 8px';
                     return `
                       <tr>
-                        <td style="border:1px solid #cbd5e1; padding:6px; text-align:center; font-weight:800; font-variant-numeric:tabular-nums;">${row.dispatchSrNo || (idx + 1)}</td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px; font-family:monospace; font-weight:700; color:#0369a1; white-space:nowrap;">${escapeNwbdcpHtml(row.sampleId)}</td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px; white-space:nowrap; font-variant-numeric:tabular-nums;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(row.collectionDate || row.dispatchDate))}</td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px; white-space:nowrap;">
+                        <td style="border:1px solid #cbd5e1; padding:${rPad}; text-align:center; font-weight:800; font-variant-numeric:tabular-nums;">${row.dispatchSrNo || (idx + 1)}</td>
+                        <td style="border:1px solid #cbd5e1; padding:${rPad}; font-family:monospace; font-weight:700; color:#0369a1; white-space:nowrap; font-size:${isChemReport ? '9.8px' : 'inherit'};">${escapeNwbdcpHtml(row.sampleId)}${isChemReport ? `<div style="font-family:inherit; font-weight:600; font-size:9px; color:#64748b; margin-top:1px;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(row.collectionDate || row.dispatchDate))}</div>` : ''}</td>
+                        ${isChemReport ? '' : `<td style="border:1px solid #cbd5e1; padding:6px 8px; white-space:nowrap; font-variant-numeric:tabular-nums;">${escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(row.collectionDate || row.dispatchDate))}</td>`}
+                        <td style="border:1px solid #cbd5e1; padding:${rPad}; font-size:${isChemReport ? '10px' : 'inherit'};">
                           <b>${escapeNwbdcpHtml(row.village || '--')}</b><br>
-                          <span style="font-size:11px; color:#64748b;">${escapeNwbdcpHtml(row.subcenter || '--')}</span>
+                          <span style="font-size:${isChemReport ? '9px' : '11px'}; color:#64748b;">${escapeNwbdcpHtml(row.subcenter || '--')}</span>
                         </td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px;">
+                        <td style="border:1px solid #cbd5e1; padding:${rPad}; font-size:${isChemReport ? '10px' : 'inherit'}; ${isChemReport ? 'max-width:140px;' : ''}">
                           <b>${escapeNwbdcpHtml(row.sourceName || '--')}</b>
-                          <div style="font-size:11px; color:#475569; margin-top:2px;">
-                            <span style="font-family:monospace;">${escapeNwbdcpHtml(row.sourceCode || row.sourceId || '')}</span> · ${escapeNwbdcpHtml(row.sourceType || '--')} · ${escapeNwbdcpHtml(row.ownership || 'शासकीय')}
+                          <div style="font-size:${isChemReport ? '9px' : '11px'}; color:#475569; margin-top:1px;">
+                            <span style="font-family:monospace;">${escapeNwbdcpHtml(row.sourceCode || row.sourceId || '')}</span> · ${escapeNwbdcpHtml(row.sourceType || '--')}${isChemReport ? '' : ` · ${escapeNwbdcpHtml(row.ownership || 'शासकीय')}`}
                           </div>
                         </td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px; font-size:11.5px;">
+                        ${isChemReport ? '' : `<td style="border:1px solid #cbd5e1; padding:6px 8px; font-size:11.5px;">
                           <div>${escapeNwbdcpHtml(row.labName || 'DPHL लातूर')}</div>
                           ${row.labRefNo ? `<div style="color:#475569; font-weight:700;">जा.क्र.: ${escapeNwbdcpHtml(row.labRefNo)}</div>` : ''}
+                        </td>`}
+                        <td style="border:1px solid #cbd5e1; padding:${rPad}; font-size:${isChemReport ? '9.5px' : 'inherit'}; font-variant-numeric:tabular-nums;">
+                          <div style="white-space:nowrap;">${row.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(row.reportReceivedDate)) : '—'}</div>
+                          ${isChemReport && row.labRefNo ? `<div style="color:#475569; font-weight:700; font-size:8.8px;">जा.क्र.: ${escapeNwbdcpHtml(row.labRefNo)}</div>` : ''}
                         </td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px; white-space:nowrap; font-variant-numeric:tabular-nums;">${row.reportReceivedDate ? escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(row.reportReceivedDate)) : '—'}</td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px; font-weight:800; color:${resColor}; white-space:nowrap;">${escapeNwbdcpHtml(row.result || 'अहवाल अप्राप्त')}</td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px; white-space:nowrap;">${repCell}${isChemReport ? `<div class="no-print" style="margin-top:4px;"><button type="button" onclick="openNwbdcpChemFullReport('${escapeNwbdcpHtml(row.sampleId)}')" style="background:#0f172a; color:#fff; border:none; padding:3px 7px; border-radius:4px; font-size:10.5px; font-weight:700; cursor:pointer;">📄 संपूर्ण अहवाल</button></div>` : ''}</td>
-                        <td style="border:1px solid #cbd5e1; padding:6px 8px; font-size:11.5px; color:#475569;">${escapeNwbdcpHtml(row.labRemarks || row.remarks || '—')}</td>
+                        ${isChemReport ? buildNwbdcpChemIndicatorCellsHtml(row) : ''}
+                        <td style="border:1px solid #cbd5e1; padding:${rPad}; font-weight:800; color:${resColor}; ${isChemReport ? 'font-size:9.8px; line-height:1.15; max-width:90px;' : 'white-space:nowrap;'}">${escapeNwbdcpHtml(row.result || 'अहवाल अप्राप्त')}</td>
+                        <td style="border:1px solid #cbd5e1; padding:${rPad}; white-space:nowrap;">${repCell}${isChemReport ? `<div class="no-print" style="margin-top:3px;"><button type="button" onclick="openNwbdcpChemFullReport('${escapeNwbdcpHtml(row.sampleId)}')" style="background:#0f172a; color:#fff; border:none; padding:2px 6px; border-radius:4px; font-size:9.5px; font-weight:700; cursor:pointer;">📄 संपूर्ण अहवाल</button></div>` : ''}</td>
+                        ${isChemReport ? '' : `<td style="border:1px solid #cbd5e1; padding:6px 8px; font-size:11.5px; color:#475569;">${escapeNwbdcpHtml(row.labRemarks || row.remarks || '—')}</td>`}
                       </tr>
                     `;
                   }).join('')}
