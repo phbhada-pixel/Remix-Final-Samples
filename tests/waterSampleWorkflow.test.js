@@ -33,10 +33,13 @@ import {
 
 import {
   BIS_CHEMICAL_PARAMETERS,
+  buildChemicalRegisterPrintHtml,
   buildChemicalReportHtml,
   evaluateChemicalParameter,
   evaluateChemicalReport,
-  normalizeChemicalReportInput
+  groupChemicalRegisterByBatchDate,
+  normalizeChemicalReportInput,
+  safeExcelCell
 } from '../services/waterSampleChemical.js';
 
 test('defines mandatory Bacteriological & Chemical examination types and all 7 statuses', () => {
@@ -398,3 +401,69 @@ test('normalizes inputs safely and renders XSS-escaped 2-page DPHL Latur HTML re
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
 });
 
+test('neutralizes Excel formula injection in safeExcelCell while preserving finite numbers', () => {
+  assert.equal(safeExcelCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+  assert.equal(safeExcelCell('+cmd|"/C calc"!A0'), "'+cmd|\"/C calc\"!A0");
+  assert.equal(safeExcelCell('-1+2'), "'-1+2");
+  assert.equal(safeExcelCell('@HYPERLINK("http://x")'), "'@HYPERLINK(\"http://x\")");
+  assert.equal(safeExcelCell('\t=SUM(A1)'), "'=SUM(A1)");
+  assert.equal(safeExcelCell('  भादा\nउपकेंद्र  '), 'भादा उपकेंद्र');
+  assert.equal(safeExcelCell(7.6), 7.6);
+  assert.equal(safeExcelCell(0), 0);
+  assert.equal(safeExcelCell(Number.NaN), '');
+  assert.equal(safeExcelCell(null), '');
+  assert.equal(safeExcelCell(undefined), '');
+});
+
+test('groups Chemical Register batch/date-wise, excludes BIO exams, filters accurately, and renders XSS-safe A4 Landscape Govt HTML', () => {
+  const samples = [
+    { sample_id: 'WS-2026-001', subcenter_name: 'भादा', village: 'भादा', water_source_name: 'ZP School Borewell', water_source_type: 'बोअरवेल', collection_date: '2026-10-20' },
+    { sample_id: 'WS-2026-002', subcenter_name: 'भादा', village: 'जामफळ', water_source_name: '<script>x</script> Tank', water_source_type: 'नळ योजना', collection_date: '2026-10-22' },
+    { sample_id: 'WS-2026-003', subcenter_name: 'आलमला', village: 'आलमला', water_source_name: 'Village Well', water_source_type: 'विहीर', collection_date: '2026-10-25' }
+  ];
+  const examinations = [
+    { sample_id: 'WS-2026-001', examination_id: 'WS-2026-001-BIO', examination_type: 'Bacteriological', status: 'Completed', dispatch_date: '2026-10-21' },
+    { sample_id: 'WS-2026-001', examination_id: 'WS-2026-001-CHEM', examination_type: 'Chemical', status: 'Completed', dispatch_date: '2026-10-21' },
+    { sample_id: 'WS-2026-002', examination_id: 'WS-2026-002-CHEM', examination_type: 'Chemical', status: 'Report Uploaded', dispatch_date: '2026-10-24' },
+    { sample_id: 'WS-2026-003', examination_id: 'WS-2026-003-CHEM', examination_type: 'Chemical', status: 'Sent to Laboratory', dispatch_date: '2026-10-24' }
+  ];
+  const reports = [
+    { examination_id: 'WS-2026-001-CHEM', drive_file_id: 'drv-1', file_name: 'chem-001.pdf', is_active: true },
+    { examination_id: 'WS-2026-002-CHEM', drive_file_id: 'drv-2', file_name: 'chem-002.pdf', is_active: true }
+  ];
+  const chemicalResults = [
+    { examination_id: 'WS-2026-001-CHEM', remark_category: 'A', lab_ref_no: 'DPHL/01', report_date: '2026-10-28', ph: 7.2, tds: 250, fluoride: 0.4 },
+    { examination_id: 'WS-2026-002-CHEM', remark_category: 'B', lab_ref_no: 'DPHL/02', report_date: '2026-10-29', ph: 7.6, total_hardness: 524, parameters_above_desirable: ['Total Hardness'] }
+  ];
+
+  const all = groupChemicalRegisterByBatchDate(samples, examinations, reports, chemicalResults, {});
+  assert.equal(all.summary.totalSamples, 3);
+  assert.equal(all.summary.batchCount, 2);
+  assert.equal(all.summary.reportsUploaded, 2);
+  assert.equal(all.summary.pendingReports, 1);
+  assert.equal(all.summary.categoryA, 1);
+  assert.equal(all.summary.categoryB, 1);
+  assert.equal(all.summary.categoryC, 0);
+  // Newest batch date first (2026-10-24 before 2026-10-21)
+  assert.equal(all.batches[0].batchDate, '2026-10-24');
+  assert.equal(all.batches[0].batchCode, 'CHEM-20261024');
+  assert.deepEqual(all.batches[0].rows.map((r) => r.srNo), [1, 2]);
+  assert.deepEqual(all.batches[0].rows.map((r) => r.examinationId), ['WS-2026-002-CHEM', 'WS-2026-003-CHEM']);
+  assert.ok(all.rows.every((r) => r.examinationId.endsWith('-CHEM')));
+
+  const subFiltered = groupChemicalRegisterByBatchDate(samples, examinations, reports, chemicalResults, { subcenter: 'भादा' });
+  assert.equal(subFiltered.summary.totalSamples, 2);
+
+  const pendingFiltered = groupChemicalRegisterByBatchDate(samples, examinations, reports, chemicalResults, { category: 'PENDING' });
+  assert.equal(pendingFiltered.summary.totalSamples, 1);
+  assert.equal(pendingFiltered.rows[0].examinationId, 'WS-2026-003-CHEM');
+
+  const html = buildChemicalRegisterPrintHtml(all, { subcenter: 'भादा' });
+  assert.ok(html.includes('महाराष्ट्र शासन'));
+  assert.ok(html.includes('ता. औसा, जि. लातूर'));
+  assert.ok(html.includes('@page { size: A4 landscape'));
+  assert.ok(html.includes('CHEM-20261024'));
+  assert.ok(html.includes('तपासणी व प्रमाणित करणार'));
+  assert.ok(!html.includes('<script>x</script>'));
+  assert.ok(html.includes('&lt;script&gt;x&lt;/script&gt;'));
+});

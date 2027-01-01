@@ -254,9 +254,22 @@ export async function uploadFileViaAppsScript({
   try {
     parsed = JSON.parse(text);
   } catch {
-    const err = new Error('Google Apps Script कडून अवैध प्रतिसाद आला. कृपया Web App "Anyone" access सह Deploy केले आहे का ते तपासा.');
-    err.statusCode = 502;
-    err.code = 'APPS_SCRIPT_BAD_RESPONSE';
+    let finalHost = '';
+    try { finalHost = new URL(res.url || targetUrl).hostname; } catch {}
+    const lowerText = text.toLowerCase();
+    let reason = `HTTP ${res.status}`;
+    if (res.status === 403 || lowerText.includes('access denied')) {
+      reason = 'HTTP 403 (Access denied) — Google Apps Script Web App मध्ये "Execute as: Me (nhpbhada@gmail.com)" आणि "Who has access: Anyone" निवडून नवीन Deployment तयार करा आणि त्याची नवीन /exec URL अपडेट करा.';
+    } else if (finalHost === 'accounts.google.com' || lowerText.includes('servicelogin')) {
+      reason = 'Google Login पेजवर redirect झाले — Web App मध्ये "Who has access: Anyone" निवडून पुन्हा Deploy करा.';
+    } else if (res.status === 404 || lowerText.includes('page not found') || lowerText.includes('unable to open the file')) {
+      reason = 'HTTP 404 — Web App deployment काढून टाकले आहे किंवा URL चुकीची आहे. नवीन /exec URL तयार करा.';
+    } else {
+      reason = `Google Apps Script कडून अवैध प्रतिसाद आला (HTTP ${res.status}). कृपया Web App "Anyone" access सह Deploy केले आहे का आणि drive permissions मंजूर आहेत का ते तपासा.`;
+    }
+    const err = new Error(reason);
+    err.statusCode = res.status === 403 ? 403 : 502;
+    err.code = res.status === 403 ? 'APPS_SCRIPT_ACCESS_DENIED' : 'APPS_SCRIPT_BAD_RESPONSE';
     throw err;
   }
 

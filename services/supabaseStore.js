@@ -612,8 +612,21 @@ export function mapSampleDispatchToDb(s) {
 }
 
 export function mapDbToSampleDispatch(d) {
+  const sampleId = d.sample_id || d.id || '';
+  const history = Array.isArray(d.history) ? d.history : [];
+  const testType = String(sampleId).toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+  let chemicalData = null;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const h = history[i];
+    if (h && h.chemicalData && typeof h.chemicalData === 'object') {
+      chemicalData = h.chemicalData;
+      break;
+    }
+  }
   return {
-    sampleId: d.sample_id || d.id,
+    sampleId,
+    testType,
+    chemicalData,
     sourceId: d.source_id || '',
     sourceCode: d.source_code || '',
     subcenter: d.subcenter || '',
@@ -640,7 +653,7 @@ export function mapDbToSampleDispatch(d) {
     reportUploadedAt: d.report_uploaded_at || '',
     createdDate: d.created_date || '',
     createdBy: d.created_by || '',
-    history: Array.isArray(d.history) ? d.history : []
+    history
   };
 }
 
@@ -656,6 +669,7 @@ export function mapRetestToDb(rt) {
     retest_result: String(rt.retestResult || 'अहवाल अप्राप्त'),
     retest_status: String(rt.retestStatus || 'पुनर्तपासणी पाठविली'),
     corrective_action: JSON.stringify({
+      testType: rt.testType || (String(rt.originalSampleId || '').toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO'),
       actionTaken: rt.actionTaken || '',
       subcenter: rt.subcenter || '',
       village: rt.village || '',
@@ -683,6 +697,7 @@ export function mapDbToRetest(d) {
   }
   return {
     retestId: d.retest_id || d.id,
+    testType: extra.testType || (String(d.original_sample_id || '').toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO'),
     originalSampleId: d.original_sample_id || '',
     sourceId: d.source_id || '',
     retestSampleId: d.retest_sample_id || '',

@@ -543,6 +543,61 @@ app.get('/api/drive/config', (req, res) => {
   });
 });
 
+// Read-only diagnostic ping for Apps Script Web App URL (strict allowlist)
+app.post('/api/drive/test-apps-script', async (req, res) => {
+  try {
+    const candidate = String(req.body?.appsScriptUrl || getAppsScriptDriveUrl() || '').trim();
+    if (!isValidAppsScriptUrl(candidate)) {
+      return res.status(400).json({
+        success: false,
+        status: 400,
+        error: 'अवैध Google Apps Script Web App URL. कृपया https://script.google.com/macros/s/.../exec अशी योग्य URL वापरा.'
+      });
+    }
+    const probe = await fetch(candidate, { method: 'GET', redirect: 'follow' });
+    const text = await probe.text().catch(() => '');
+    try {
+      const parsed = JSON.parse(text);
+      if (probe.ok && parsed && parsed.success) {
+        return res.json({
+          success: true,
+          status: probe.status,
+          account: parsed.account || REQUIRED_DRIVE_EMAIL,
+          tokenProtected: Boolean(parsed.tokenProtected)
+        });
+      }
+      return res.status(502).json({
+        success: false,
+        status: probe.status,
+        error: parsed?.error || `Apps Script returned HTTP ${probe.status}.`
+      });
+    } catch {
+      let finalHost = '';
+      try { finalHost = new URL(probe.url || candidate).hostname; } catch {}
+      const lower = text.toLowerCase();
+      let error = `Google Apps Script कडून अवैध प्रतिसाद आला (HTTP ${probe.status}).`;
+      if (probe.status === 403 || lower.includes('access denied')) {
+        error = 'HTTP 403 (Access denied) — Apps Script Web App मध्ये "Execute as: Me (nhpbhada@gmail.com)" आणि "Who has access: Anyone" निवडून नवीन Deployment तयार करा.';
+      } else if (finalHost === 'accounts.google.com' || lower.includes('servicelogin')) {
+        error = 'Google Login पेजवर redirect झाले — Web App मध्ये "Who has access: Anyone" निवडून पुन्हा Deploy करा.';
+      } else if (probe.status === 404 || lower.includes('page not found')) {
+        error = 'HTTP 404 — Web App deployment काढले गेले आहे किंवा URL चुकीची आहे.';
+      }
+      return res.status(probe.status === 403 ? 403 : 502).json({
+        success: false,
+        status: probe.status,
+        error
+      });
+    }
+  } catch (err) {
+    return res.status(502).json({
+      success: false,
+      status: 502,
+      error: `कनेक्शन त्रुटी: ${err.message}`
+    });
+  }
+});
+
 // Serve ready-to-copy Google Apps Script uploader code for one-time setup
 app.get(['/docs/google-apps-script-drive-uploader.gs', '/api/drive/apps-script-code'], (req, res) => {
   const gsPath = path.join(__dirname, 'docs', 'google-apps-script-drive-uploader.gs');
@@ -2765,7 +2820,7 @@ app.post(['/api/nwbdcp/upload-report-copy', '/api/drive/upload-report-copy'], as
     const accessToken = extractBearerToken(req);
     const serverAppsScriptUrl = getAppsScriptDriveUrl();
     const clientAppsScriptUrl = isValidAppsScriptUrl(appsScriptUrl) ? String(appsScriptUrl).trim() : '';
-    const effectiveAppsScriptUrl = serverAppsScriptUrl || clientAppsScriptUrl;
+    const effectiveAppsScriptUrl = clientAppsScriptUrl || serverAppsScriptUrl;
 
     if (!effectiveAppsScriptUrl && !accessToken) {
       return res.status(401).json({
@@ -2992,10 +3047,11 @@ app.get('/api/export/nwbdcp-water-sources.xlsx', (req, res) => {
   }
 });
 
-// 9. Export NWBDCP Sample Dispatch & Results (.xlsx / .csv)
+// 9. Export NWBDCP Sample Dispatch & Results (.xlsx / .csv) — supports testType=BIO|CHEM
 app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
   try {
-    const rawSamples = getDispatchedSamples(req.query);
+    const isChem = String(req.query.testType || '').trim().toUpperCase() === 'CHEM';
+    const rawSamples = getDispatchedSamples({ ...req.query, testType: isChem ? 'CHEM' : 'BIO' });
     const byDate = {};
     rawSamples.forEach(s => {
       const dKey = String(s.dispatchDate || '').trim().slice(0, 10) || 'अज्ञात';
@@ -3011,7 +3067,8 @@ app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
         if (srA && srB && srA !== srB) return srA - srB;
         return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
       });
-      group.forEach((s, idx) => samples.push({ ...s, _batchCode: `B-${dKey.replace(/-/g, '')}`, _srNo: s.dispatchSrNo || (idx + 1) }));
+      const prefix = isChem ? 'CHEM-' : 'B-';
+      group.forEach((s, idx) => samples.push({ ...s, _batchCode: `${prefix}${dKey.replace(/-/g, '')}`, _srNo: s.dispatchSrNo || (idx + 1) }));
     });
     const headers = [
       "बॅच क्र. (Batch Code)",
@@ -3028,34 +3085,43 @@ app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
       "प्रयोगशाळा (Lab Name)",
       "प्रयोगशाळा जा.क्र. (Lab Ref No)",
       "अहवाल दिनांक (Report Date)",
+      ...(isChem ? ["pH", "गढूळपणा (NTU)", "TDS", "जडत्व (TH)", "अल्कता (Alk)", "क्लोराईड (Cl)", "नायट्रेट (NO3)", "लोह (Fe)", "फ्लोराईड (F)"] : []),
       "नमुना निकाल (Result)",
       "स्थिती (Status)",
       "अपलोड अहवाल फाईल (Report File)",
       "अपलोड अहवाल लिंक (Report URL)",
       "शेरा (Remarks)"
     ];
-    const rows = samples.map(s => [
-      s._batchCode || '',
-      s.dispatchDate || '',
-      s._srNo || '',
-      s.sampleId || '',
-      s.collectionDate || '',
-      s.subcenter || '',
-      s.village || '',
-      s.sourceName || '',
-      s.sourceCode || s.sourceId || '',
-      s.sourceType || '',
-      s.ownership || '',
-      s.labName || '',
-      s.labRefNo || '',
-      s.reportReceivedDate || '',
-      s.result || '',
-      s.status || '',
-      s.reportFileName || '',
-      s.reportFileUrl || '',
-      s.labRemarks || s.remarks || ''
-    ]);
-    return sendExportData(req, res, `phc_bhada_nwbdcp_samples_${new Date().toISOString().slice(0, 10)}`, headers, rows, 'Sample_Register');
+    const rows = samples.map(s => {
+      const c = s.chemicalData || {};
+      return [
+        s._batchCode || '',
+        s.dispatchDate || '',
+        s._srNo || '',
+        s.sampleId || '',
+        s.collectionDate || '',
+        s.subcenter || '',
+        s.village || '',
+        s.sourceName || '',
+        s.sourceCode || s.sourceId || '',
+        s.sourceType || '',
+        s.ownership || '',
+        s.labName || '',
+        s.labRefNo || '',
+        s.reportReceivedDate || '',
+        ...(isChem ? [c.ph ?? '', c.turbidity ?? '', c.tds ?? '', c.totalHardness ?? '', c.alkalinity ?? '', c.chlorides ?? '', c.nitrates ?? '', c.iron ?? '', c.fluoride ?? ''] : []),
+        s.result || '',
+        s.status || '',
+        s.reportFileName || '',
+        s.reportFileUrl || '',
+        s.labRemarks || s.remarks || ''
+      ];
+    });
+    const fileName = isChem
+      ? `phc_bhada_chemical_samples_${new Date().toISOString().slice(0, 10)}`
+      : `phc_bhada_nwbdcp_samples_${new Date().toISOString().slice(0, 10)}`;
+    const sheetName = isChem ? 'Chemical_Register' : 'Sample_Register';
+    return sendExportData(req, res, fileName, headers, rows, sheetName);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

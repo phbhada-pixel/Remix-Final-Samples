@@ -420,3 +420,327 @@ export function buildChemicalReportHtml(sample = {}, examination = {}, report = 
 </body>
 </html>`;
 }
+
+/**
+ * Neutralizes spreadsheet formula injection (CSV/XLSX) for untrusted text fields.
+ */
+export function safeExcelCell(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
+  const s = String(value).replace(/\r\n/g, ' ').replace(/[\r\n]/g, ' ').trim();
+  if (!s) return '';
+  return /^[=+\-@\t]/.test(s) ? `'${s}` : s;
+}
+
+function normalizeIsoDay(val) {
+  const s = String(val || '').trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : '';
+}
+
+function formatCategoryMarathi(cat) {
+  const c = String(cat || '').trim().toUpperCase();
+  if (c === 'A') return 'श्रेणी A — पिण्यास योग्य (Potable)';
+  if (c === 'B') return 'श्रेणी B — मर्यादेबाहेर (उपचाराने योग्य)';
+  if (c === 'C') return 'श्रेणी C — अपिण्यायोग्य (Non-Potable)';
+  return 'प्रलंबित (Pending)';
+}
+
+/**
+ * Builds batch / dispatch-date-wise Government-format Chemical Register data.
+ * Joins Chemical (-CHEM) examinations with parent samples, private Drive reports,
+ * and BIS 10500:2012 chemical analytical records.
+ */
+export function groupChemicalRegisterByBatchDate(samples = [], examinations = [], reports = [], chemicalResults = [], filters = {}) {
+  const sampleMap = new Map((samples || []).map((s) => [s.sample_id, s]));
+  const reportByExam = new Map();
+  (reports || []).forEach((r) => {
+    if (r && r.examination_id && r.is_active !== false && !reportByExam.has(r.examination_id)) {
+      reportByExam.set(r.examination_id, r);
+    }
+  });
+  const chemResultByExam = new Map((chemicalResults || []).map((c) => [c.examination_id, c]));
+
+  const subFilter = String(filters.subcenter || '').trim().toLowerCase();
+  const fromDate = normalizeIsoDay(filters.fromDate);
+  const toDate = normalizeIsoDay(filters.toDate);
+  const categoryFilter = String(filters.category || '').trim().toUpperCase();
+  const search = String(filters.search || '').trim().toLowerCase();
+
+  const chemExams = (examinations || []).filter((e) => e && e.examination_type === 'Chemical');
+
+  const joined = [];
+  chemExams.forEach((exam) => {
+    const sample = sampleMap.get(exam.sample_id) || {};
+    const rep = reportByExam.get(exam.examination_id) || null;
+    const result = chemResultByExam.get(exam.examination_id) || null;
+    const dispatchDay = normalizeIsoDay(exam.dispatch_date || exam.dispatched_at);
+    const collectionDay = normalizeIsoDay(sample.collection_date);
+    const batchDate = dispatchDay || collectionDay || 'UNDATED';
+    const reportCategory = String(result?.remark_category || '').trim().toUpperCase();
+
+    if (subFilter && String(sample.subcenter_name || '').trim().toLowerCase() !== subFilter) return;
+    const refDate = dispatchDay || collectionDay;
+    if (fromDate && (!refDate || refDate < fromDate)) return;
+    if (toDate && (!refDate || refDate > toDate)) return;
+    if (categoryFilter === 'PENDING') {
+      if (reportCategory === 'A' || reportCategory === 'B' || reportCategory === 'C') return;
+    } else if (categoryFilter && reportCategory !== categoryFilter) {
+      return;
+    }
+    if (search) {
+      const hay = [
+        exam.sample_id,
+        exam.examination_id,
+        sample.subcenter_name,
+        sample.village,
+        sample.water_source_name,
+        sample.water_source_code,
+        sample.water_source_type,
+        result?.lab_ref_no,
+        result?.remarks_text,
+        rep?.file_name
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(search)) return;
+    }
+
+    const reportViewPath = rep?.drive_file_id ? `/api/water-samples/reports/${encodeURIComponent(rep.drive_file_id)}/view` : '';
+    const reportDownloadPath = rep?.drive_file_id ? `/api/water-samples/reports/${encodeURIComponent(rep.drive_file_id)}/download` : '';
+    const aboveList = Array.isArray(result?.parameters_above_desirable) ? result.parameters_above_desirable : [];
+    const exceedList = Array.isArray(result?.parameters_exceeding_permissible) ? result.parameters_exceeding_permissible : [];
+
+    joined.push({
+      batchDate,
+      sampleId: exam.sample_id || '',
+      examinationId: exam.examination_id || '',
+      subcenterName: sample.subcenter_name || '',
+      village: sample.village || '',
+      waterSourceCode: sample.water_source_code || '',
+      waterSourceName: sample.water_source_name || '',
+      waterSourceType: sample.water_source_type || '',
+      collectionDate: collectionDay,
+      dispatchDate: dispatchDay,
+      labName: result?.lab_name || exam.lab_name || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर',
+      status: exam.status || 'Pending',
+      labRefNo: result?.lab_ref_no || '',
+      reportDate: normalizeIsoDay(result?.report_date),
+      dateOfReceipt: normalizeIsoDay(result?.date_of_receipt),
+      remarkCategory: reportCategory,
+      categoryLabel: formatCategoryMarathi(reportCategory),
+      chemicalResult: result?.chemical_result || '',
+      remarksText: result?.remarks_text || '',
+      parametersAboveDesirable: aboveList,
+      parametersExceedingPermissible: exceedList,
+      ph: result?.ph ?? '',
+      turbidity: result?.turbidity ?? '',
+      tds: result?.tds ?? '',
+      totalHardness: result?.total_hardness ?? '',
+      alkalinity: result?.alkalinity ?? '',
+      chlorides: result?.chlorides ?? '',
+      nitrates: result?.nitrates ?? '',
+      iron: result?.iron ?? '',
+      fluoride: result?.fluoride ?? '',
+      physicalAppearance: result?.physical_appearance ?? '',
+      odour: result?.odour ?? '',
+      hasReportFile: Boolean(rep),
+      reportFileName: rep?.file_name || '',
+      reportDriveFileId: rep?.drive_file_id || '',
+      reportMimeType: rep?.mime_type || '',
+      reportViewPath,
+      reportDownloadPath
+    });
+  });
+
+  // Group by batchDate (newest date first; UNDATED last)
+  const batchMap = new Map();
+  joined.forEach((row) => {
+    const key = row.batchDate || 'UNDATED';
+    if (!batchMap.has(key)) batchMap.set(key, []);
+    batchMap.get(key).push(row);
+  });
+
+  const sortedDates = [...batchMap.keys()].sort((a, b) => {
+    if (a === 'UNDATED') return 1;
+    if (b === 'UNDATED') return -1;
+    return b.localeCompare(a);
+  });
+
+  const batches = sortedDates.map((dateKey, idx) => {
+    const rows = batchMap.get(dateKey)
+      .sort((a, b) => a.examinationId.localeCompare(b.examinationId))
+      .map((r, rIdx) => ({ ...r, srNo: rIdx + 1 }));
+    const uploadedCount = rows.filter((r) => r.hasReportFile).length;
+    const catACount = rows.filter((r) => r.remarkCategory === 'A').length;
+    const catBCount = rows.filter((r) => r.remarkCategory === 'B').length;
+    const catCCount = rows.filter((r) => r.remarkCategory === 'C').length;
+    return {
+      batchCode: dateKey === 'UNDATED' ? `BATCH-PENDING` : `CHEM-${dateKey.replace(/-/g, '')}`,
+      batchNumber: sortedDates.length - idx,
+      batchDate: dateKey,
+      batchDateDisplay: dateKey === 'UNDATED' ? 'पाठवणी दिनांक प्रलंबित' : formatShortDate(dateKey),
+      labName: rows[0]?.labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर',
+      sampleCount: rows.length,
+      uploadedCount,
+      pendingCount: rows.length - uploadedCount,
+      catACount,
+      catBCount,
+      catCCount,
+      rows
+    };
+  });
+
+  const summary = {
+    totalSamples: joined.length,
+    batchCount: batches.length,
+    reportsRecorded: joined.filter((r) => Boolean(r.remarkCategory)).length,
+    reportsUploaded: joined.filter((r) => r.hasReportFile).length,
+    pendingReports: joined.filter((r) => !r.hasReportFile && !r.remarkCategory).length,
+    categoryA: joined.filter((r) => r.remarkCategory === 'A').length,
+    categoryB: joined.filter((r) => r.remarkCategory === 'B').length,
+    categoryC: joined.filter((r) => r.remarkCategory === 'C').length
+  };
+
+  return { batches, rows: batches.flatMap((b) => b.rows), summary };
+}
+
+/**
+ * Generates an official Maharashtra Government A4 Landscape printable HTML register
+ * for Chemical Water Sample Testing (रासायनिक पाणी नमुना पाठवणी व तपासणी नोंदवही).
+ */
+export function buildChemicalRegisterPrintHtml(registerData, filters = {}) {
+  const { batches = [], summary = {} } = registerData || {};
+  const todayStr = formatShortDate(new Date().toISOString().slice(0, 10));
+  const filterBits = [];
+  if (filters.subcenter) filterBits.push(`उपकेंद्र: ${escapeHtml(filters.subcenter)}`);
+  if (filters.fromDate || filters.toDate) {
+    filterBits.push(`कालावधी: ${escapeHtml(formatShortDate(filters.fromDate || ''))} ते ${escapeHtml(formatShortDate(filters.toDate || ''))}`);
+  }
+  if (filters.category) filterBits.push(`श्रेणी: ${escapeHtml(filters.category)}`);
+  if (filters.search) filterBits.push(`शोध: ${escapeHtml(filters.search)}`);
+  const filterLine = filterBits.length ? filterBits.join(' &nbsp;|&nbsp; ') : 'सर्व नोंदी (All Records)';
+
+  const batchSectionsHtml = batches.length === 0
+    ? '<div class="empty-box">निवडलेल्या फिल्टरनुसार कोणतीही रासायनिक नमुना नोंद उपलब्ध नाही.</div>'
+    : batches.map((b) => {
+      const trs = b.rows.map((r) => {
+        const paramParts = [];
+        if (r.ph !== '') paramParts.push(`pH: ${r.ph}`);
+        if (r.turbidity !== '') paramParts.push(`Turb: ${r.turbidity}`);
+        if (r.tds !== '') paramParts.push(`TDS: ${r.tds}`);
+        if (r.totalHardness !== '') paramParts.push(`TH: ${r.totalHardness}`);
+        if (r.alkalinity !== '') paramParts.push(`Alk: ${r.alkalinity}`);
+        if (r.chlorides !== '') paramParts.push(`Cl: ${r.chlorides}`);
+        if (r.nitrates !== '') paramParts.push(`NO3: ${r.nitrates}`);
+        if (r.iron !== '') paramParts.push(`Fe: ${r.iron}`);
+        if (r.fluoride !== '') paramParts.push(`F: ${r.fluoride}`);
+        const paramSummary = paramParts.length ? escapeHtml(paramParts.join(' | ')) : '—';
+        const catClass = r.remarkCategory === 'A' ? 'cat-a' : r.remarkCategory === 'B' ? 'cat-b' : r.remarkCategory === 'C' ? 'cat-c' : 'cat-p';
+        const exceedNote = [
+          ...(r.parametersExceedingPermissible || []).map((p) => `अतिरेक: ${p}`),
+          ...(r.parametersAboveDesirable || []).map((p) => `मर्यादेबाहेर: ${p}`)
+        ];
+        return `<tr>
+          <td class="tc">${r.srNo}</td>
+          <td class="mono">${escapeHtml(r.sampleId)}<br><small>${escapeHtml(r.examinationId)}</small></td>
+          <td><b>${escapeHtml(r.village)}</b><br><small>${escapeHtml(r.subcenterName)}</small></td>
+          <td>${escapeHtml(r.waterSourceName)}<br><small>${escapeHtml(r.waterSourceType || '—')}</small></td>
+          <td class="tc">${escapeHtml(formatShortDate(r.collectionDate))}</td>
+          <td class="tc">${escapeHtml(formatShortDate(r.dispatchDate))}<br><small>${escapeHtml(r.labName)}</small></td>
+          <td class="tc">${escapeHtml(r.labRefNo || '—')}<br><small>${escapeHtml(formatShortDate(r.reportDate))}</small></td>
+          <td class="params-cell">${paramSummary}</td>
+          <td class="tc"><span class="cat-badge ${catClass}">${escapeHtml(r.remarkCategory ? `श्रेणी ${r.remarkCategory}` : 'प्रलंबित')}</span>${exceedNote.length ? `<div class="note-txt">${escapeHtml(exceedNote.join(', '))}</div>` : ''}</td>
+          <td class="tc">${r.hasReportFile ? `अपलोड ✔<br><small>${escapeHtml(r.reportFileName)}</small>` : escapeHtml(r.status || 'प्रलंबित')}</td>
+        </tr>`;
+      }).join('');
+
+      return `<section class="batch-sec">
+        <div class="batch-hdr">
+          <span><strong>बॅच क्र.:</strong> ${escapeHtml(b.batchCode)} &nbsp;|&nbsp; <strong>पाठवणी दिनांक:</strong> ${escapeHtml(b.batchDateDisplay)} &nbsp;|&nbsp; <strong>प्रयोगशाळा:</strong> ${escapeHtml(b.labName)}</span>
+          <span>एकूण: <b>${b.sampleCount}</b> &nbsp;|&nbsp; अपलोड: <b>${b.uploadedCount}</b> &nbsp;|&nbsp; A:${b.catACount} B:${b.catBCount} C:${b.catCCount}</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:4%;">अ.क्र.</th>
+              <th style="width:11%;">नमुना ID / -CHEM</th>
+              <th style="width:10%;">गाव / उपकेंद्र</th>
+              <th style="width:14%;">जलस्त्रोत व प्रकार</th>
+              <th style="width:8%;">संकलन दि.</th>
+              <th style="width:11%;">पाठवणी दि. व लॅब</th>
+              <th style="width:10%;">अहवाल क्र. / दि.</th>
+              <th style="width:14%;">BIS 10500 घटक</th>
+              <th style="width:10%;">निष्कर्ष / श्रेणी</th>
+              <th style="width:8%;">अहवाल स्थिती</th>
+            </tr>
+          </thead>
+          <tbody>${trs}</tbody>
+        </table>
+      </section>`;
+    }).join('');
+
+  return `<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8">
+  <title>रासायनिक पाणी नमुना पाठवणी व तपासणी नोंदवही — प्रा. आ. केंद्र, भादा</title>
+  <style>
+    @page { size: A4 landscape; margin: 9mm; }
+    * { box-sizing: border-box; }
+    body { font-family: "Noto Sans Devanagari", "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 0; padding: 14px; font-size: 10px; background: #fff; }
+    .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
+    .btn { background: #b45309; color: #fff; border: none; border-radius: 6px; padding: 6px 14px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .masthead { border: 2px solid #1e293b; border-bottom: 3px double #1e293b; padding: 10px 14px; text-align: center; margin-bottom: 10px; background: #fffbeb; }
+    .masthead .govt { font-size: 11px; font-weight: 700; color: #78350f; letter-spacing: 0.04em; }
+    .masthead .phc { font-size: 13px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+    .masthead h1 { font-size: 15px; font-weight: 800; margin: 4px 0 2px 0; color: #92400e; }
+    .masthead .sub { font-size: 9.5px; color: #334155; }
+    .summary-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; border: 1px solid #cbd5e1; background: #f8fafc; padding: 6px 10px; margin-bottom: 10px; font-size: 10px; }
+    .batch-sec { margin-bottom: 12px; page-break-inside: avoid; }
+    .batch-hdr { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; background: #fef3c7; border: 1px solid #d97706; border-bottom: none; padding: 5px 8px; font-size: 9.5px; color: #78350f; }
+    table { width: 100%; border-collapse: collapse; font-size: 9px; }
+    th, td { border: 1px solid #475569; padding: 4px 5px; vertical-align: top; text-align: left; }
+    th { background: #f1f5f9; font-weight: 800; text-align: center; font-size: 8.5px; }
+    .tc { text-align: center; }
+    .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 8.2px; }
+    .params-cell { font-size: 8px; line-height: 1.3; color: #1e293b; }
+    .cat-badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-weight: 800; font-size: 8px; border: 1px solid transparent; }
+    .cat-a { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .cat-b { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .cat-c { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .cat-p { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+    .note-txt { font-size: 7.5px; color: #7c2d12; margin-top: 2px; }
+    .empty-box { border: 1px dashed #94a3b8; padding: 24px; text-align: center; color: #475569; font-size: 11px; }
+    .sig-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; margin-top: 28px; padding: 0 12px; font-size: 10px; font-weight: 700; page-break-inside: avoid; }
+    .sig-box { text-align: center; flex: 1 1 210px; min-width: 180px; }
+    .sig-line { margin-top: 26px; border-top: 1px solid #0f172a; padding-top: 4px; }
+    @media print { .toolbar { display: none; } body { padding: 0; } .sig-row { flex-wrap: nowrap; padding: 0 24px; } }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button type="button" class="btn" onclick="window.print()">🖨️ प्रिंट करा / PDF सेव्ह करा</button>
+  </div>
+  <div class="masthead">
+    <div class="govt">महाराष्ट्र शासन • सार्वजनिक आरोग्य विभाग (Maharashtra Govt. Public Health Department)</div>
+    <div class="phc">प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर</div>
+    <h1>रासायनिक पाणी नमुना पाठवणी व तपासणी नोंदवही (BIS 10500 : 2012)</h1>
+    <div class="sub">फिल्टर: ${filterLine} &nbsp;|&nbsp; छपाई दिनांक: ${escapeHtml(todayStr)} &nbsp;|&nbsp; स्वतंत्र रासायनिक विभाग (Chemical Only)</div>
+  </div>
+  <div class="summary-bar">
+    <span><strong>एकूण नमुने:</strong> ${summary.totalSamples || 0}</span>
+    <span><strong>बॅच संख्या:</strong> ${summary.batchCount || 0}</span>
+    <span><strong>अहवाल अपलोड:</strong> ${summary.reportsUploaded || 0}</span>
+    <span><strong>प्रलंबित:</strong> ${summary.pendingReports || 0}</span>
+    <span><strong>श्रेणी A (पिण्यास योग्य):</strong> ${summary.categoryA || 0}</span>
+    <span><strong>श्रेणी B (मर्यादेबाहेर):</strong> ${summary.categoryB || 0}</span>
+    <span><strong>श्रेणी C (अपिण्यायोग्य):</strong> ${summary.categoryC || 0}</span>
+  </div>
+  ${batchSectionsHtml}
+  <div class="sig-row">
+    <div class="sig-box"><div class="sig-line">तयार करणार — आरोग्य सेवक / पर्यवेक्षक</div></div>
+    <div class="sig-box"><div class="sig-line">तपासणी व प्रमाणित करणार — वैद्यकीय अधिकारी, प्रा. आ. केंद्र, भादा</div></div>
+  </div>
+</body>
+</html>`;
+}
+

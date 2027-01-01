@@ -6450,18 +6450,18 @@
           </div>
           <div class="prog-card-body">
             <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px; color:#334155; margin-bottom:10px;">
-              <div>• <b>अणुजीव तपासणी (स्वतंत्र):</b> नमुना नोंदवही, पाठवणी, पत्र व स्टिकर्स</div>
-              <div>• <b>रासायनिक तपासणी (स्वतंत्र / BIS 10500):</b> वेगळी नोंदणी, फॉर्म, स्टिकर व अहवाल</div>
+              <div>• <b>अणुजीव तपासणी:</b> सामाईक जलस्त्रोत, बॅच पाठवणी, पत्र, स्टिकर्स व अहवाल</div>
+              <div>• <b>रासायनिक तपासणी (BIS 10500):</b> सामाईक जलस्त्रोत, बॅच पाठवणी, स्वतंत्र निकाल, पत्र व स्टिकर्स</div>
             </div>
             <div class="prog-card-footer" style="margin-top:0; padding-top:8px; border-top:1px solid #e2e8f0; display:flex; flex-wrap:wrap; gap:8px;">
-              <button type="button" id="btnOpenAnujivProgram" class="prog-action-btn" style="flex:1 1 140px; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="selectProgram('nwbdcp');">
+              <button type="button" id="btnOpenAnujivProgram" class="prog-action-btn" style="flex:1 1 140px; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="selectProgram('nwbdcp', 'BIO');">
                 <span>अणुजीव तपासणी</span>
                 <span style="font-size:14px;">➔</span>
               </button>
-              <a id="btnOpenChemicalProgram" href="water-sample-workflow.html?tab=chemical" target="_self" onclick="return openWaterSampleWorkflow('chemical', event);" class="prog-action-btn" style="flex:1 1 140px; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; background:#b45309; color:#ffffff; text-decoration:none; border:1px solid #92400e; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+              <button type="button" id="btnOpenChemicalProgram" class="prog-action-btn" style="flex:1 1 140px; min-width:0; padding:11px 10px; font-size:13.5px; white-space:nowrap; background:#b45309; color:#ffffff; border:1px solid #92400e; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="selectProgram('nwbdcp', 'CHEM');">
                 <span>रासायनिक तपासणी</span>
                 <span style="font-size:14px;">➔</span>
-              </a>
+              </button>
             </div>
           </div>
         </div>
@@ -6548,7 +6548,7 @@
   <div id="programNWBDCP" class="health-program-view" style="display:none; min-height:100vh; background:#f0f9ff; padding-bottom:60px;">
     
     <!-- Top Branded Header Bar -->
-    <div style="background:linear-gradient(135deg, #0369a1, #0284c7); color:#fff; padding:16px 20px; box-shadow:0 4px 12px rgba(2,132,199,0.25);">
+    <div id="nwbdcpHeaderBar" style="background:linear-gradient(135deg, #0369a1, #0284c7); color:#fff; padding:16px 20px; box-shadow:0 4px 12px rgba(2,132,199,0.25);">
       <div style="max-width:1380px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
         <div style="display:flex; align-items:center; gap:12px;">
           <button type="button" class="btn-back-to-programs" onclick="showProgramSelection()" title="मुख्य कार्यक्रम निवड पृष्ठावर परत जा">
@@ -6558,18 +6558,15 @@
           <div>
             <div style="font-size:12px; font-weight:700; opacity:0.9;">🏥 प्राथमिक आरोग्य केंद्र, भादा (जि. लातूर)</div>
             <div style="font-size:18px; font-weight:800; display:flex; align-items:center; gap:8px;">
-              <span>💧 राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम - पाणी गुणवत्ता व नमुना व्यवस्थापन प्रणाली</span>
+              <span id="nwbdcpHeaderTitle">💧 अणुजीव तपासणी — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम</span>
             </div>
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <a href="water-sample-workflow.html?tab=chemical" target="_self" onclick="return openWaterSampleWorkflow('chemical', event);" class="header-chip" style="background:#b45309; color:#fff; text-decoration:none; border:1px solid #fcd34d; font-weight:800; touch-action:manipulation;" title="रासायनिक तपासणी (Chemical BIS 10500) उघडा">
-            🧪 रासायनिक तपासणी
-          </a>
-          <a href="/api/export/nwbdcp-water-sources.xlsx" target="_blank" download class="header-chip" style="background:#0284c7; color:#fff; text-decoration:none; border:1px solid #7dd3fc; font-weight:700;">
+          <a href="/api/export/nwbdcp-water-sources.xlsx" target="_blank" download class="header-chip" style="background:rgba(255,255,255,0.16); color:#fff; text-decoration:none; border:1px solid rgba(255,255,255,0.4); font-weight:700;">
             📥 जलस्त्रोत यादी
           </a>
-          <a href="/api/export/nwbdcp-samples.xlsx" target="_blank" download class="header-chip" style="background:#0369a1; color:#fff; text-decoration:none; border:1px solid #7dd3fc; font-weight:700;">
+          <a id="nwbdcpHeaderExportSamplesLink" href="/api/export/nwbdcp-samples.xlsx?testType=BIO" target="_blank" download class="header-chip" style="background:rgba(0,0,0,0.18); color:#fff; text-decoration:none; border:1px solid rgba(255,255,255,0.4); font-weight:700;">
             📊 नमुना रजिस्टर
           </a>
           <button type="button" onclick="selectProgram('nvbdcp')" style="background:#00796b; color:#fff; border:1px solid rgba(255,255,255,0.3); padding:6px 12px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;" title="हिवताप प्रणालीवर जा">
@@ -6603,12 +6600,6 @@
         <button id="nwbdcpBtnTabImport" class="subtab-btn" onclick="switchNwbdcpSubtab('import')">
           📥 जुने नमुने लोड करा
         </button>
-        <a href="water-sample-workflow.html?tab=chemical" target="_self" onclick="return openWaterSampleWorkflow('chemical', event);" class="subtab-btn" style="background:#fffbeb; color:#92400e; border:1.5px solid #f59e0b; text-decoration:none; font-weight:800; white-space:nowrap; touch-action:manipulation;">
-          🧪 रासायनिक तपासणी (BIS 10500)
-        </a>
-        <a href="water-sample-workflow.html?tab=workflow" target="_self" onclick="return openWaterSampleWorkflow('workflow', event);" class="subtab-btn" style="background:#fff7ed; color:#9a3412; border:1px solid #fdba74; text-decoration:none; font-weight:700; white-space:nowrap; touch-action:manipulation;">
-          🧪 रासायनिक नमुना कार्यपद्धती
-        </a>
       </div>
     </div>
 
@@ -6623,11 +6614,12 @@
         <!-- Header Banner & Action -->
         <div style="background:#ffffff; border:1px solid #bae6fd; border-radius:14px; padding:20px 24px; margin-bottom:20px; box-shadow:0 2px 8px rgba(0,0,0,0.04); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
           <div>
-            <div style="display:flex; align-items:center; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               <span style="font-size:24px;">🚰</span>
               <h3 style="margin:0; font-size:18px; font-weight:800; color:#0369a1;">
                 गावनिहाय जलस्त्रोत नोंदवही
               </h3>
+              <span style="font-size:11.5px; font-weight:700; color:#0369a1; background:#e0f2fe; border:1px solid #bae6fd; padding:3px 9px; border-radius:6px;">सामाईक यादी (अणुजीव व रासायनिक दोन्हीसाठी)</span>
             </div>
           </div>
           <button type="button" onclick="openNwbdcpAddSourceModal()" class="mui-btn mui-btn-contained-primary" style="background:#0284c7; font-size:13.5px; padding:10px 18px;">
@@ -6877,8 +6869,8 @@
         <div style="background:#ffffff; border-radius:12px; border:1px solid #cbd5e1; padding:16px 20px; margin-bottom:14px;">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; border-bottom:1.5px solid #0f172a; padding-bottom:12px;">
             <div>
-              <div style="font-size:11.5px; font-weight:700; color:#475569;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
-              <h3 style="margin:2px 0; font-size:19px; font-weight:800; color:#0f172a;">
+              <div id="nwbdcpRegGovtLine" style="font-size:11.5px; font-weight:700; color:#475569;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)</div>
+              <h3 id="nwbdcpRegHeading" style="margin:2px 0; font-size:19px; font-weight:800; color:#0f172a;">
                 पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)
               </h3>
               <div style="margin-top:2px; font-size:12.5px; color:#334155; font-variant-numeric:tabular-nums;">
@@ -6953,6 +6945,9 @@
               <option value="अहवाल अप्राप्त">अहवाल अप्राप्त</option>
               <option value="पिण्यास योग्य">पिण्यास योग्य</option>
               <option value="पिण्यास अयोग्य">पिण्यास अयोग्य</option>
+              <option value="पिण्यास योग्य (श्रेणी A)">पिण्यास योग्य (श्रेणी A)</option>
+              <option value="उपचाराने योग्य (श्रेणी B)">उपचाराने योग्य (श्रेणी B)</option>
+              <option value="पिण्यास अयोग्य (श्रेणी C)">पिण्यास अयोग्य (श्रेणी C)</option>
               <option value="पुनर्तपासणी आवश्यक">पुनर्तपासणी आवश्यक</option>
             </select>
           </div>
@@ -6995,23 +6990,25 @@
               </p>
             </div>
             <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-              <a href="water-sample-workflow.html?tab=chemical" target="_self" onclick="return openWaterSampleWorkflow('chemical', event);" style="background:#b45309; color:#ffffff; text-decoration:none; padding:7px 14px; border-radius:8px; font-size:12.5px; font-weight:800; white-space:nowrap; touch-action:manipulation;">
-                🧪 रासायनिक अहवाल भरा (BIS 10500) ➔
-              </a>
               <div style="font-size:12.5px; font-weight:700; color:#1e293b; background:#e0f2fe; padding:6px 14px; border-radius:8px; border:1px solid #bae6fd;">
                 प्रलंबित अहवाल: <span id="nwbdcpPendingResultsCount" style="color:#d97706; font-size:15px; font-weight:800;">0</span>
               </div>
             </div>
           </div>
 
-          <!-- Mandatory Notice Callout -->
-          <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:10px; padding:10px 16px; margin-bottom:16px; display:flex; align-items:center; gap:10px; font-size:12.5px; color:#92400e; font-weight:700;">
+          <!-- Individual Chemical Mode Notice (shown only when nwbdcpActiveMode === 'CHEM') -->
+          <div id="nwbdcpChemIndividualNotice" style="display:none; background:#fffbeb; border:1.5px solid #d97706; border-radius:10px; padding:12px 16px; margin-bottom:14px; font-size:13px; color:#78350f; font-weight:700;">
+            🧪 <b>रासायनिक तपासणी (स्वतंत्र निकाल):</b> रासायनिक नमुने एकत्रित बॅचमध्ये पाठवता येतात, परंतु प्रत्येक नमुन्याचा निकाल, BIS 10500 घटक व अहवाल प्रत खालील तक्त्यात <b>‘🧪 निकाल भरा’</b> बटण दाबून <b>स्वतंत्रपणे (Individually)</b> नोंदवा.
+          </div>
+
+          <!-- Mandatory Notice Callout (BIO common report) -->
+          <div id="nwbdcpBioBatchNotice" style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:10px; padding:10px 16px; margin-bottom:16px; display:flex; align-items:center; gap:10px; font-size:12.5px; color:#92400e; font-weight:700;">
             <span style="font-size:18px;">⚠️</span>
             <span>सूचना: <b>अहवाल प्राप्ती दिनांक</b> व <b>प्रयोगशाळा अहवालाची प्रत</b> निवडलेल्या सर्व नमुन्यांसाठी सामाईक (Common) राहील; परंतु प्रत्येक नमुन्याचा निकाल (<b>योग्य / अयोग्य</b>) खालील तक्त्यात <b>स्वतंत्रपणे</b> निवडा.</span>
           </div>
 
-          <!-- Common Report Date, Reference, Remarks & Copy Upload Bar -->
-          <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:18px 20px;">
+          <!-- Common Report Date, Reference, Remarks & Copy Upload Bar (BIO mode) -->
+          <div id="nwbdcpBioBatchBar" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:18px 20px;">
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; align-items:end; margin-bottom:16px;">
               <div>
                 <label style="font-weight:800; font-size:12.5px; color:#1e293b; margin-bottom:4px; display:block;">सामाईक अहवाल प्राप्ती दिनांक (Common Date) <span style="color:#dc2626;">*</span>:</label>
@@ -7088,16 +7085,19 @@
 
         <!-- Filter for Lab Results Table -->
         <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:12px 18px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-            <select id="nwbdcpLabFilterStatus" onchange="renderNwbdcpLabResultsTable()" class="filter-select" style="min-width:200px; font-weight:700;">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex:1 1 auto;">
+            <select id="nwbdcpLabFilterStatus" onchange="renderNwbdcpLabResultsTable()" class="filter-select" style="width:auto; min-width:210px; max-width:100%; font-weight:700;">
               <option value="अहवाल अप्राप्त" selected>प्रलंबित अहवाल (Pending Only)</option>
               <option value="ALL">सर्व नमुने (All Samples)</option>
               <option value="अहवाल अपडेट पूर्ण">🟢 अहवाल अपडेट पूर्ण (Completed Only)</option>
               <option value="अहवाल अपडेट अपूर्ण">🟡 अहवाल अपडेट अपूर्ण (Incomplete)</option>
               <option value="पिण्यास योग्य">पिण्यास योग्य (Safe Only)</option>
               <option value="पिण्यास अयोग्य">पिण्यास अयोग्य (Unfit Only)</option>
+              <option value="पिण्यास योग्य (श्रेणी A)">पिण्यास योग्य (श्रेणी A)</option>
+              <option value="उपचाराने योग्य (श्रेणी B)">उपचाराने योग्य (श्रेणी B)</option>
+              <option value="पिण्यास अयोग्य (श्रेणी C)">पिण्यास अयोग्य (श्रेणी C)</option>
             </select>
-            <input type="text" id="nwbdcpLabSearchInput" placeholder="नमुना आयडी किंवा गाव शोधा..." oninput="renderNwbdcpLabResultsTable()" class="mui-form-control" style="width:220px; height:36px; font-size:12.5px;">
+            <input type="text" id="nwbdcpLabSearchInput" placeholder="नमुना आयडी किंवा गाव शोधा..." oninput="renderNwbdcpLabResultsTable()" class="mui-form-control" style="width:240px; max-width:100%; flex:0 1 240px; height:36px; font-size:12.5px;">
           </div>
           <div style="font-size:12px; color:#64748b; font-weight:600;">
             * 'अहवाल अपडेट पूर्ण' स्थितीसाठी अहवाल प्रत अनिवार्य आहे.
@@ -12579,9 +12579,12 @@
     }
 
     // ================= HEALTH PROGRAM SELECTION & MODULAR CONTROLLER =================
-    function selectProgram(programId) {
+    function selectProgram(programId, nwbdcpMode) {
       try {
         sessionStorage.setItem('phc_selected_program', programId);
+        if (programId === 'nwbdcp' && nwbdcpMode) {
+          sessionStorage.setItem('phc_nwbdcp_mode', nwbdcpMode === 'CHEM' ? 'CHEM' : 'BIO');
+        }
       } catch (e) {}
 
       const progSelection = document.getElementById('programSelectionScreen');
@@ -12607,6 +12610,13 @@
         }
       } else if (programId === 'nwbdcp') {
         if (progNWBDCP) progNWBDCP.style.display = 'block';
+        if (typeof setNwbdcpMode === 'function') {
+          let targetMode = nwbdcpMode;
+          if (!targetMode) {
+            try { targetMode = sessionStorage.getItem('phc_nwbdcp_mode') || 'BIO'; } catch (e) { targetMode = 'BIO'; }
+          }
+          setNwbdcpMode(targetMode);
+        }
         try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
       } else if (programId === 'ntep') {
         if (progNTEP) progNTEP.style.display = 'block';
@@ -12720,8 +12730,9 @@
         const urlProg = urlParams.get('program');
         const sessionProg = sessionStorage.getItem('phc_selected_program');
         const initialProgram = urlProg || sessionProg;
+        const urlMode = urlParams.get('mode');
         if (initialProgram && (initialProgram === 'nvbdcp' || initialProgram === 'nwbdcp' || initialProgram === 'ntep' || initialProgram === 'nlep')) {
-          selectProgram(initialProgram);
+          selectProgram(initialProgram, initialProgram === 'nwbdcp' ? (urlMode || undefined) : undefined);
         } else {
           showProgramSelection();
         }
@@ -22307,15 +22318,168 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
   </div>
 
 
+  <!-- Individual Chemical Result Modal (BIS 10500:2012) -->
+  <div id="nwbdcpChemResultModal" class="sheet-modal" role="dialog" aria-modal="true" aria-labelledby="nwbdcpChemModalTitle">
+    <div class="sheet-modal-card" style="max-width:740px;">
+      <div class="sheet-modal-header" style="background:linear-gradient(135deg,#92400e,#b45309); color:#fff; border-bottom:none;">
+        <div>
+          <h3 id="nwbdcpChemModalTitle" style="margin:0; font-size:16px; font-weight:800; color:#fff;">🧪 रासायनिक नमुना स्वतंत्र निकाल (BIS 10500 : 2012)</h3>
+          <div id="nwbdcpChemModalSubtitle" style="font-size:12px; opacity:0.92; margin-top:2px;">--</div>
+        </div>
+        <button type="button" onclick="closeNwbdcpChemResultModal()" style="background:rgba(255,255,255,0.2); border:none; color:#fff; width:30px; height:30px; border-radius:8px; font-weight:800; cursor:pointer; font-size:15px;">✕</button>
+      </div>
+      <div class="sheet-modal-body" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
+        <input type="hidden" id="nwbdcpChemModalSampleId" value="">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
+          <div>
+            <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">अहवाल प्राप्ती दिनांक <span style="color:#dc2626;">*</span></label>
+            <input type="date" id="nwbdcpChemReportDate" class="mui-form-control" style="height:38px; font-weight:700;">
+          </div>
+          <div>
+            <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">लॅब संदर्भ क्र. (Lab Ref No)</label>
+            <input type="text" id="nwbdcpChemLabRefNo" placeholder="उदा. DPHL/WG/68/..." class="mui-form-control" style="height:38px;">
+          </div>
+          <div>
+            <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">निष्कर्ष / श्रेणी <span style="color:#dc2626;">*</span></label>
+            <select id="nwbdcpChemCategorySelect" class="filter-select" style="width:100%; height:38px; font-weight:800;">
+              <option value="पिण्यास योग्य (श्रेणी A)">🟢 पिण्यास योग्य (श्रेणी A)</option>
+              <option value="उपचाराने योग्य (श्रेणी B)">🟡 उपचाराने योग्य (श्रेणी B)</option>
+              <option value="पिण्यास अयोग्य (श्रेणी C)">🔴 पिण्यास अयोग्य (श्रेणी C)</option>
+            </select>
+          </div>
+        </div>
+        <div style="background:#fffbeb; border:1px solid #fcd34d; border-radius:10px; padding:12px;">
+          <div style="font-size:12px; font-weight:800; color:#92400e; margin-bottom:8px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <span>BIS 10500 : 2012 घटक (ऐच्छिक — भरल्यास श्रेणी आपोआप ठरते)</span>
+            <span id="nwbdcpChemAutoEvalNote" style="font-weight:700; color:#78350f;"></span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(128px, 1fr)); gap:8px;">
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">दिसणे</label><input id="chemInAppearance" placeholder="Clear" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">वास</label><input id="chemInOdour" placeholder="Agreeable" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">pH (6.5–8.5)</label><input id="chemInPh" type="number" step="0.01" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">गढूळपणा (NTU)</label><input id="chemInTurbidity" type="number" step="0.01" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">TDS (mg/L)</label><input id="chemInTds" type="number" step="0.1" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">जडत्व TH</label><input id="chemInHardness" type="number" step="0.1" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">अल्कता Alk</label><input id="chemInAlkalinity" type="number" step="0.1" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">क्लोराईड Cl</label><input id="chemInChlorides" type="number" step="0.01" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">नायट्रेट NO3</label><input id="chemInNitrates" type="number" step="0.01" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">लोह Fe</label><input id="chemInIron" type="number" step="0.001" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+            <div><label style="font-size:11px; font-weight:700; color:#334155;">फ्लोराईड F</label><input id="chemInFluoride" type="number" step="0.001" oninput="autoEvalNwbdcpChemModal()" class="mui-form-control" style="height:34px; font-size:12px;"></div>
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">शेरा / टिप्पणी (Remarks)</label>
+          <input type="text" id="nwbdcpChemRemarks" placeholder="प्रयोगशाळेतील शेरा किंवा सूचना..." class="mui-form-control" style="height:38px;">
+        </div>
+        <div style="background:#f8fafc; border:1.5px dashed #b45309; border-radius:10px; padding:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+          <div>
+            <div style="font-size:12.5px; font-weight:800; color:#92400e;">📎 या नमुन्याची स्वतंत्र अहवाल प्रत (PDF / JPG / PNG) <span style="color:#dc2626;">*</span></div>
+            <div id="nwbdcpChemFileStatus" style="font-size:11.5px; color:#64748b; margin-top:2px;">निवडलेली नाही</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input type="file" id="nwbdcpChemFileInput" accept=".pdf,image/jpeg,image/png,image/webp" style="display:none;" onchange="handleNwbdcpChemFileSelect(event)">
+            <button type="button" onclick="document.getElementById('nwbdcpChemFileInput').click()" style="background:#fef3c7; color:#92400e; border:1px solid #d97706; padding:7px 12px; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer;">📎 फाईल निवडा</button>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-modal-footer" style="display:flex; justify-content:flex-end; gap:10px; padding:12px 18px; border-top:1px solid #e2e8f0;">
+        <button type="button" onclick="closeNwbdcpChemResultModal()" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:8px 16px; border-radius:8px; font-weight:700; cursor:pointer;">रद्द करा</button>
+        <button type="button" id="nwbdcpChemSaveBtn" onclick="submitNwbdcpIndividualChemResult()" style="background:#b45309; color:#fff; border:none; padding:8px 18px; border-radius:8px; font-weight:800; cursor:pointer;">💾 स्वतंत्र निकाल जतन करा</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ========================================================================= -->
-  <!-- NWBDCP JYNAMIC JAVASCRIPT CONTROLLER                                      -->
+  <!-- NWBDCP DYNAMIC JAVASCRIPT CONTROLLER                                      -->
   <!-- ========================================================================= -->
   <script>
-    // NWBDCP In-Memory Reference Cache
+    // NWBDCP In-Memory Reference Cache (Shared Water Sources; separate BIO vs CHEM samples/retests)
     let nwbdcpMasterData = { subcenters: [], villages: [] };
     let nwbdcpWaterSourcesList = [];
+    let nwbdcpAllDispatchedSamplesList = [];
     let nwbdcpDispatchedSamplesList = [];
+    let nwbdcpAllRetestsList = [];
     let nwbdcpRetestsList = [];
+    window.nwbdcpActiveMode = 'BIO';
+    let selectedChemReportFileObj = null;
+
+    function getNwbdcpSampleMode(s) {
+      if (!s) return 'BIO';
+      if (s.testType) return String(s.testType).toUpperCase() === 'CHEM' ? 'CHEM' : 'BIO';
+      return String(s.sampleId || s.originalSampleId || '').toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+    }
+
+    function applyNwbdcpModeFilter() {
+      const mode = window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO';
+      nwbdcpDispatchedSamplesList = (nwbdcpAllDispatchedSamplesList || []).filter(s => getNwbdcpSampleMode(s) === mode);
+      nwbdcpRetestsList = (nwbdcpAllRetestsList || []).filter(r => getNwbdcpSampleMode(r) === mode);
+      const dateGroups = {};
+      nwbdcpDispatchedSamplesList.forEach(d => {
+        const dDate = String(d.dispatchDate || '2026-01-01').slice(0, 10);
+        if (!dateGroups[dDate]) dateGroups[dDate] = [];
+        dateGroups[dDate].push(d);
+      });
+      Object.values(dateGroups).forEach(group => {
+        group.sort((a, b) => String(a.sampleId || '').localeCompare(String(b.sampleId || '')));
+        group.forEach((d, idx) => {
+          if (!d.dispatchSrNo || typeof d.dispatchSrNo !== 'number') d.dispatchSrNo = idx + 1;
+        });
+      });
+    }
+
+    function setNwbdcpMode(mode) {
+      const next = String(mode || '').toUpperCase() === 'CHEM' ? 'CHEM' : 'BIO';
+      window.nwbdcpActiveMode = next;
+      const isChem = next === 'CHEM';
+
+      const root = document.getElementById('programNWBDCP');
+      const headerBar = document.getElementById('nwbdcpHeaderBar');
+      const headerTitle = document.getElementById('nwbdcpHeaderTitle');
+      const exportLink = document.getElementById('nwbdcpHeaderExportSamplesLink');
+      const regHeading = document.getElementById('nwbdcpRegHeading');
+      const regGovtLine = document.getElementById('nwbdcpRegGovtLine');
+      const bioNotice = document.getElementById('nwbdcpBioBatchNotice');
+      const bioBar = document.getElementById('nwbdcpBioBatchBar');
+      const chemNotice = document.getElementById('nwbdcpChemIndividualNotice');
+
+      if (root) root.style.background = isChem ? '#fffbeb' : '#f0f9ff';
+      if (headerBar) {
+        headerBar.style.background = isChem
+          ? 'linear-gradient(135deg, #92400e, #b45309)'
+          : 'linear-gradient(135deg, #0369a1, #0284c7)';
+      }
+      if (headerTitle) {
+        headerTitle.textContent = isChem
+          ? '🧪 रासायनिक तपासणी (BIS 10500) — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम'
+          : '💧 अणुजीव तपासणी — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम';
+      }
+      if (exportLink) exportLink.href = `/api/export/nwbdcp-samples.xlsx?testType=${next}`;
+      if (regHeading) {
+        regHeading.textContent = isChem
+          ? 'रासायनिक पाणी नमुना पाठवणी व तपासणी नोंदवही (BIS 10500 : 2012)'
+          : 'पाणी नमुना पाठवणी व तपासणी नोंदवही (शासकीय नमुना)';
+      }
+      if (regGovtLine) {
+        regGovtLine.textContent = isChem
+          ? 'महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग · स्वतंत्र रासायनिक पाणी तपासणी (NWBDCP-CHEM)'
+          : 'महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग · राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP)';
+      }
+      if (bioNotice) bioNotice.style.display = isChem ? 'none' : 'flex';
+      if (bioBar) bioBar.style.display = isChem ? 'none' : 'block';
+      if (chemNotice) chemNotice.style.display = isChem ? 'block' : 'none';
+
+      if (typeof selectedDispatchSources !== 'undefined') selectedDispatchSources.clear();
+      if (typeof checkedRegisterSamples !== 'undefined') checkedRegisterSamples.clear();
+      if (typeof checkedLabSamples !== 'undefined') checkedLabSamples.clear();
+      if (typeof labIndividualResults !== 'undefined') labIndividualResults.clear();
+
+      applyNwbdcpModeFilter();
+      if (typeof renderNwbdcpDispatchSourcesList === 'function') renderNwbdcpDispatchSourcesList();
+      if (typeof renderNwbdcpRegisterTable === 'function') renderNwbdcpRegisterTable();
+      if (typeof renderNwbdcpLabResultsTable === 'function') renderNwbdcpLabResultsTable();
+      if (typeof renderNwbdcpRetestsTable === 'function') renderNwbdcpRetestsTable();
+      if (typeof renderNwbdcpReportData === 'function') renderNwbdcpReportData();
+    }
 
     // Initialize NWBDCP Module
     function initNwbdcpModule() {
@@ -23175,6 +23339,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         collectionDate,
         dispatchDate,
         labName,
+        testType: window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO',
         selectedSources: sourcesToDispatch
       };
 
@@ -23329,22 +23494,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function applyLoadedNwbdcpDispatches(samples) {
-      nwbdcpDispatchedSamplesList = samples || [];
-      const dateGroups = {};
-      nwbdcpDispatchedSamplesList.forEach(d => {
-        const dDate = String(d.dispatchDate || '2026-01-01').slice(0, 10);
-        if (!dateGroups[dDate]) dateGroups[dDate] = [];
-        dateGroups[dDate].push(d);
-      });
-      // Assign fallback permanent serial numbers in ascending Sample ID order (0001 -> 1, 0002 -> 2...)
-      Object.values(dateGroups).forEach(group => {
-        group.sort((a, b) => String(a.sampleId || '').localeCompare(String(b.sampleId || '')));
-        group.forEach((d, idx) => {
-          if (!d.dispatchSrNo || typeof d.dispatchSrNo !== 'number') {
-            d.dispatchSrNo = idx + 1;
-          }
-        });
-      });
+      nwbdcpAllDispatchedSamplesList = Array.isArray(samples) ? samples : [];
+      applyNwbdcpModeFilter();
       renderNwbdcpDispatchSourcesList();
       renderNwbdcpRegisterTable();
       renderNwbdcpLabResultsTable();
@@ -23371,11 +23522,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             linkMap.set(url, { url, fileName: s.reportFileName || 'प्रयोगशाळा अहवाल', labRefNo: s.labRefNo || '', sampleId: s.sampleId || '' });
           }
         });
-        const suitable = batchSamples.filter(s => s.result === 'पिण्यास योग्य').length;
-        const unsuitable = batchSamples.filter(s => s.result === 'पिण्यास अयोग्य').length;
+        const suitable = batchSamples.filter(s => String(s.result || '').includes('योग्य') && !String(s.result || '').includes('अयोग्य')).length;
+        const unsuitable = batchSamples.filter(s => String(s.result || '').includes('अयोग्य')).length;
         const totalReceived = suitable + unsuitable;
+        const isChemBatch = batchSamples.some(s => getNwbdcpSampleMode(s) === 'CHEM');
         return {
-          batchCode: `B-${date.replace(/-/g, '')}`,
+          batchCode: `${isChemBatch ? 'CHEM-' : 'B-'}${date.replace(/-/g, '')}`,
           batchNumber: sortedDates.length - gIdx,
           dispatchDate: date,
           count: batchSamples.length,
@@ -23478,9 +23630,10 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (countChip) countChip.innerText = `${list.length} नोंदी · ${batches.length} बॅच`;
 
       if (summaryStrip) {
-        const totalSuitable = list.filter(d => d.result === 'पिण्यास योग्य').length;
-        const totalUnsuitable = list.filter(d => d.result === 'पिण्यास अयोग्य').length;
-        const totalReceived = totalSuitable + totalUnsuitable;
+        const totalSuitable = list.filter(d => String(d.result || '').includes('योग्य') && !String(d.result || '').includes('अयोग्य') && !String(d.result || '').includes('श्रेणी B')).length;
+        const totalCatB = list.filter(d => String(d.result || '').includes('श्रेणी B')).length;
+        const totalUnsuitable = list.filter(d => String(d.result || '').includes('अयोग्य')).length;
+        const totalReceived = totalSuitable + totalCatB + totalUnsuitable;
         const totalAwaited = list.length - totalReceived;
         const totalUploaded = list.filter(d => isSafeNwbdcpUrl(d.reportFileUrl)).length;
         summaryStrip.innerHTML = `
@@ -23541,7 +23694,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const safeId = escapeNwbdcpHtml(d.sampleId);
           const permanentSr = d.dispatchSrNo || (idx + 1);
           const resLabel = escapeNwbdcpHtml(d.result || d.status || 'अहवाल अप्राप्त');
-          const resColor = d.result === 'पिण्यास योग्य' ? '#15803d' : (d.result === 'पिण्यास अयोग्य' ? '#b91c1c' : '#b45309');
+          const resStr = String(d.result || '');
+          const resColor = resStr.includes('अयोग्य') ? '#b91c1c' : (resStr.includes('श्रेणी B') ? '#b45309' : (resStr.includes('योग्य') ? '#15803d' : '#b45309'));
 
           return `
             <tr style="${isChecked ? 'background:#f0f9ff;' : ''}">
@@ -23658,18 +23812,23 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
     function renderStickerHtml(sample, index = 0) {
       const permanentSr = sample.dispatchSrNo || (index + 1);
+      const isChem = getNwbdcpSampleMode(sample) === 'CHEM';
+      const borderCol = isChem ? '#92400e' : '#0369a1';
+      const bgTint = isChem ? '#fffbeb' : '#f0f9ff';
+      const innerBorder = isChem ? '#fcd34d' : '#bae6fd';
+      const titleTxt = isChem ? '🧪 रासायनिक (BIS 10500) - प्रा.आ.के. भादा' : '💧 NWBDCP - प्रा.आ.के. भादा';
       return `
-        <div style="background:#ffffff; border:2px solid #0369a1; border-radius:10px; padding:12px; box-shadow:0 2px 6px rgba(0,0,0,0.08); font-family:'Noto Sans Devanagari', Arial, sans-serif; page-break-inside:avoid; break-inside:avoid;">
-          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #0369a1; padding-bottom:5px; margin-bottom:6px;">
-            <span style="font-weight:800; font-size:12.5px; color:#0369a1;">💧 NWBDCP - प्रा.आ.के. भादा</span>
-            <span style="font-size:11px; background:#0369a1; color:#ffffff; font-weight:800; padding:2px 8px; border-radius:4px;">अ.क्र. #${permanentSr}</span>
+        <div style="background:#ffffff; border:2px solid ${borderCol}; border-radius:10px; padding:12px; box-shadow:0 2px 6px rgba(0,0,0,0.08); font-family:'Noto Sans Devanagari', Arial, sans-serif; page-break-inside:avoid; break-inside:avoid;">
+          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid ${borderCol}; padding-bottom:5px; margin-bottom:6px;">
+            <span style="font-weight:800; font-size:12px; color:${borderCol};">${titleTxt}</span>
+            <span style="font-size:11px; background:${borderCol}; color:#ffffff; font-weight:800; padding:2px 8px; border-radius:4px;">अ.क्र. #${permanentSr}</span>
           </div>
-          <div style="font-size:13.5px; font-weight:800; font-family:monospace; color:#000000; background:#f0f9ff; padding:3px 6px; border-radius:4px; text-align:center; margin-bottom:6px; border:1px solid #bae6fd;">
+          <div style="font-size:13.5px; font-weight:800; font-family:monospace; color:#000000; background:${bgTint}; padding:3px 6px; border-radius:4px; text-align:center; margin-bottom:6px; border:1px solid ${innerBorder};">
             ${sample.sampleId}
           </div>
           <div style="font-size:11px; line-height:1.45; color:#1e293b;">
             <div><b>उपकेंद्र:</b> ${sample.subcenter} | <b>गाव:</b> ${sample.village}</div>
-            <div><b>स्त्रोत ID:</b> <span style="font-family:monospace; font-weight:800; color:#0369a1;">${sample.sourceCode || sample.sourceId || '--'}</span></div>
+            <div><b>स्त्रोत ID:</b> <span style="font-family:monospace; font-weight:800; color:${borderCol};">${sample.sourceCode || sample.sourceId || '--'}</span></div>
             <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${sample.sourceName}"><b>जलस्त्रोत:</b> ${sample.sourceName}</div>
             <div><b>प्रकार:</b> ${sample.sourceType} (${sample.ownership})</div>
             <div style="display:flex; justify-content:space-between; margin-top:4px; border-top:1px dashed #cbd5e1; padding-top:4px; font-size:10px; color:#475569;">
@@ -23795,6 +23954,15 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       const sorted = [...samples].sort((a, b) => (a.dispatchSrNo || 0) - (b.dispatchSrNo || 0) || a.sampleId.localeCompare(b.sampleId));
 
+      const isChemLetter = samples.some(s => getNwbdcpSampleMode(s) === 'CHEM') || window.nwbdcpActiveMode === 'CHEM';
+      const refPrefix = isChemLetter ? 'NWBDCP-CHEM' : 'NWBDCP';
+      const letterSubject = isChemLetter
+        ? 'विषय: राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम अंतर्गत पिण्याच्या पाण्याच्या नमुन्यांची रासायनिक तपासणी (BIS 10500 : 2012) अहवाल मिळणेबाबत.'
+        : 'विषय: राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP) अंतर्गत पिण्याच्या पाण्याच्या नमुन्यांची जैविक (अणुजीव) तपासणी अहवाल मिळणेबाबत.';
+      const letterBody = isChemLetter
+        ? `उपरोक्त विषयान्वये प्राथमिक आरोग्य केंद्र भादा कार्य क्षेत्रातील विविध गावांमधील पिण्याच्या पाण्याच्या सार्वजनिक व खाजगी स्त्रोतांचे नमुने गोळा करण्यात आले आहेत. सदर नमुने रासायनिक (Chemical — BIS 10500 : 2012) तपासणीसाठी या पत्रासोबत पाठवण्यात येत आहेत. सोबत जोडलेल्या <b>${sorted.length}</b> पाणी नमुन्यांचे स्वतंत्र तपासणी निष्कर्ष अहवाल लवकरात लवकर या कार्यालयास पाठवून सहकार्य करावे, ही नम्र विनंती.`
+        : `उपरोक्त विषयान्वये प्राथमिक आरोग्य केंद्र भादा कार्य क्षेत्रातील विविध गावांमधील पिण्याच्या पाण्याच्या सार्वजनिक व खाजगी स्त्रोतांचे नमुने गोळा करण्यात आले आहेत. सदर नमुने जैविक / अणुजीव (Bacteriological) तपासणीसाठी या पत्रासोबत पाठवण्यात येत आहेत. सोबत जोडलेल्या <b>${sorted.length}</b> पाणी नमुन्यांचा तपासणी निष्कर्ष अहवाल लवकरात लवकर या कार्यालयास पाठवून सहकार्य करावे, ही नम्र विनंती.`;
+
       return `
         <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:12px; margin-bottom:16px;">
           <div style="font-size:16px; font-weight:800; color:#000;">महाराष्ट्र शासन</div>
@@ -23803,7 +23971,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         </div>
 
         <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin-bottom:14px;">
-          <div>जा.क्र./प्राआकेभा/NWBDCP/पाणी-नमुने/${currentYear}/______</div>
+          <div>जा.क्र./प्राआकेभा/${refPrefix}/पाणी-नमुने/${currentYear}/______</div>
           <div>दिनांक: ${displayDate}</div>
         </div>
 
@@ -23814,12 +23982,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           जिल्हा: लातूर (महाराष्ट्र).
         </div>
 
-        <div style="font-size:14px; font-weight:800; margin-bottom:14px; background:#f1f5f9; padding:8px 12px; border-left:4px solid #0f172a;">
-          विषय: राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP) अंतर्गत पिण्याच्या पाण्याच्या नमुन्यांची रासायनिक व जैविक तपासणी अहवाल मिळणेबाबत.
+        <div style="font-size:14px; font-weight:800; margin-bottom:14px; background:#f1f5f9; padding:8px 12px; border-left:4px solid ${isChemLetter ? '#92400e' : '#0f172a'};">
+          ${letterSubject}
         </div>
 
         <div style="font-size:13.5px; margin-bottom:16px; text-align:justify; line-height:1.6;">
-          महोदय,<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;उपरोक्त विषयान्वये प्राथमिक आरोग्य केंद्र भादा कार्य क्षेत्रातील विविध गावांमधील पिण्याच्या पाण्याच्या सार्वजनिक व खाजगी स्त्रोतांचे नमुने गोळा करण्यात आले आहेत. सदर नमुने रासायनिक व जैविक (Bacteriological) तपासणीसाठी या पत्रासोबत पाठवण्यात येत आहेत. सोबत जोडलेल्या <b>${sorted.length}</b> पाणी नमुन्यांचा तपासणी निष्कर्ष अहवाल लवकरात लवकर या कार्यालयास पाठवून सहकार्य करावे, ही नम्र विनंती.
+          महोदय,<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;${letterBody}
         </div>
 
         <div style="margin-bottom:20px;">
@@ -24230,6 +24398,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         samples = nwbdcpDispatchedSamplesList;
       }
 
+      const isChemExp = window.nwbdcpActiveMode === 'CHEM';
       const batches = buildNwbdcpBatchGroupsClient(samples);
       const headers = [
         'बॅच क्र. (Batch Code)',
@@ -24246,6 +24415,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         'प्रयोगशाळा (Lab Name)',
         'जा.क्र. (Lab Ref No)',
         'अहवाल प्राप्त दिनांक (Report Date)',
+        ...(isChemExp ? ['pH', 'गढूळपणा (NTU)', 'TDS', 'जडत्व (TH)', 'अल्कता (Alk)', 'क्लोराईड (Cl)', 'नायट्रेट (NO3)', 'लोह (Fe)', 'फ्लोराईड (F)'] : []),
         'तपासणी निकाल (Result)',
         'स्थिती (Status)',
         'अपलोड अहवाल फाईल (Report File)',
@@ -24257,6 +24427,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       batches.forEach(batch => {
         batch.samples.forEach((s, idx) => {
           const safeUrl = isSafeNwbdcpUrl(s.reportFileUrl) ? String(s.reportFileUrl).trim() : '';
+          const c = s.chemicalData || {};
           rows.push([
             batch.batchCode || '',
             s.dispatchDate || '',
@@ -24272,6 +24443,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             s.labName || '',
             s.labRefNo || '',
             s.reportReceivedDate || '',
+            ...(isChemExp ? [c.ph ?? '', c.turbidity ?? '', c.tds ?? '', c.totalHardness ?? '', c.alkalinity ?? '', c.chlorides ?? '', c.nitrates ?? '', c.iron ?? '', c.fluoride ?? ''] : []),
             s.result || '',
             s.status || '',
             s.reportFileName || '',
@@ -24282,17 +24454,19 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         });
       });
 
+      const urlColIdx = isChemExp ? 26 : 17;
+      const baseName = isChemExp ? `Chemical_Namuna_Nondvahi_${refDate || 'All'}` : `NWBDCP_Namuna_Nondvahi_${refDate || 'All'}`;
       if (typeof XLSX !== 'undefined') {
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
         linkTargets.forEach((url, rIdx) => {
           if (url && /^https?:\/\//i.test(url)) {
-            const cellAddr = XLSX.utils.encode_cell({ r: rIdx + 1, c: 17 });
+            const cellAddr = XLSX.utils.encode_cell({ r: rIdx + 1, c: urlColIdx });
             if (ws[cellAddr]) ws[cellAddr].l = { Target: url, Tooltip: 'प्रयोगशाळा अहवाल उघडा' };
           }
         });
-        XLSX.utils.book_append_sheet(wb, ws, 'Sample_Register');
-        XLSX.writeFile(wb, `NWBDCP_Namuna_Nondvahi_${refDate || 'All'}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, ws, isChemExp ? 'Chemical_Register' : 'Sample_Register');
+        XLSX.writeFile(wb, `${baseName}.xlsx`);
         showToast('📗 Excel (.xlsx) नोंदवही डाऊनलोड झाली!');
         return;
       }
@@ -24302,7 +24476,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `NWBDCP_Namuna_Nondvahi_${refDate || 'All'}.csv`;
+      a.download = `${baseName}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -24578,45 +24752,55 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           ? 'background:#dc2626; color:#ffffff; border:1.5px solid #b91c1c; font-weight:800;'
           : 'background:#ffffff; color:#991b1b; border:1.5px solid #fecaca; font-weight:700;';
 
-        return `
-          <tr data-sample-row="${d.sampleId}" style="${rowBg ? 'background:' + rowBg + ';' : ''}">
-            <td style="text-align:center;">
-              <input type="checkbox" value="${d.sampleId}" ${isChecked ? 'checked' : ''} onchange="onNwbdcpLabCheckboxChange('${d.sampleId}', this.checked)">
-            </td>
-            <td style="text-align:center; font-weight:800; color:#475569;">#${permanentSr}</td>
-            <td style="font-family:monospace; font-weight:800; color:#0369a1;">${d.sampleId}</td>
-            <td><b>${nwbdcpFormatDateForDisplay(d.dispatchDate)}</b></td>
-            <td>${d.subcenter}</td>
-            <td><b>${d.village}</b></td>
-            <td style="font-weight:700;">
-              <span style="font-family:monospace; font-size:11px; background:#e0f2fe; color:#0369a1; padding:2px 5px; border-radius:4px; margin-right:5px; border:1px solid #bae6fd;">${d.sourceCode || d.sourceId || ''}</span>
-              ${d.sourceName}
-            </td>
-            <td style="white-space:nowrap;">
-              <div style="display:inline-flex; gap:5px; align-items:center;" role="group" aria-label="नमुना ${d.sampleId} निकाल">
+        const isChemMode = window.nwbdcpActiveMode === 'CHEM';
+        const resCellHtml = isChemMode
+          ? (d.result && d.result !== 'अहवाल अप्राप्त'
+              ? `<span style="font-size:11.5px; font-weight:800; color:${String(d.result).includes('अयोग्य') ? '#991b1b' : (String(d.result).includes('श्रेणी B') ? '#92400e' : '#166534')};">${d.result}</span>`
+              : `<span style="font-size:11px; color:#64748b;">प्रलंबित</span>`)
+          : `<div style="display:inline-flex; gap:5px; align-items:center;" role="group" aria-label="नमुना ${d.sampleId} निकाल">
                 <button type="button" onclick="setNwbdcpIndividualResult('${d.sampleId}', 'पिण्यास योग्य')" style="${fitBtnStyle} padding:4px 9px; border-radius:6px; font-size:11.5px; cursor:pointer; transition:all 0.12s;">
                   🟢 योग्य
                 </button>
                 <button type="button" onclick="setNwbdcpIndividualResult('${d.sampleId}', 'पिण्यास अयोग्य')" style="${unfitBtnStyle} padding:4px 9px; border-radius:6px; font-size:11.5px; cursor:pointer; transition:all 0.12s;">
                   🔴 अयोग्य
                 </button>
-              </div>
+              </div>`;
+
+        return `
+          <tr data-sample-row="${d.sampleId}" style="${rowBg ? 'background:' + rowBg + ';' : ''}">
+            <td style="text-align:center;">
+              <input type="checkbox" value="${d.sampleId}" ${isChecked ? 'checked' : ''} onchange="onNwbdcpLabCheckboxChange('${d.sampleId}', this.checked)">
             </td>
+            <td style="text-align:center; font-weight:800; color:#475569;">#${permanentSr}</td>
+            <td style="font-family:monospace; font-weight:800; color:${isChemMode ? '#92400e' : '#0369a1'};">${d.sampleId}</td>
+            <td><b>${nwbdcpFormatDateForDisplay(d.dispatchDate)}</b></td>
+            <td>${d.subcenter}</td>
+            <td><b>${d.village}</b></td>
+            <td style="font-weight:700;">
+              <span style="font-family:monospace; font-size:11px; background:${isChemMode ? '#fef3c7' : '#e0f2fe'}; color:${isChemMode ? '#92400e' : '#0369a1'}; padding:2px 5px; border-radius:4px; margin-right:5px; border:1px solid ${isChemMode ? '#fcd34d' : '#bae6fd'};">${d.sourceCode || d.sourceId || ''}</span>
+              ${d.sourceName}
+            </td>
+            <td style="white-space:nowrap;">${resCellHtml}</td>
             <td>${nwbdcpFormatDateForDisplay(d.reportReceivedDate) || '--'}</td>
             <td style="text-align:center;">${reportCopyCell}</td>
             <td>${statusBadge}</td>
             <td style="text-align:center; white-space:nowrap;">
-              ${hasReportCopy ? `
+              ${isChemMode ? `
+                <button type="button" onclick="openNwbdcpChemResultModal('${d.sampleId}')" style="background:#b45309; color:#ffffff; border:none; padding:5px 10px; border-radius:6px; font-weight:800; font-size:11.5px; cursor:pointer; margin-right:4px;">
+                  🧪 ${hasReportCopy ? 'बदला' : 'निकाल भरा'}
+                </button>
+              ` : ''}
+              ${(!isChemMode && hasReportCopy) ? `
                 <button type="button" onclick="openNwbdcpReplaceReportModal('${d.sampleId}')" style="background:#f1f5f9; color:#0369a1; border:1px solid #cbd5e1; padding:4px 8px; border-radius:6px; font-weight:700; font-size:11px; cursor:pointer; margin-right:4px;" title="अहवालाची प्रत बदला">
                   🔄 प्रत बदला
                 </button>
               ` : ''}
-              ${isUnfit ? `
+              ${(isUnfit || String(d.result || '').includes('श्रेणी C')) ? `
                 <button type="button" onclick="openNwbdcpCreateRetestModal('${d.sampleId}')" style="background:#fef2f2; color:#dc2626; border:1px solid #fecaca; padding:4px 8px; border-radius:6px; font-weight:800; font-size:11px; cursor:pointer;" title="दूषित नमुन्यासाठी पुनर्तपासणी करा">
                   🧪 पुनर्तपासणी
                 </button>
               ` : ''}
-              ${(!hasReportCopy && !isUnfit) ? `<span style="color:#94a3b8; font-size:11.5px;">--</span>` : ''}
+              ${(!isChemMode && !hasReportCopy && !isUnfit) ? `<span style="color:#94a3b8; font-size:11.5px;">--</span>` : ''}
             </td>
           </tr>
         `;
@@ -25023,6 +25207,181 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       });
     }
 
+    function openNwbdcpChemResultModal(sampleId) {
+      const sample = nwbdcpDispatchedSamplesList.find(d => d.sampleId === sampleId);
+      if (!sample) return;
+      selectedChemReportFileObj = null;
+      document.getElementById('nwbdcpChemModalSampleId').value = sample.sampleId;
+      document.getElementById('nwbdcpChemModalSubtitle').textContent = `${sample.sampleId} • ${sample.village} (${sample.subcenter}) — ${sample.sourceName}`;
+      document.getElementById('nwbdcpChemReportDate').value = sample.reportReceivedDate || new Date().toISOString().slice(0, 10);
+      document.getElementById('nwbdcpChemLabRefNo').value = sample.labRefNo || '';
+      document.getElementById('nwbdcpChemRemarks').value = sample.labRemarks || '';
+      const catSel = document.getElementById('nwbdcpChemCategorySelect');
+      if (catSel && ['पिण्यास योग्य (श्रेणी A)', 'उपचाराने योग्य (श्रेणी B)', 'पिण्यास अयोग्य (श्रेणी C)'].includes(sample.result)) {
+        catSel.value = sample.result;
+      } else if (catSel) {
+        catSel.value = 'पिण्यास योग्य (श्रेणी A)';
+      }
+      const c = sample.chemicalData || {};
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v !== undefined && v !== null) ? v : ''; };
+      setVal('chemInAppearance', c.physicalAppearance);
+      setVal('chemInOdour', c.odour);
+      setVal('chemInPh', c.ph);
+      setVal('chemInTurbidity', c.turbidity);
+      setVal('chemInTds', c.tds);
+      setVal('chemInHardness', c.totalHardness);
+      setVal('chemInAlkalinity', c.alkalinity);
+      setVal('chemInChlorides', c.chlorides);
+      setVal('chemInNitrates', c.nitrates);
+      setVal('chemInIron', c.iron);
+      setVal('chemInFluoride', c.fluoride);
+      const fileInp = document.getElementById('nwbdcpChemFileInput');
+      if (fileInp) fileInp.value = '';
+      document.getElementById('nwbdcpChemFileStatus').textContent = sample.reportFileName ? `विद्यमान प्रत: ${sample.reportFileName}` : 'निवडलेली नाही (नवीन प्रत अनिवार्य)';
+      document.getElementById('nwbdcpChemAutoEvalNote').textContent = '';
+      document.getElementById('nwbdcpChemResultModal').classList.add('open');
+    }
+
+    function closeNwbdcpChemResultModal() {
+      const m = document.getElementById('nwbdcpChemResultModal');
+      if (m) m.classList.remove('open');
+      selectedChemReportFileObj = null;
+    }
+
+    function handleNwbdcpChemFileSelect(evt) {
+      const file = evt?.target?.files?.[0];
+      if (!file) return;
+      if (file.size > 15 * 1024 * 1024) {
+        showToast('⚠️ फाईल आकार १५ MB पेक्षा कमी असावा.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        selectedChemReportFileObj = { fileName: file.name, fileData: reader.result, fileType: file.type, fileSize: `${(file.size / 1024).toFixed(1)} KB` };
+        document.getElementById('nwbdcpChemFileStatus').textContent = `निवडलेली: ${file.name} (${selectedChemReportFileObj.fileSize})`;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function autoEvalNwbdcpChemModal() {
+      const num = (id) => {
+        const v = document.getElementById(id)?.value;
+        if (v === '' || v === null || v === undefined) return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
+      const ph = num('chemInPh'), turb = num('chemInTurbidity'), tds = num('chemInTds'),
+            th = num('chemInHardness'), alk = num('chemInAlkalinity'), cl = num('chemInChlorides'),
+            no3 = num('chemInNitrates'), fe = num('chemInIron'), f = num('chemInFluoride');
+      const hasAny = [ph, turb, tds, th, alk, cl, no3, fe, f].some(v => v !== null);
+      if (!hasAny) return;
+      const exceed = [];
+      const above = [];
+      if (ph !== null && (ph < 6.5 || ph > 8.5)) exceed.push('pH');
+      if (no3 !== null && no3 > 45) exceed.push('NO3');
+      if (fe !== null && fe > 0.3) exceed.push('Fe');
+      if (f !== null && f > 1.5) exceed.push('F');
+      else if (f !== null && f > 1.0) above.push('F');
+      if (turb !== null && turb > 5) exceed.push('Turbidity');
+      else if (turb !== null && turb > 1) above.push('Turbidity');
+      if (tds !== null && tds > 2000) exceed.push('TDS');
+      else if (tds !== null && tds > 500) above.push('TDS');
+      if (th !== null && th > 600) exceed.push('TH');
+      else if (th !== null && th > 200) above.push('TH');
+      if (alk !== null && alk > 600) exceed.push('Alk');
+      else if (alk !== null && alk > 200) above.push('Alk');
+      if (cl !== null && cl > 1000) exceed.push('Cl');
+      else if (cl !== null && cl > 250) above.push('Cl');
+      const catSel = document.getElementById('nwbdcpChemCategorySelect');
+      const noteEl = document.getElementById('nwbdcpChemAutoEvalNote');
+      if (exceed.length > 0) {
+        if (catSel) catSel.value = 'पिण्यास अयोग्य (श्रेणी C)';
+        if (noteEl) noteEl.textContent = `स्वयंचलित: श्रेणी C (अतिरेक: ${exceed.join(', ')})`;
+      } else if (above.length > 0) {
+        if (catSel) catSel.value = 'उपचाराने योग्य (श्रेणी B)';
+        if (noteEl) noteEl.textContent = `स्वयंचलित: श्रेणी B (मर्यादेबाहेर: ${above.join(', ')})`;
+      } else {
+        if (catSel) catSel.value = 'पिण्यास योग्य (श्रेणी A)';
+        if (noteEl) noteEl.textContent = 'स्वयंचलित: श्रेणी A (सर्व घटक मर्यादेत)';
+      }
+    }
+
+    async function submitNwbdcpIndividualChemResult() {
+      const sampleId = document.getElementById('nwbdcpChemModalSampleId').value;
+      const sample = nwbdcpDispatchedSamplesList.find(d => d.sampleId === sampleId);
+      if (!sample) return;
+      const reportReceivedDate = document.getElementById('nwbdcpChemReportDate').value;
+      const labRefNo = document.getElementById('nwbdcpChemLabRefNo').value.trim();
+      const labRemarks = document.getElementById('nwbdcpChemRemarks').value.trim();
+      const resultVal = document.getElementById('nwbdcpChemCategorySelect').value;
+      if (!reportReceivedDate) { showToast('⚠️ अहवाल प्राप्ती दिनांक प्रविष्ट करा.', 'error'); return; }
+      if (!selectedChemReportFileObj && !sample.reportFileUrl) {
+        showToast('⚠️ कृपया या रासायनिक नमुन्याची अहवाल प्रत (PDF/फोटो) जोडा.', 'error');
+        return;
+      }
+      const btn = document.getElementById('nwbdcpChemSaveBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'जतन होत आहे...'; }
+      try {
+        let uploadedReportCopyMeta = null;
+        if (selectedChemReportFileObj) {
+          uploadedReportCopyMeta = await window.uploadReportToGoogleDrive({
+            sampleId,
+            fileData: selectedChemReportFileObj.fileData,
+            fileName: selectedChemReportFileObj.fileName,
+            module: 'NWBDCP'
+          });
+        }
+        const readNum = (id) => { const v = document.getElementById(id)?.value; return v === '' ? null : Number(v); };
+        const chemicalData = {
+          physicalAppearance: document.getElementById('chemInAppearance')?.value.trim() || '',
+          odour: document.getElementById('chemInOdour')?.value.trim() || '',
+          ph: readNum('chemInPh'),
+          turbidity: readNum('chemInTurbidity'),
+          tds: readNum('chemInTds'),
+          totalHardness: readNum('chemInHardness'),
+          alkalinity: readNum('chemInAlkalinity'),
+          chlorides: readNum('chemInChlorides'),
+          nitrates: readNum('chemInNitrates'),
+          iron: readNum('chemInIron'),
+          fluoride: readNum('chemInFluoride')
+        };
+        const payload = {
+          sampleIds: [sampleId],
+          individualResults: { [sampleId]: resultVal },
+          reportReceivedDate,
+          labRefNo,
+          labRemarks,
+          chemicalData,
+          reportCopy: uploadedReportCopyMeta
+        };
+        const res = await nwbdcpFetchOrStatic(
+          '/api/nwbdcp/update-lab-results',
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) },
+          async () => {
+            const state = nwbdcpStateObj();
+            const H = window.StaticClientHelpers;
+            const r = H.updateLabResults(state, payload, 'Web User');
+            if (r.success && Array.isArray(r.updatedSamples) && r.updatedSamples.length > 0 && window.sbRestUpsert) {
+              const up = await window.sbRestUpsert('NWBDCP_DispatchedSamples', r.updatedSamples.map(H.mapSampleDispatchToDb), 'id');
+              if (!up.success) return { success: false, error: up.error };
+            }
+            return r;
+          }
+        );
+        if (res && res.success) {
+          showToast(`✅ ${sampleId} चा स्वतंत्र रासायनिक निकाल जतन झाला!`);
+          closeNwbdcpChemResultModal();
+          loadNwbdcpDispatchedSamples();
+        } else {
+          showToast(res?.message || res?.error || 'निकाल जतन करताना अडचण आली.', 'error');
+        }
+      } catch (err) {
+        showToast('⚠️ ' + (err?.message || 'अहवाल अपलोड त्रुटी'), 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '💾 स्वतंत्र निकाल जतन करा'; }
+      }
+    }
+
     function loadNwbdcpRetests() {
       nwbdcpFetchOrStatic(
         '/api/nwbdcp/retests',
@@ -25034,7 +25393,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       )
         .then(res => {
           if (res && res.success) {
-            nwbdcpRetestsList = res.retests || [];
+            nwbdcpAllRetestsList = res.retests || [];
+            applyNwbdcpModeFilter();
             renderNwbdcpRetestsTable();
           }
         })
@@ -25443,9 +25803,9 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
     // Auto-initialize NWBDCP when tab opens
     const originalSelectProgram = window.selectProgram;
-    window.selectProgram = function(programId) {
+    window.selectProgram = function(programId, nwbdcpMode) {
       if (typeof originalSelectProgram === 'function') {
-        originalSelectProgram(programId);
+        originalSelectProgram(programId, nwbdcpMode);
       }
       if (programId === 'nwbdcp') {
         setTimeout(() => {
@@ -26641,13 +27001,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
   }
 
   function getActiveAppsScriptUrl() {
-    if (isValidAppsScriptUrlClient(serverAppsScriptUrl)) return serverAppsScriptUrl;
-    const fromWindow = String(window.GDRIVE_APPS_SCRIPT_URL || '').trim();
-    if (isValidAppsScriptUrlClient(fromWindow)) return fromWindow;
     try {
       const saved = String(localStorage.getItem(APPS_SCRIPT_STORAGE_KEY) || '').trim();
       if (isValidAppsScriptUrlClient(saved)) return saved;
     } catch {}
+    const fromWindow = String(window.GDRIVE_APPS_SCRIPT_URL || '').trim();
+    if (isValidAppsScriptUrlClient(fromWindow)) return fromWindow;
+    if (isValidAppsScriptUrlClient(serverAppsScriptUrl)) return serverAppsScriptUrl;
     return '';
   }
 
@@ -26710,6 +27070,27 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       return false;
     }
     setAppsScriptStatus('⏳ कनेक्शन तपासत आहे...', 'info');
+    if (!window.isStaticHostingMode) {
+      try {
+        const probeRes = await fetch('/api/drive/test-apps-script', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ appsScriptUrl: url })
+        });
+        const ct = String(probeRes.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          const probeData = await probeRes.json();
+          if (probeRes.ok && probeData?.success) {
+            setAppsScriptStatus(`✅ यशस्वी! कनेक्ट झालेले Google खाते: ${probeData.account || REQUIRED_DRIVE_EMAIL} (Sign-In ची गरज नाही).`, 'success');
+            return true;
+          }
+          setAppsScriptStatus(`⚠️ ${probeData?.error || 'Web App पुन्हा Deploy करा.'}`, 'error');
+          return false;
+        }
+      } catch {
+        // Fallback to direct browser fetch when backend is unavailable
+      }
+    }
     try {
       const res = await fetch(url, { method: 'GET', redirect: 'follow' });
       const data = await res.json();
@@ -26720,7 +27101,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       setAppsScriptStatus(`⚠️ अनपेक्षित प्रतिसाद: ${data?.error || 'Web App पुन्हा Deploy करा.'}`, 'error');
       return false;
     } catch (err) {
-      setAppsScriptStatus('⚠️ कनेक्शन झाले नाही. Deploy करताना "Who has access: Anyone" निवडले आहे का ते तपासा.', 'error');
+      setAppsScriptStatus('⚠️ कनेक्शन झाले नाही (403/CORS). Deploy करताना "Who has access: Anyone" निवडून नवीन Deployment करा.', 'error');
       return false;
     }
   };
@@ -27229,24 +27610,29 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     const appsScriptUrl = getActiveAppsScriptUrl();
     if (appsScriptUrl) {
       if (!window.isStaticHostingMode) {
+        let res = null;
+        let ct = '';
+        let serverReachable = false;
         try {
-          const res = await fetch('/api/drive/upload-report-copy', {
+          res = await fetch('/api/drive/upload-report-copy', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ sampleId, fileData, fileName, module, replacementReason, appsScriptUrl })
           });
-          const ct = String(res.headers.get('content-type') || '').toLowerCase();
-          if (res.status === 404 || res.status === 405 || !ct.includes('application/json')) {
-            window.isStaticHostingMode = true;
-          } else {
-            const data = await res.json();
-            if (!res.ok || !data?.success || !data?.reportCopy) {
-              throw new Error(data?.error || 'Google Drive Auto-Upload करताना त्रुटी आली.');
-            }
-            return data.reportCopy;
-          }
+          ct = String(res.headers.get('content-type') || '').toLowerCase();
+          serverReachable = res.status !== 404 && res.status !== 405 && ct.includes('application/json');
         } catch (err) {
           if (!navigator.onLine) throw err;
+          window.isStaticHostingMode = true;
+        }
+        if (serverReachable && res) {
+          const data = await res.json();
+          if (!res.ok || !data?.success || !data?.reportCopy) {
+            throw new Error(data?.error || 'Google Drive Auto-Upload करताना त्रुटी आली.');
+          }
+          return data.reportCopy;
+        }
+        if (res && !serverReachable) {
           window.isStaticHostingMode = true;
         }
       }
@@ -27258,8 +27644,11 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       throw new Error(`फाईल Google Drive (${REQUIRED_DRIVE_EMAIL}) वर अपलोड करण्यासाठी आधी "Auto-Upload सेटअप" (Sign-In शिवाय) किंवा "Sign in with Google" पूर्ण करा.`);
     }
     if (!window.isStaticHostingMode) {
+      let res = null;
+      let ct = '';
+      let serverReachable = false;
       try {
-        const res = await fetch('/api/drive/upload-report-copy', {
+        res = await fetch('/api/drive/upload-report-copy', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -27267,21 +27656,23 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           },
           body: JSON.stringify({ sampleId, fileData, fileName, module, replacementReason })
         });
-        const ct = String(res.headers.get('content-type') || '').toLowerCase();
-        if (res.status === 404 || res.status === 405 || !ct.includes('application/json')) {
-          window.isStaticHostingMode = true;
-        } else {
-          const data = await res.json();
-          if (res.status === 401 || res.status === 403) {
-            window.clearGoogleDriveToken();
-          }
-          if (!res.ok || !data?.success || !data?.reportCopy) {
-            throw new Error(data?.error || 'Google Drive वर फाईल अपलोड करताना त्रुटी आली.');
-          }
-          return data.reportCopy;
-        }
+        ct = String(res.headers.get('content-type') || '').toLowerCase();
+        serverReachable = res.status !== 404 && res.status !== 405 && ct.includes('application/json');
       } catch (err) {
         if (!navigator.onLine) throw err;
+        window.isStaticHostingMode = true;
+      }
+      if (serverReachable && res) {
+        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+          window.clearGoogleDriveToken();
+        }
+        if (!res.ok || !data?.success || !data?.reportCopy) {
+          throw new Error(data?.error || 'Google Drive वर फाईल अपलोड करताना त्रुटी आली.');
+        }
+        return data.reportCopy;
+      }
+      if (res && !serverReachable) {
         window.isStaticHostingMode = true;
       }
     }

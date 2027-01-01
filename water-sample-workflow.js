@@ -144,22 +144,27 @@
     });
   }
 
-  function switchMainTab(tabName) {
+  function switchMainTab(tabName, options = {}) {
     state.activeMainTab = tabName;
     document.querySelectorAll('.main-tab-btn').forEach((btn) => {
-      const active = btn.getAttribute('data-main-tab') === tabName;
-      const isChem = btn.getAttribute('data-main-tab') === 'chemical';
+      const btnTab = btn.getAttribute('data-main-tab');
+      const active = btnTab === tabName;
+      const isChem = btnTab === 'chemical' || btnTab === 'register';
       btn.className = active
         ? `main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg ${isChem ? 'bg-chem-700' : 'bg-tealphc-800'} text-white cursor-pointer`
         : `main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border ${isChem ? 'border-amber-300 text-chem-800 hover:bg-amber-50' : 'border-slate-300 text-slate-700 hover:bg-slate-50'} cursor-pointer`;
     });
     $('tabWorkflow').classList.toggle('hidden', tabName !== 'workflow');
     $('tabChemical').classList.toggle('hidden', tabName !== 'chemical');
+    const tabReg = $('tabRegister');
+    if (tabReg) tabReg.classList.toggle('hidden', tabName !== 'register');
     $('tabDashboard').classList.toggle('hidden', tabName !== 'dashboard');
     $('tabHistory').classList.toggle('hidden', tabName !== 'history');
+    if (options.skipLoad) return;
     if (tabName === 'dashboard') loadDashboard();
     if (tabName === 'history') loadActivityHistory();
     if (tabName === 'chemical') syncChemicalExamSelect();
+    if (tabName === 'register') loadChemicalRegister();
   }
 
   function goToStep(stepNum) {
@@ -371,17 +376,19 @@
     renderStep1Subcenters();
 
     const dashSel = $('dashSubcenterFilter');
-    if (dashSel) {
-      const prevDash = dashSel.value;
-      dashSel.innerHTML = '<option value="">All Subcenters</option>';
+    const regSel = $('regSubcenterFilter');
+    [dashSel, regSel].forEach((sel) => {
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">${sel === regSel ? 'सर्व उपकेंद्रे (All)' : 'All Subcenters'}</option>`;
       state.subcenters.forEach((sc) => {
-        const o2 = document.createElement('option');
-        o2.value = sc.name;
-        o2.textContent = sc.name;
-        dashSel.appendChild(o2);
+        const opt = document.createElement('option');
+        opt.value = sc.name;
+        opt.textContent = sc.name;
+        sel.appendChild(opt);
       });
-      if (prevDash && state.subcenters.some((sc) => sc.name === prevDash)) dashSel.value = prevDash;
-    }
+      if (prev && state.subcenters.some((sc) => sc.name === prev)) sel.value = prev;
+    });
   }
 
   function buildAvailableVillages() {
@@ -1317,6 +1324,150 @@
         showToast(err.message, 'error');
       }
     });
+
+    // Government-format Chemical Register controls
+    if ($('regApplyBtn')) $('regApplyBtn').addEventListener('click', loadChemicalRegister);
+    if ($('regRefreshBtn')) $('regRefreshBtn').addEventListener('click', loadChemicalRegister);
+    if ($('regResetBtn')) {
+      $('regResetBtn').addEventListener('click', () => {
+        if ($('regSubcenterFilter')) $('regSubcenterFilter').value = '';
+        if ($('regFromDate')) $('regFromDate').value = '';
+        if ($('regToDate')) $('regToDate').value = '';
+        if ($('regCategoryFilter')) $('regCategoryFilter').value = '';
+        if ($('regSearch')) $('regSearch').value = '';
+        loadChemicalRegister();
+      });
+    }
+    if ($('regPrintBtn')) {
+      $('regPrintBtn').addEventListener('click', () => {
+        const qs = getChemicalRegisterQueryString();
+        const url = `${API_BASE}/chemical-register/print${qs ? `?${qs}` : ''}`;
+        const frame = document.createElement('iframe');
+        frame.src = url;
+        frame.title = 'रासायनिक पाणी नमुना नोंदवही (A4 Landscape Print)';
+        frame.className = 'w-full h-[76vh] bg-white rounded border border-slate-200';
+        openModal({
+          title: 'शासकीय रासायनिक नोंदवही — प्रिंट / PDF (A4 Landscape)',
+          printable: true,
+          downloadUrl: `${API_BASE}/chemical-register.xlsx${qs ? `?${qs}` : ''}`,
+          bodyEl: frame
+        });
+      });
+    }
+  }
+
+  function getChemicalRegisterQueryString() {
+    const params = new URLSearchParams();
+    if ($('regSubcenterFilter')?.value) params.set('subcenter', $('regSubcenterFilter').value);
+    if ($('regFromDate')?.value) params.set('fromDate', $('regFromDate').value);
+    if ($('regToDate')?.value) params.set('toDate', $('regToDate').value);
+    if ($('regCategoryFilter')?.value) params.set('category', $('regCategoryFilter').value);
+    if ($('regSearch')?.value?.trim()) params.set('search', $('regSearch').value.trim());
+    return params.toString();
+  }
+
+  async function loadChemicalRegister() {
+    const container = $('regBatchesContainer');
+    if (!container) return;
+    const qs = getChemicalRegisterQueryString();
+    const excelBtn = $('regDownloadExcelBtn');
+    if (excelBtn) excelBtn.href = `${API_BASE}/chemical-register.xlsx${qs ? `?${qs}` : ''}`;
+
+    if (state.statusInfo && !state.statusInfo.database?.migrationApplied) {
+      container.innerHTML = '<div class="border border-amber-200 bg-amber-50 rounded-xl p-6 text-center text-xs text-amber-900">Supabase migrations (0003–0005) लागू केल्यानंतर शासकीय रासायनिक नोंदवही येथे दिसेल.</div>';
+      return;
+    }
+
+    container.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">नोंदवही लोड होत आहे...</div>';
+    try {
+      const data = await apiFetch(`/chemical-register${qs ? `?${qs}` : ''}`);
+      const s = data.summary || {};
+      if ($('regSumTotal')) $('regSumTotal').textContent = s.totalSamples ?? 0;
+      if ($('regSumBatches')) $('regSumBatches').textContent = s.batchCount ?? 0;
+      if ($('regSumUploaded')) $('regSumUploaded').textContent = s.reportsUploaded ?? 0;
+      if ($('regSumPending')) $('regSumPending').textContent = s.pendingReports ?? 0;
+      if ($('regSumCatA')) $('regSumCatA').textContent = s.categoryA ?? 0;
+      if ($('regSumCatB')) $('regSumCatB').textContent = s.categoryB ?? 0;
+      if ($('regSumCatC')) $('regSumCatC').textContent = s.categoryC ?? 0;
+
+      const batches = data.batches || [];
+      if (batches.length === 0) {
+        container.innerHTML = '<div class="border border-dashed border-slate-300 rounded-xl p-8 text-center text-xs text-slate-500">निवडलेल्या फिल्टरनुसार कोणतीही रासायनिक नमुना नोंद उपलब्ध नाही.</div>';
+        return;
+      }
+
+      container.innerHTML = batches.map((b) => {
+        const rowsHtml = b.rows.map((r) => {
+          const paramsArr = [];
+          if (r.ph !== '') paramsArr.push(`pH: ${r.ph}`);
+          if (r.turbidity !== '') paramsArr.push(`Turb: ${r.turbidity}`);
+          if (r.tds !== '') paramsArr.push(`TDS: ${r.tds}`);
+          if (r.totalHardness !== '') paramsArr.push(`TH: ${r.totalHardness}`);
+          if (r.alkalinity !== '') paramsArr.push(`Alk: ${r.alkalinity}`);
+          if (r.chlorides !== '') paramsArr.push(`Cl: ${r.chlorides}`);
+          if (r.nitrates !== '') paramsArr.push(`NO3: ${r.nitrates}`);
+          if (r.iron !== '') paramsArr.push(`Fe: ${r.iron}`);
+          if (r.fluoride !== '') paramsArr.push(`F: ${r.fluoride}`);
+          const catBadge = r.remarkCategory === 'A'
+            ? '<span class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px]">श्रेणी A — योग्य</span>'
+            : r.remarkCategory === 'B'
+              ? '<span class="inline-block px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">श्रेणी B — मर्यादेबाहेर</span>'
+              : r.remarkCategory === 'C'
+                ? '<span class="inline-block px-2 py-0.5 rounded bg-red-100 text-red-800 border border-red-200 font-bold text-[10px]">श्रेणी C — अपिण्यायोग्य</span>'
+                : '<span class="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[10px]">प्रलंबित</span>';
+          const repCell = r.hasReportFile
+            ? `<div class="space-y-1">
+                 <button type="button" class="reg-view-rep-btn text-[11px] font-bold text-tealphc-700 hover:underline cursor-pointer" data-file-id="${escapeHtml(r.reportDriveFileId)}" data-file-name="${escapeHtml(r.reportFileName)}" data-mime="${escapeHtml(r.reportMimeType)}">👁 अहवाल पहा</button>
+                 <div><a href="${escapeHtml(r.reportDownloadPath)}" class="text-[10px] font-semibold text-sky-700 hover:underline">↓ Download</a></div>
+               </div>`
+            : `<span class="text-[10px] text-slate-500">${escapeHtml(r.status || 'Pending')}</span>`;
+          return `<tr class="hover:bg-amber-50/40">
+            <td class="px-2.5 py-2 text-center font-semibold text-slate-700">${r.srNo}</td>
+            <td class="px-2.5 py-2 font-mono text-[11px] whitespace-nowrap"><div class="font-bold text-slate-900">${escapeHtml(r.sampleId)}</div><div class="text-[10px] text-chem-800">${escapeHtml(r.examinationId)}</div></td>
+            <td class="px-2.5 py-2"><div class="font-semibold text-slate-900">${escapeHtml(r.village)}</div><div class="text-[10px] text-slate-500">${escapeHtml(r.subcenterName)}</div></td>
+            <td class="px-2.5 py-2 min-w-[160px]"><div class="font-medium text-slate-900">${escapeHtml(r.waterSourceName)}</div><div class="text-[10px] text-slate-500">${escapeHtml(r.waterSourceType || '—')}</div></td>
+            <td class="px-2.5 py-2 text-center whitespace-nowrap">${escapeHtml(r.collectionDate || '—')}</td>
+            <td class="px-2.5 py-2 text-center whitespace-nowrap"><div>${escapeHtml(r.dispatchDate || '—')}</div><div class="text-[10px] text-slate-500 max-w-[140px] truncate" title="${escapeHtml(r.labName)}">${escapeHtml(r.labName)}</div></td>
+            <td class="px-2.5 py-2 text-center whitespace-nowrap"><div class="font-mono text-[10px]">${escapeHtml(r.labRefNo || '—')}</div><div class="text-[10px] text-slate-500">${escapeHtml(r.reportDate || '')}</div></td>
+            <td class="px-2.5 py-2 text-[10px] text-slate-700 max-w-[200px]">${paramsArr.length ? escapeHtml(paramsArr.join(' | ')) : '—'}</td>
+            <td class="px-2.5 py-2 text-center">${catBadge}</td>
+            <td class="px-2.5 py-2 text-center whitespace-nowrap">${repCell}</td>
+          </tr>`;
+        }).join('');
+
+        return `<div class="border border-amber-300 rounded-xl overflow-hidden">
+          <div class="bg-amber-100/80 border-b border-amber-300 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+            <div><strong>बॅच क्र.:</strong> <span class="font-mono">${escapeHtml(b.batchCode)}</span> &nbsp;|&nbsp; <strong>पाठवणी दि.:</strong> ${escapeHtml(b.batchDateDisplay)} &nbsp;|&nbsp; <strong>प्रयोगशाळा:</strong> ${escapeHtml(b.labName)}</div>
+            <div class="font-bold">एकूण: ${b.sampleCount} • अपलोड: ${b.uploadedCount} • A:${b.catACount} B:${b.catBCount} C:${b.catCCount}</div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-100 border-b border-slate-200 text-slate-700">
+                <tr>
+                  <th class="px-2.5 py-2 font-bold text-center">अ.क्र.</th>
+                  <th class="px-2.5 py-2 font-bold">नमुना / -CHEM</th>
+                  <th class="px-2.5 py-2 font-bold">गाव / उपकेंद्र</th>
+                  <th class="px-2.5 py-2 font-bold">जलस्त्रोत व प्रकार</th>
+                  <th class="px-2.5 py-2 font-bold text-center">संकलन दि.</th>
+                  <th class="px-2.5 py-2 font-bold text-center">पाठवणी दि. व लॅब</th>
+                  <th class="px-2.5 py-2 font-bold text-center">अहवाल क्र. / दि.</th>
+                  <th class="px-2.5 py-2 font-bold">BIS 10500 घटक</th>
+                  <th class="px-2.5 py-2 font-bold text-center">निष्कर्ष / श्रेणी</th>
+                  <th class="px-2.5 py-2 font-bold text-center">अहवाल लिंक</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>`;
+      }).join('');
+
+      container.querySelectorAll('.reg-view-rep-btn').forEach((btn) => {
+        btn.addEventListener('click', () => openPrivateReportModal(btn.getAttribute('data-file-id'), btn.getAttribute('data-file-name'), btn.getAttribute('data-mime')));
+      });
+    } catch (err) {
+      container.innerHTML = `<div class="border border-amber-200 bg-amber-50 rounded-xl p-6 text-center text-xs text-amber-900">${escapeHtml(err.message)}</div>`;
+    }
   }
 
   async function init() {
@@ -1326,9 +1477,9 @@
     renderStepper();
     bindEvents();
     const rawTab = new URLSearchParams(window.location.search).get('tab');
-    const requestedTab = (rawTab && ['workflow', 'chemical', 'dashboard', 'history'].includes(rawTab)) ? rawTab : 'workflow';
+    const requestedTab = (rawTab && ['workflow', 'chemical', 'register', 'dashboard', 'history'].includes(rawTab)) ? rawTab : 'workflow';
     if (requestedTab !== 'workflow') {
-      switchMainTab(requestedTab);
+      switchMainTab(requestedTab, { skipLoad: true });
     }
     await initChemicalParamsTable();
     await loadStatus();
@@ -1338,6 +1489,8 @@
       goToStep(1);
     } else if (requestedTab === 'chemical') {
       syncChemicalExamSelect();
+    } else if (requestedTab === 'register') {
+      loadChemicalRegister();
     } else if (requestedTab === 'dashboard') {
       loadDashboard();
     } else if (requestedTab === 'history') {

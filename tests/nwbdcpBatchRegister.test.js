@@ -6,8 +6,14 @@ import vm from 'node:vm';
 import {
   nwbdcpSampleDispatches,
   dispatchWaterSamples as serverDispatchWaterSamples,
+  getDispatchedSamples as serverGetDispatchedSamples,
+  updateLabResults as serverUpdateLabResults,
   generateNwbdcpReports as serverGenerateNwbdcpReports
 } from '../services/nwbdcpStore.js';
+import {
+  mapSampleDispatchToDb,
+  mapDbToSampleDispatch
+} from '../services/supabaseStore.js';
 
 function loadStaticHelpers() {
   const code = fs.readFileSync('static-helpers.js', 'utf8');
@@ -197,3 +203,75 @@ test('NWBDCP Excel export groups batch/date-wise with report URL column and uses
   assert.ok(dRes.records[0].labName.includes('लातूर'));
 });
 
+test('Shared water source supports separate BIO and CHEM dispatches on same date, individual Chemical BIS 10500 results, and Supabase round-trip', () => {
+  const backup = [...nwbdcpSampleDispatches];
+  nwbdcpSampleDispatches.length = 0;
+
+  try {
+    const sharedSource1 = { id: 'SRC-SHARED-1', subcenter: 'भादा', village: 'भादा', sourceName: 'शाळा बोरवेल', sourceType: 'विद्युत पंप' };
+    const sharedSource2 = { id: 'SRC-SHARED-2', subcenter: 'भादा', village: 'जामफळ', sourceName: 'ग्रामपंचायत विहीर', sourceType: 'विहीर' };
+
+    const bioRes = serverDispatchWaterSamples({
+      dispatchDate: '2027-01-01',
+      testType: 'BIO',
+      selectedSources: [sharedSource1]
+    }, 'UnitTest');
+    assert.equal(bioRes.success, true);
+    assert.ok(bioRes.samples[0].sampleId.startsWith('NWBDCP-20270101-'));
+
+    // Same water source on same date for CHEMICAL MUST succeed separately
+    const chemRes = serverDispatchWaterSamples({
+      dispatchDate: '2027-01-01',
+      testType: 'CHEM',
+      selectedSources: [sharedSource1, sharedSource2]
+    }, 'UnitTest');
+    assert.equal(chemRes.success, true);
+    assert.equal(chemRes.dispatchedCount, 2);
+    assert.ok(chemRes.samples[0].sampleId.startsWith('CHEM-20270101-'));
+    assert.ok(chemRes.samples[1].sampleId.startsWith('CHEM-20270101-'));
+    assert.equal(chemRes.samples[0].dispatchSrNo, 1);
+    assert.equal(chemRes.samples[1].dispatchSrNo, 2);
+
+    // Duplicate CHEMICAL on same date MUST be blocked
+    const chemDup = serverDispatchWaterSamples({
+      dispatchDate: '2027-01-01',
+      testType: 'CHEM',
+      selectedSources: [sharedSource1]
+    }, 'UnitTest');
+    assert.equal(chemDup.success, false);
+    assert.equal(chemDup.skippedCount, 1);
+
+    // Mode filtering isolates BIO vs CHEM strictly
+    assert.equal(serverGetDispatchedSamples({ testType: 'BIO' }).length, 1);
+    assert.equal(serverGetDispatchedSamples({ testType: 'CHEM' }).length, 2);
+
+    // Individual result update for first Chemical sample ONLY
+    const chemId1 = chemRes.samples[0].sampleId;
+    const chemId2 = chemRes.samples[1].sampleId;
+    const upd1 = serverUpdateLabResults({
+      sampleIds: [chemId1],
+      individualResults: { [chemId1]: 'पिण्यास अयोग्य (श्रेणी C)' },
+      reportReceivedDate: '2027-01-05',
+      labRefNo: 'DPHL/CHEM/101',
+      chemicalData: { ph: 6.1, tds: 2150, fluoride: 1.8 },
+      reportCopy: { reportFileName: 'c1.pdf', reportFileUrl: 'https://drive.google.com/file/d/c1/view' }
+    }, 'UnitTest');
+    assert.equal(upd1.success, true);
+
+    // Second Chemical sample remains unaffected (Pending) until updated individually
+    const chem2State = serverGetDispatchedSamples({ testType: 'CHEM' }).find(s => s.sampleId === chemId2);
+    assert.equal(chem2State.result, 'अहवाल अप्राप्त');
+
+    // Supabase DB mapper round-trips testType & chemicalData with zero schema changes
+    const chem1State = serverGetDispatchedSamples({ testType: 'CHEM' }).find(s => s.sampleId === chemId1);
+    const dbRow = mapSampleDispatchToDb(chem1State);
+    const back = mapDbToSampleDispatch(dbRow);
+    assert.equal(back.testType, 'CHEM');
+    assert.equal(back.result, 'पिण्यास अयोग्य (श्रेणी C)');
+    assert.equal(back.chemicalData.ph, 6.1);
+    assert.equal(back.chemicalData.fluoride, 1.8);
+  } finally {
+    nwbdcpSampleDispatches.length = 0;
+    nwbdcpSampleDispatches.push(...backup);
+  }
+});

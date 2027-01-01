@@ -3676,9 +3676,22 @@
     return { success: true, deletedId: id, log, message: 'जलस्त्रोत यशस्वीरित्या काढून टाकला.' };
   }
 
-  function generateUniqueSampleId(sampleDispatches, dispatchDateStr) {
+  function normalizeSampleTestType(rawType) {
+    const s = String(rawType || '').trim().toUpperCase();
+    return (s === 'CHEM' || s === 'CHEMICAL' || s === 'रासायनिक') ? 'CHEM' : 'BIO';
+  }
+
+  function getSampleTestType(sampleOrId) {
+    if (!sampleOrId) return 'BIO';
+    if (typeof sampleOrId === 'string') return sampleOrId.trim().toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+    if (sampleOrId.testType) return normalizeSampleTestType(sampleOrId.testType);
+    return String(sampleOrId.sampleId || sampleOrId.originalSampleId || '').trim().toUpperCase().startsWith('CHEM-') ? 'CHEM' : 'BIO';
+  }
+
+  function generateUniqueSampleId(sampleDispatches, dispatchDateStr, testType = 'BIO') {
     const cleanDate = String(dispatchDateStr || new Date().toISOString().slice(0, 10)).replace(/-/g, '').slice(0, 8);
-    const prefix = `NWBDCP-${cleanDate}-`;
+    const mode = normalizeSampleTestType(testType);
+    const prefix = mode === 'CHEM' ? `CHEM-${cleanDate}-` : `NWBDCP-${cleanDate}-`;
     let maxSeq = 0;
     (sampleDispatches || []).forEach(d => {
       if (d.sampleId && d.sampleId.startsWith(prefix)) {
@@ -3786,7 +3799,8 @@
 
   function dispatchWaterSamples({ sampleDispatches, auditLogs }, payload, user = 'Web User') {
     const list = Array.isArray(sampleDispatches) ? sampleDispatches : [];
-    const { collectionDate, dispatchDate, labName, dispatchedBy, remarks, selectedSources } = payload || {};
+    const { collectionDate, dispatchDate, labName, dispatchedBy, remarks, selectedSources, testType = 'BIO' } = payload || {};
+    const mode = normalizeSampleTestType(testType);
     if (!dispatchDate) return { success: false, message: 'नमुना पाठवणी दिनांक आवश्यक आहे.' };
     if (!selectedSources || !Array.isArray(selectedSources) || selectedSources.length === 0) {
       return { success: false, message: 'कृपया किमान एक जलस्त्रोत निवडा.' };
@@ -3795,7 +3809,9 @@
     const cleanDispatchDate = String(dispatchDate).trim().slice(0, 10);
     const cleanCollectionDate = String(collectionDate || cleanDispatchDate).trim().slice(0, 10);
 
-    const existingForDate = list.filter(d => String(d.dispatchDate || '').trim().slice(0, 10) === cleanDispatchDate);
+    const existingForDate = list.filter(d =>
+      String(d.dispatchDate || '').trim().slice(0, 10) === cleanDispatchDate && getSampleTestType(d) === mode
+    );
     let maxSrNo = 0;
     existingForDate.forEach(d => {
       const sNo = parseInt(d.dispatchSrNo, 10);
@@ -3814,6 +3830,7 @@
 
       const duplicate = list.find(d => {
         if (String(d.dispatchDate || '').trim().slice(0, 10) !== cleanDispatchDate) return false;
+        if (getSampleTestType(d) !== mode) return false;
         const dSrcId = String(d.sourceId || '').trim();
         if (srcId && dSrcId && dSrcId === srcId) return true;
         return Boolean(srcNameNorm && srcVillageNorm && normalizeNwbdcpText(d.sourceName) === srcNameNorm && normalizeNwbdcpText(d.village) === srcVillageNorm);
@@ -3828,10 +3845,11 @@
         return;
       }
 
-      const sampleId = generateUniqueSampleId(list, cleanDispatchDate);
+      const sampleId = generateUniqueSampleId(list, cleanDispatchDate, mode);
       maxSrNo++;
       const record = {
         sampleId,
+        testType: mode,
         dispatchSrNo: maxSrNo,
         sourceId: srcId,
         sourceCode: src.sourceCode || src.id,
@@ -3859,7 +3877,7 @@
         reportUploadedAt: '',
         createdDate: new Date().toISOString(),
         createdBy: user,
-        history: [{ action: 'DISPATCHED', date: cleanDispatchDate, user, note: `प्रयोगशाळा: ${labName || 'जिल्हा आरोग्य प्रयोगशाळा'}` }]
+        history: [{ action: 'DISPATCHED', testType: mode, date: cleanDispatchDate, user, note: `प्रयोगशाळा: ${labName || 'जिल्हा आरोग्य प्रयोगशाळा'}` }]
       };
       list.push(record);
       createdRecords.push(record);
@@ -3904,6 +3922,7 @@
       labResult,
       labRefNo,
       labRemarks,
+      chemicalData = null,
       reportCopy
     } = payload || {};
     if (!sampleIds || !Array.isArray(sampleIds) || sampleIds.length === 0) {
@@ -3913,7 +3932,13 @@
       return { success: false, message: 'कृपया अहवाल प्राप्ती दिनांक प्रविष्ट करा.' };
     }
 
-    const VALID_RESULTS = new Set(['पिण्यास योग्य', 'पिण्यास अयोग्य']);
+    const VALID_RESULTS = new Set([
+      'पिण्यास योग्य',
+      'पिण्यास अयोग्य',
+      'पिण्यास योग्य (श्रेणी A)',
+      'उपचाराने योग्य (श्रेणी B)',
+      'पिण्यास अयोग्य (श्रेणी C)'
+    ]);
     const resultMap = new Map();
     if (individualResults && typeof individualResults === 'object') {
       Object.entries(individualResults).forEach(([id, val]) => {
@@ -3931,7 +3956,7 @@
     if (missingResultIds.length > 0) {
       return {
         success: false,
-        message: `कृपया निवडलेल्या प्रत्येक नमुन्याचा स्वतंत्र निकाल ('पिण्यास योग्य' किंवा 'पिण्यास अयोग्य') निवडा. (बाकी: ${missingResultIds.slice(0, 3).join(', ')})`
+        message: `कृपया निवडलेल्या प्रत्येक नमुन्याचा स्वतंत्र निकाल निवडा. (बाकी: ${missingResultIds.slice(0, 3).join(', ')})`
       };
     }
 
@@ -3950,12 +3975,15 @@
       if (sampleIds.includes(d.sampleId)) {
         const sampleRes = resolveSampleResult(d.sampleId);
         d.result = sampleRes;
-        if (sampleRes === 'पिण्यास योग्य') suitableCount++;
-        else if (sampleRes === 'पिण्यास अयोग्य') unsuitableCount++;
+        if (sampleRes.includes('अयोग्य')) unsuitableCount++;
+        else if (sampleRes.includes('योग्य')) suitableCount++;
 
         d.reportReceivedDate = cleanDate;
         d.labRefNo = labRefNo ? String(labRefNo).trim() : (d.labRefNo || '');
         d.labRemarks = labRemarks ? String(labRemarks).trim() : (d.labRemarks || '');
+        if (chemicalData && typeof chemicalData === 'object' && sampleIds.length === 1) {
+          d.chemicalData = { ...chemicalData };
+        }
         if (reportCopy && reportCopy.reportFileUrl) {
           d.reportFileName = reportCopy.reportFileName || d.reportFileName;
           d.reportFileUrl = reportCopy.reportFileUrl;
@@ -3965,7 +3993,17 @@
         }
         d.status = (d.reportFileUrl && d.reportReceivedDate) ? 'अहवाल अपडेट पूर्ण' : 'अहवाल अपडेट अपूर्ण';
         d.history = d.history || [];
-        d.history.push({ action: 'LAB_RESULT', date: d.reportReceivedDate, result: sampleRes, user, note: `${labRefNo ? 'Ref: ' + labRefNo + ' ' : ''}${labRemarks || ''}` });
+        const hEntry = {
+          action: chemicalData && sampleIds.length === 1 ? 'CHEMICAL_RESULT' : 'LAB_RESULT',
+          date: d.reportReceivedDate,
+          result: sampleRes,
+          user,
+          note: `${labRefNo ? 'Ref: ' + labRefNo + ' ' : ''}${labRemarks || ''}`
+        };
+        if (chemicalData && typeof chemicalData === 'object' && sampleIds.length === 1) {
+          hEntry.chemicalData = { ...chemicalData };
+        }
+        d.history.push(hEntry);
         updated.push(d);
         updatedCount++;
       }
@@ -4010,10 +4048,13 @@
     const orig = (sampleDispatches || []).find(d => d.sampleId === originalSampleId);
     if (!orig) return { success: false, message: 'मूळ नमुना सापडला नाही.' };
 
+    const mode = getSampleTestType(orig);
     const list = Array.isArray(retests) ? retests : [];
-    const newRetestId = `RET-${orig.sampleId.replace('NWBDCP-', '')}-${list.length + 1}`;
+    const newRetestId = mode === 'CHEM'
+      ? `RET-CHEM-${orig.sampleId.replace(/^CHEM-/i, '')}-${list.length + 1}`
+      : `RET-${orig.sampleId.replace('NWBDCP-', '')}-${list.length + 1}`;
     const rtDate = retestDispatchDate || new Date().toISOString().slice(0, 10);
-    const retestSampleId = generateUniqueSampleId(sampleDispatches, rtDate);
+    const retestSampleId = generateUniqueSampleId(sampleDispatches, rtDate, mode);
 
     const retestRecord = {
       retestId: newRetestId,

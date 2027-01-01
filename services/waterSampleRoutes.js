@@ -5,6 +5,7 @@
 
 import express from 'express';
 import crypto from 'crypto';
+import XLSX from 'xlsx';
 import {
   EXAMINATION_STATUSES,
   EXAMINATION_TYPES,
@@ -28,9 +29,12 @@ import {
 } from './waterSampleWorkflow.js';
 import {
   BIS_CHEMICAL_PARAMETERS,
+  buildChemicalRegisterPrintHtml,
   buildChemicalReportHtml,
   evaluateChemicalReport,
-  normalizeChemicalReportInput
+  groupChemicalRegisterByBatchDate,
+  normalizeChemicalReportInput,
+  safeExcelCell
 } from './waterSampleChemical.js';
 import {
   WATER_SAMPLE_DRIVE_FOLDER,
@@ -985,6 +989,188 @@ export function createWaterSampleRouter() {
       return res.send(buildChemicalReportHtml(sample, exam, reportPayload));
     } catch (err) {
       return res.status(err?.statusCode || 500).send(`<h3>${escapeHtml(err.message)}</h3>`);
+    }
+  });
+
+  // Government-format Chemical Register (JSON, Printable A4 Landscape HTML, Downloadable XLSX)
+  async function loadFilteredChemicalRegister(query) {
+    const filters = {
+      subcenter: sanitizeText(query.subcenter, 120),
+      fromDate: sanitizeText(query.fromDate, 10),
+      toDate: sanitizeText(query.toDate, 10),
+      category: sanitizeText(query.category, 20),
+      search: sanitizeText(query.search, 120)
+    };
+    let chemicalResultsMigrationPending = false;
+    const [samples, examinations, reports, chemicalResults] = await Promise.all([
+      listWorkflowSamples(),
+      listExaminations(),
+      listWorkflowReports({ activeOnly: true }),
+      listChemicalResults().catch((err) => {
+        if (err?.code === 'MIGRATION_REQUIRED') {
+          chemicalResultsMigrationPending = true;
+          return [];
+        }
+        throw err;
+      })
+    ]);
+    return {
+      filters,
+      chemicalResultsMigrationPending,
+      data: groupChemicalRegisterByBatchDate(samples, examinations, reports, chemicalResults, filters)
+    };
+  }
+
+  router.get('/chemical-register', async (req, res) => {
+    try {
+      const { data, chemicalResultsMigrationPending } = await loadFilteredChemicalRegister(req.query || {});
+      res.json({ success: true, chemicalResultsMigrationPending, ...data });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/chemical-register/print', async (req, res) => {
+    try {
+      const { filters, data } = await loadFilteredChemicalRegister(req.query || {});
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.send(buildChemicalRegisterPrintHtml(data, filters));
+    } catch (err) {
+      if (err?.code === 'MIGRATION_REQUIRED') {
+        const filters = {
+          subcenter: sanitizeText(req.query?.subcenter, 120),
+          fromDate: sanitizeText(req.query?.fromDate, 10),
+          toDate: sanitizeText(req.query?.toDate, 10),
+          category: sanitizeText(req.query?.category, 20),
+          search: sanitizeText(req.query?.search, 120)
+        };
+        const html = buildChemicalRegisterPrintHtml({ batches: [], summary: {} }, filters).replace(
+          'निवडलेल्या फिल्टरनुसार कोणतीही रासायनिक नमुना नोंद उपलब्ध नाही.',
+          'कोरा शासकीय नोंदवही नमुना (डेटाबेस सेटअप प्रलंबित) — Supabase migrations (0003–0005) लागू केल्यानंतर सर्व रासायनिक नमुने येथे आपोआप दिसतील.'
+        );
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.send(html);
+      }
+      return res.status(err?.statusCode || 500).send(`<h3>${escapeHtml(err.message)}</h3>`);
+    }
+  });
+
+  function buildChemicalRegisterWorkbookBuffer(data, baseOrigin, pendingMigration = false) {
+    const wb = XLSX.utils.book_new();
+    const sheetRows = [];
+    sheetRows.push(['महाराष्ट्र शासन • सार्वजनिक आरोग्य विभाग — प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर']);
+    sheetRows.push(['रासायनिक पाणी नमुना पाठवणी व तपासणी नोंदवही (BIS 10500 : 2012)']);
+    sheetRows.push(pendingMigration ? ['टीप: कोरा शासकीय नोंदवही नमुना — Supabase migrations (0003–0005) लागू केल्यानंतर सर्व नमुने आपोआप येतील.'] : []);
+    sheetRows.push([
+      'बॅच क्र.',
+      'पाठवणी दिनांक',
+      'अ.क्र.',
+      'नमुना ID',
+      'रासायनिक ID (-CHEM)',
+      'उपकेंद्र',
+      'गाव',
+      'जलस्त्रोत नाव',
+      'स्त्रोत प्रकार',
+      'संकलन दिनांक',
+      'प्रयोगशाळा',
+      'अहवाल संदर्भ क्र.',
+      'अहवाल दिनांक',
+      'दिसणे (Appearance)',
+      'वास (Odour)',
+      'गढूळपणा (NTU)',
+      'pH',
+      'क्लोराईड (Cl)',
+      'नायट्रेट (NO3)',
+      'एकूण जडत्व (Hardness)',
+      'अल्कता (Alkalinity)',
+      'TDS',
+      'लोह (Fe)',
+      'फ्लोराईड (F)',
+      'श्रेणी / निष्कर्ष',
+      'शेरा',
+      'अपलोड अहवाल फाईल',
+      'अहवाल लिंक (Private Proxy)'
+    ]);
+
+    const linkRowIndexes = [];
+    (data?.batches || []).forEach((b) => {
+      b.rows.forEach((r) => {
+        const reportUrl = r.reportViewPath ? `${baseOrigin}${r.reportViewPath}` : '';
+        const rowIdx = sheetRows.length;
+        if (reportUrl) linkRowIndexes.push({ rowIdx, url: reportUrl, label: r.reportFileName || 'View Report' });
+        sheetRows.push([
+          safeExcelCell(b.batchCode),
+          safeExcelCell(b.batchDateDisplay),
+          r.srNo,
+          safeExcelCell(r.sampleId),
+          safeExcelCell(r.examinationId),
+          safeExcelCell(r.subcenterName),
+          safeExcelCell(r.village),
+          safeExcelCell(r.waterSourceName),
+          safeExcelCell(r.waterSourceType),
+          safeExcelCell(r.collectionDate),
+          safeExcelCell(r.labName),
+          safeExcelCell(r.labRefNo),
+          safeExcelCell(r.reportDate),
+          safeExcelCell(r.physicalAppearance),
+          safeExcelCell(r.odour),
+          safeExcelCell(r.turbidity),
+          safeExcelCell(r.ph),
+          safeExcelCell(r.chlorides),
+          safeExcelCell(r.nitrates),
+          safeExcelCell(r.totalHardness),
+          safeExcelCell(r.alkalinity),
+          safeExcelCell(r.tds),
+          safeExcelCell(r.iron),
+          safeExcelCell(r.fluoride),
+          safeExcelCell(r.categoryLabel),
+          safeExcelCell(r.remarksText),
+          safeExcelCell(r.reportFileName),
+          safeExcelCell(reportUrl)
+        ]);
+      });
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+    ws['!cols'] = [
+      { wch: 15 }, { wch: 15 }, { wch: 6 }, { wch: 14 }, { wch: 19 },
+      { wch: 14 }, { wch: 14 }, { wch: 24 }, { wch: 16 }, { wch: 12 },
+      { wch: 30 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 },
+      { wch: 11 }, { wch: 8 }, { wch: 11 }, { wch: 11 }, { wch: 12 },
+      { wch: 12 }, { wch: 9 }, { wch: 9 }, { wch: 10 }, { wch: 28 },
+      { wch: 28 }, { wch: 22 }, { wch: 36 }
+    ];
+    ws['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 27 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 27 } },
+      ...(pendingMigration ? [{ s: { r: 2, c: 0 }, e: { r: 2, c: 27 } }] : [])
+    ];
+    linkRowIndexes.forEach(({ rowIdx, url }) => {
+      const cellRef = XLSX.utils.encode_cell({ r: rowIdx, c: 27 });
+      if (ws[cellRef] && /^https?:\/\//i.test(url)) {
+        ws[cellRef].l = { Target: url, Tooltip: 'Open private laboratory report' };
+      }
+    });
+    XLSX.utils.book_append_sheet(wb, ws, 'Chemical_Register');
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  router.get('/chemical-register.xlsx', async (req, res) => {
+    const baseOrigin = `${req.protocol}://${req.get('host')}`;
+    try {
+      const { data } = await loadFilteredChemicalRegister(req.query || {});
+      const buf = buildChemicalRegisterWorkbookBuffer(data, baseOrigin, false);
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename="Chemical_Water_Register_PHC_Bhada.xlsx"');
+      return res.send(buf);
+    } catch (err) {
+      if (err?.code === 'MIGRATION_REQUIRED') {
+        const buf = buildChemicalRegisterWorkbookBuffer({ batches: [] }, baseOrigin, true);
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', 'attachment; filename="Chemical_Water_Register_PHC_Bhada_Template.xlsx"');
+        return res.send(buf);
+      }
+      return sendError(res, err);
     }
   });
 
