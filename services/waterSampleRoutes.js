@@ -26,6 +26,12 @@ import {
   validateWaterReportFile
 } from './waterSampleWorkflow.js';
 import {
+  BIS_CHEMICAL_PARAMETERS,
+  buildChemicalReportHtml,
+  evaluateChemicalReport,
+  normalizeChemicalReportInput
+} from './waterSampleChemical.js';
+import {
   WATER_SAMPLE_DRIVE_FOLDER,
   deleteWaterSampleReportFromDrive,
   downloadWaterSampleReportFromDrive,
@@ -41,6 +47,7 @@ import {
   fetchReadOnlySubcenters,
   fetchReadOnlyWaterSources,
   getActiveReportByExaminationId,
+  getChemicalResultByExamId,
   getExaminationById,
   getExaminationsByIds,
   getReportByDriveFileId,
@@ -49,12 +56,14 @@ import {
   insertWorkflowReportMetadata,
   insertWorkflowSamples,
   listActivityLog,
+  listChemicalResults,
   listExaminations,
   listWorkflowReports,
   listWorkflowSamples,
   markReportDeleted,
   updateExamination,
-  updateWorkflowSample
+  updateWorkflowSample,
+  upsertChemicalResult
 } from './waterSampleSupabase.js';
 
 function timingSafeCompare(a, b) {
@@ -773,6 +782,193 @@ export function createWaterSampleRouter() {
       res.json({ success: true, report: updatedMeta, sample: updatedSample });
     } catch (err) {
       sendError(res, err);
+    }
+  });
+
+  // --- Structured Chemical Examination Report (DPHL Latur / BIS 10500:2012) ---
+  router.get('/chemical-parameters', (_req, res) => {
+    res.json({ success: true, parameters: BIS_CHEMICAL_PARAMETERS });
+  });
+
+  // Pure stateless live preview & HTML renderer (works even before DB migration)
+  router.post('/chemical-report/preview-evaluation', (req, res) => {
+    try {
+      const rawReport = req.body?.report || req.body || {};
+      const normalized = normalizeChemicalReportInput(rawReport);
+      const html = req.body?.includeHtml
+        ? buildChemicalReportHtml(req.body?.sample || {}, req.body?.examination || {}, rawReport)
+        : undefined;
+      res.json({
+        success: true,
+        evaluation: normalized.evaluation,
+        remarkCategory: normalized.remarkCategory,
+        chemicalResult: normalized.chemicalResult,
+        remarksText: normalized.remarksText,
+        html
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/chemical-reports', async (_req, res) => {
+    try {
+      const reports = await listChemicalResults();
+      res.json({ success: true, reports });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/examinations/:examId/chemical-report', async (req, res) => {
+    try {
+      const examId = req.params.examId;
+      if (!isValidExaminationId(examId)) return res.status(400).json({ success: false, error: 'Invalid Examination ID.' });
+      const exam = await getExaminationById(examId);
+      if (!exam) return res.status(404).json({ success: false, error: 'Examination not found.' });
+      if (exam.examination_type !== EXAMINATION_TYPES.CHEMICAL) {
+        return res.status(400).json({ success: false, error: 'Chemical report entry applies only to Chemical (-CHEM) examinations.' });
+      }
+      const result = await getChemicalResultByExamId(examId);
+      res.json({ success: true, examination: exam, chemicalReport: result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.post('/examinations/:examId/chemical-report', async (req, res) => {
+    try {
+      const examId = req.params.examId;
+      if (!isValidExaminationId(examId)) return res.status(400).json({ success: false, error: 'Invalid Examination ID.' });
+      const exam = await getExaminationById(examId);
+      if (!exam) return res.status(404).json({ success: false, error: 'Examination not found.' });
+      if (exam.examination_type !== EXAMINATION_TYPES.CHEMICAL) {
+        return res.status(400).json({ success: false, error: 'Chemical report entry applies only to Chemical (-CHEM) examinations.' });
+      }
+
+      const norm = normalizeChemicalReportInput(req.body || {});
+      const actor = getActor(req);
+
+      const saved = await upsertChemicalResult({
+        sample_id: exam.sample_id,
+        examination_id: exam.examination_id,
+        sample_label: norm.sampleLabel,
+        lab_name: norm.labName,
+        lab_phone: norm.labPhone,
+        lab_email: norm.labEmail,
+        lab_ref_no: norm.labRefNo,
+        report_date: isValidIsoDate(norm.reportDate) ? norm.reportDate : null,
+        date_of_receipt: isValidIsoDate(norm.dateOfReceipt) ? norm.dateOfReceipt : null,
+        date_of_examination: norm.dateOfExamination,
+        forwarded_to: norm.forwardedTo,
+        letter_ref_no: norm.letterRefNo,
+        letter_date: isValidIsoDate(norm.letterDate) ? norm.letterDate : null,
+        fee_rs: norm.feeRs,
+        receipt_no_date: norm.receiptNoDate,
+        signatory_title: norm.signatoryTitle,
+        physical_appearance: norm.values.physicalAppearance,
+        odour: norm.values.odour,
+        turbidity: norm.values.turbidity,
+        ph: norm.values.ph,
+        chlorides: norm.values.chlorides,
+        nitrates: norm.values.nitrates,
+        total_hardness: norm.values.totalHardness,
+        alkalinity: norm.values.alkalinity,
+        tds: norm.values.tds,
+        iron: norm.values.iron,
+        fluoride: norm.values.fluoride,
+        other_tests: norm.values.otherTests,
+        remark_category: norm.remarkCategory,
+        chemical_result: norm.chemicalResult,
+        parameters_above_desirable: norm.evaluation.parametersAboveDesirable,
+        parameters_exceeding_permissible: norm.evaluation.parametersExceedingPermissible,
+        remarks_text: norm.remarksText,
+        recorded_by: actor
+      });
+
+      // Advance Chemical exam to Report Received if not yet Uploaded/Completed
+      let updatedExam = exam;
+      if (['Pending', 'Form Generated', 'Sticker Printed', 'Sent to Laboratory'].includes(exam.status)) {
+        updatedExam = await updateExamination(examId, {
+          status: 'Report Received',
+          report_received_at: exam.report_received_at || new Date().toISOString(),
+          report_received_by: exam.report_received_by || actor
+        });
+      }
+
+      const updatedSample = await syncOverallSampleStatus(exam.sample_id, actor);
+      await appendActivityLog({
+        sampleId: exam.sample_id,
+        examinationId: exam.examination_id,
+        examinationType: EXAMINATION_TYPES.CHEMICAL,
+        statusFrom: exam.status,
+        statusTo: updatedExam.status,
+        action: 'CHEMICAL_RESULT_RECORDED',
+        details: `Recorded DPHL chemical report (${norm.labRefNo || 'No ref'}) — Category ${norm.remarkCategory}: ${norm.chemicalResult}.`,
+        metadata: {
+          remarkCategory: norm.remarkCategory,
+          chemicalResult: norm.chemicalResult,
+          aboveDesirable: norm.evaluation.parametersAboveDesirable,
+          exceedingPermissible: norm.evaluation.parametersExceedingPermissible
+        },
+        actor
+      });
+
+      res.json({
+        success: true,
+        message: `Chemical examination report saved (${norm.chemicalResult}, Category ${norm.remarkCategory}).`,
+        chemicalReport: saved,
+        examination: updatedExam,
+        sample: updatedSample
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/examinations/:examId/chemical-report/print', async (req, res) => {
+    try {
+      const examId = req.params.examId;
+      if (!isValidExaminationId(examId)) return res.status(400).send('<h3>Invalid Examination ID.</h3>');
+      const exam = await getExaminationById(examId);
+      if (!exam) return res.status(404).send('<h3>Examination not found.</h3>');
+      const sample = await getWorkflowSampleById(exam.sample_id);
+      if (!sample) return res.status(404).send('<h3>Parent sample not found.</h3>');
+      const saved = await getChemicalResultByExamId(examId);
+      const reportPayload = saved ? {
+        labName: saved.lab_name,
+        labPhone: saved.lab_phone,
+        labEmail: saved.lab_email,
+        labRefNo: saved.lab_ref_no,
+        reportDate: saved.report_date,
+        dateOfReceipt: saved.date_of_receipt,
+        dateOfExamination: saved.date_of_examination,
+        forwardedTo: saved.forwarded_to,
+        letterRefNo: saved.letter_ref_no,
+        letterDate: saved.letter_date,
+        feeRs: saved.fee_rs,
+        receiptNoDate: saved.receipt_no_date,
+        signatoryTitle: saved.signatory_title,
+        sampleLabel: saved.sample_label,
+        physicalAppearance: saved.physical_appearance,
+        odour: saved.odour,
+        turbidity: saved.turbidity,
+        ph: saved.ph,
+        chlorides: saved.chlorides,
+        nitrates: saved.nitrates,
+        totalHardness: saved.total_hardness,
+        alkalinity: saved.alkalinity,
+        tds: saved.tds,
+        iron: saved.iron,
+        fluoride: saved.fluoride,
+        otherTests: saved.other_tests,
+        remarkCategory: saved.remark_category,
+        remarksText: saved.remarks_text
+      } : {};
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.send(buildChemicalReportHtml(sample, exam, reportPayload));
+    } catch (err) {
+      return res.status(err?.statusCode || 500).send(`<h3>${escapeHtml(err.message)}</h3>`);
     }
   });
 

@@ -438,6 +438,15 @@ app.get('/supabase/migrations/0004_dual_water_testing.sql', (req, res) => {
   return res.status(404).send('Dual testing migration SQL not found');
 });
 
+app.get('/supabase/migrations/0005_chemical_lab_results.sql', (req, res) => {
+  const sqlPath = path.join(__dirname, 'supabase', 'migrations', '0005_chemical_lab_results.sql');
+  if (fs.existsSync(sqlPath)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.sendFile(sqlPath);
+  }
+  return res.status(404).send('Chemical results migration SQL not found');
+});
+
 // Mount completely independent Water Sample Workflow API
 app.use('/api/water-samples', createWaterSampleRouter());
 

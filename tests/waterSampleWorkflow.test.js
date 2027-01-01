@@ -30,6 +30,14 @@ import {
   deleteWaterSampleReportFromDrive
 } from '../services/waterSampleDrive.js';
 
+import {
+  BIS_CHEMICAL_PARAMETERS,
+  buildChemicalReportHtml,
+  evaluateChemicalParameter,
+  evaluateChemicalReport,
+  normalizeChemicalReportInput
+} from '../services/waterSampleChemical.js';
+
 test('defines mandatory Bacteriological & Chemical examination types and all 7 statuses', () => {
   assert.equal(EXAMINATION_TYPES.BACTERIOLOGICAL, 'Bacteriological');
   assert.equal(EXAMINATION_TYPES.CHEMICAL, 'Chemical');
@@ -253,3 +261,125 @@ test('routes BIO and CHEM uploads to separate Drive folders via token-authentica
   assert.equal(calls.length, 6);
   assert.ok(calls.every((c) => c.token === 'test-secret'));
 });
+
+test('evaluates attached DPHL Latur Jamphal Z.P. School Borewell values against BIS 10500:2012', () => {
+  assert.equal(BIS_CHEMICAL_PARAMETERS.length, 12);
+
+  const jamphalValues = {
+    physicalAppearance: 'Clear',
+    odour: 'Agreeable',
+    turbidity: 1.10,
+    ph: 7.6,
+    chlorides: 419.86,
+    nitrates: 17.08,
+    totalHardness: 524,
+    alkalinity: 284,
+    tds: 980,
+    iron: 0.126,
+    fluoride: 0.342,
+    otherTests: ''
+  };
+
+  const result = evaluateChemicalReport(jamphalValues);
+  assert.equal(result.remarkCategory, 'B');
+  assert.equal(result.chemicalResult, 'Potable (Above Desirable)');
+  assert.deepEqual(result.parametersAboveDesirable, [
+    'Turbidity',
+    'Chlorides',
+    'Total Hardness',
+    'Alkalinity',
+    'TDS'
+  ]);
+  assert.deepEqual(result.parametersExceedingPermissible, []);
+  assert.equal(result.evaluations.ph.status, 'within_desirable');
+  assert.equal(result.evaluations.nitrates.status, 'within_desirable');
+  assert.equal(result.evaluations.iron.status, 'within_desirable');
+  assert.equal(result.evaluations.fluoride.status, 'within_desirable');
+});
+
+test('classifies Category A (Potable) and Category C (Non-Potable) triggers correctly', () => {
+  const potable = evaluateChemicalReport({
+    physicalAppearance: 'Clear',
+    odour: 'Agreeable',
+    turbidity: 0.5,
+    ph: 7.2,
+    chlorides: 100,
+    nitrates: 12,
+    totalHardness: 120,
+    alkalinity: 110,
+    tds: 280,
+    iron: 0.1,
+    fluoride: 0.5
+  });
+  assert.equal(potable.remarkCategory, 'A');
+  assert.equal(potable.chemicalResult, 'Potable');
+
+  // No-relaxation & permissible-limit breaches must trigger Category C
+  assert.equal(evaluateChemicalParameter('ph', 6.2).status, 'exceeds_permissible');
+  assert.equal(evaluateChemicalParameter('ph', 8.9).status, 'exceeds_permissible');
+  assert.equal(evaluateChemicalParameter('nitrates', 45.1).status, 'exceeds_permissible');
+  assert.equal(evaluateChemicalParameter('iron', 0.31).status, 'exceeds_permissible');
+  assert.equal(evaluateChemicalParameter('fluoride', 1.55).status, 'exceeds_permissible');
+  assert.equal(evaluateChemicalParameter('tds', 2100).status, 'exceeds_permissible');
+  assert.equal(evaluateChemicalParameter('odour', 'Unagreeable').status, 'exceeds_permissible');
+
+  const nonPotable = evaluateChemicalReport({
+    ph: 6.2,
+    nitrates: 55,
+    tds: 2100
+  });
+  assert.equal(nonPotable.remarkCategory, 'C');
+  assert.equal(nonPotable.chemicalResult, 'Non-Potable');
+  assert.ok(nonPotable.parametersExceedingPermissible.includes('pH Value'));
+  assert.ok(nonPotable.parametersExceedingPermissible.includes('Nitrates'));
+  assert.ok(nonPotable.parametersExceedingPermissible.includes('TDS'));
+
+  const pending = evaluateChemicalReport({});
+  assert.equal(pending.chemicalResult, 'Pending');
+});
+
+test('normalizes inputs safely and renders XSS-escaped 2-page DPHL Latur HTML report', () => {
+  const norm = normalizeChemicalReportInput({
+    labRefNo: 'DPHL/WG/68/3289/2026',
+    reportDate: '2026-10-28',
+    sampleLabel: '<script>alert(1)</script> Jamphal',
+    turbidity: 'bad-num',
+    chlorides: '419.86',
+    remarkCategory: 'A'
+  });
+  assert.equal(norm.values.turbidity, null);
+  assert.equal(norm.values.chlorides, 419.86);
+  assert.equal(norm.remarkCategory, 'A');
+  assert.equal(norm.chemicalResult, 'Potable');
+
+  const html = buildChemicalReportHtml(
+    { sample_id: 'WS-2026-001', collection_date: '2026-10-21', village: 'जामफळ' },
+    { examination_id: 'WS-2026-001-CHEM', examination_type: 'Chemical' },
+    {
+      labRefNo: 'DPHL/WG/68/3289/2026',
+      reportDate: '2026-10-28',
+      dateOfReceipt: '2026-10-21',
+      dateOfExamination: '21/10/2026 onwards',
+      sampleLabel: '<script>alert(1)</script> Jamphal Z.P. शाळा',
+      physicalAppearance: 'Clear',
+      odour: 'Agreeable',
+      turbidity: 1.10,
+      ph: 7.6,
+      chlorides: 419.86,
+      nitrates: 17.08,
+      totalHardness: 524,
+      alkalinity: 284,
+      tds: 980,
+      iron: 0.126,
+      fluoride: 0.342
+    }
+  );
+  assert.ok(html.includes('BIS Specification 10500 : 2012'));
+  assert.ok(html.includes('DPHL/WG/68/3289/2026'));
+  assert.ok(html.includes('Chief Bacteriologist'));
+  assert.ok(html.includes('REMARKS'));
+  assert.ok(html.includes('WS-2026-001-CHEM'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+});
+

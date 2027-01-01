@@ -20,6 +20,8 @@ export const WATER_SAMPLE_TABLES = Object.freeze({
   activityLog: 'water_sample_activity_log'
 });
 
+export const CHEMICAL_RESULTS_TABLE = 'water_sample_chemical_results';
+
 const READ_ONLY_SUBCENTER_TABLES = ['NVBDCP_Subcenters', 'subcenter_master'];
 const READ_ONLY_WATER_SOURCE_TABLES = ['NWBDCP_WaterSources', 'nwbdcp_water_sources'];
 
@@ -107,13 +109,19 @@ export async function checkWaterSampleMigrationStatus() {
       };
     }
   }
+  const chemCheck = await client.from(CHEMICAL_RESULTS_TABLE).select('id').limit(1);
+  const chemicalTableReady = !chemCheck.error;
+  if (chemCheck.error && isTableMissingError(chemCheck.error)) {
+    missingTables.push(CHEMICAL_RESULTS_TABLE);
+  }
   return {
     supabaseConfigured: true,
-    migrationApplied: missingTables.length === 0,
+    migrationApplied: missingTables.filter((t) => t !== CHEMICAL_RESULTS_TABLE).length === 0,
+    chemicalTableReady,
     missingTables,
     message: missingTables.length === 0
-      ? 'All Dual Water Testing tables are ready.'
-      : `Run 0003_water_sample_workflow.sql & 0004_dual_water_testing.sql to create: ${missingTables.join(', ')}`
+      ? 'All Dual Water Testing & Chemical Results tables are ready.'
+      : `Run pending SQL migrations (0003/0004/0005) to create: ${missingTables.join(', ')}`
   };
 }
 
@@ -369,4 +377,37 @@ export async function listActivityLog({ sampleId = '', examinationId = '', limit
   const { data, error } = await query;
   if (error) throw wrapDbError(error, WATER_SAMPLE_TABLES.activityLog);
   return data || [];
+}
+
+// --- Structured Chemical Lab Results (BIS 10500:2012 / DPHL Latur) ---
+export async function getChemicalResultByExamId(examinationId) {
+  const client = getWaterSampleSupabaseClient();
+  const { data, error } = await client
+    .from(CHEMICAL_RESULTS_TABLE)
+    .select('*')
+    .eq('examination_id', String(examinationId || '').trim())
+    .maybeSingle();
+  if (error) throw wrapDbError(error, CHEMICAL_RESULTS_TABLE);
+  return data || null;
+}
+
+export async function listChemicalResults() {
+  const client = getWaterSampleSupabaseClient();
+  const { data, error } = await client
+    .from(CHEMICAL_RESULTS_TABLE)
+    .select('*')
+    .order('updated_at', { ascending: false });
+  if (error) throw wrapDbError(error, CHEMICAL_RESULTS_TABLE);
+  return data || [];
+}
+
+export async function upsertChemicalResult(record) {
+  const client = getWaterSampleSupabaseClient();
+  const { data, error } = await client
+    .from(CHEMICAL_RESULTS_TABLE)
+    .upsert({ ...record, updated_at: new Date().toISOString() }, { onConflict: 'examination_id' })
+    .select('*')
+    .single();
+  if (error) throw wrapDbError(error, CHEMICAL_RESULTS_TABLE);
+  return data;
 }

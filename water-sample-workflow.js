@@ -146,15 +146,18 @@
     state.activeMainTab = tabName;
     document.querySelectorAll('.main-tab-btn').forEach((btn) => {
       const active = btn.getAttribute('data-main-tab') === tabName;
+      const isChem = btn.getAttribute('data-main-tab') === 'chemical';
       btn.className = active
-        ? 'main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-800 text-white cursor-pointer'
-        : 'main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer';
+        ? `main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg ${isChem ? 'bg-chem-700' : 'bg-tealphc-800'} text-white cursor-pointer`
+        : `main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border ${isChem ? 'border-amber-300 text-chem-800 hover:bg-amber-50' : 'border-slate-300 text-slate-700 hover:bg-slate-50'} cursor-pointer`;
     });
     $('tabWorkflow').classList.toggle('hidden', tabName !== 'workflow');
+    $('tabChemical').classList.toggle('hidden', tabName !== 'chemical');
     $('tabDashboard').classList.toggle('hidden', tabName !== 'dashboard');
     $('tabHistory').classList.toggle('hidden', tabName !== 'history');
     if (tabName === 'dashboard') loadDashboard();
     if (tabName === 'history') loadActivityHistory();
+    if (tabName === 'chemical') syncChemicalExamSelect();
   }
 
   function goToStep(stepNum) {
@@ -234,6 +237,29 @@
       }
     });
     updateStep7FolderHint();
+    syncChemicalExamSelect();
+  }
+
+  function syncChemicalExamSelect() {
+    const sel = $('chemExamSelect');
+    if (!sel) return;
+    const prev = sel.value;
+    const chemExams = state.examinations.filter((e) => e.examination_type === 'Chemical');
+    sel.innerHTML = '';
+    if (chemExams.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '-- No -CHEM exams registered yet (preview mode ready) --';
+      sel.appendChild(opt);
+      return;
+    }
+    chemExams.forEach((e) => {
+      const opt = document.createElement('option');
+      opt.value = e.examination_id;
+      opt.textContent = `${e.examination_id} — ${e.status}`;
+      sel.appendChild(opt);
+    });
+    if (prev && chemExams.some((e) => e.examination_id === prev)) sel.value = prev;
   }
 
   function updateStep7FolderHint() {
@@ -577,12 +603,14 @@
     }
   }
 
-  function openModal({ title, downloadUrl = '', copyText = '', bodyEl }) {
+  function openModal({ title, downloadUrl = '', copyText = '', printable = false, bodyEl }) {
     $('previewModalTitle').textContent = title;
     const dl = $('previewModalDownload');
     if (downloadUrl) { dl.href = downloadUrl; dl.classList.remove('hidden'); } else dl.classList.add('hidden');
     state.lastCopyText = copyText || '';
     $('previewModalCopy').classList.toggle('hidden', !copyText);
+    const pr = $('previewModalPrint');
+    if (pr) pr.classList.toggle('hidden', !printable);
     const body = $('previewModalBody');
     body.innerHTML = '';
     body.appendChild(bodyEl);
@@ -647,6 +675,7 @@
     $('clearSelectedSampleBtn').addEventListener('click', () => setActiveSample(''));
     $('viewSql0003Btn').addEventListener('click', () => openTextDocModal('0003_water_sample_workflow.sql', '/supabase/migrations/0003_water_sample_workflow.sql'));
     $('viewSql0004Btn').addEventListener('click', () => openTextDocModal('0004_dual_water_testing.sql', '/supabase/migrations/0004_dual_water_testing.sql'));
+    $('viewSql0005Btn').addEventListener('click', () => openTextDocModal('0005_chemical_lab_results.sql', '/supabase/migrations/0005_chemical_lab_results.sql'));
     $('viewGasCodeBtn').addEventListener('click', () => openTextDocModal('water-sample-workflow-apps-script.gs', '/docs/water-sample-workflow-apps-script.gs'));
     $('previewModalClose').addEventListener('click', closeModal);
     $('previewModal').addEventListener('click', (e) => { if (e.target === $('previewModal')) closeModal(); });
@@ -654,6 +683,16 @@
       try { await navigator.clipboard.writeText(state.lastCopyText); showToast('Copied to clipboard.', 'success'); }
       catch { showToast('Copy failed. Please copy manually.', 'warning'); }
     });
+    const printModalBtn = $('previewModalPrint');
+    if (printModalBtn) {
+      printModalBtn.addEventListener('click', () => {
+        const frame = $('previewModalBody')?.querySelector('iframe');
+        if (frame && frame.contentWindow) {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        }
+      });
+    }
 
     // Step 1 & 2
     $('step1SubcenterSelect').addEventListener('change', async () => {
@@ -838,6 +877,197 @@
       loadDashboard();
     });
     $('refreshHistoryBtn').addEventListener('click', loadActivityHistory);
+    bindChemicalReportEvents();
+  }
+
+  let chemParams = [];
+  let chemEvalTimer = null;
+
+  async function initChemicalParamsTable() {
+    try {
+      const res = await apiFetch('/chemical-parameters');
+      chemParams = res.parameters || [];
+    } catch {
+      chemParams = [];
+    }
+    const tbody = $('chemParamsBody');
+    if (!tbody) return;
+    tbody.innerHTML = chemParams.map((p) => {
+      const inputHtml = p.type === 'number'
+        ? `<input type="number" step="${escapeHtml(p.step || 'any')}" min="0" ${p.max ? `max="${p.max}"` : ''} data-chem-key="${escapeHtml(p.key)}" class="chem-input w-full text-xs border border-slate-300 rounded px-2 py-1.5 font-mono" placeholder="${escapeHtml(p.unit || '')}">`
+        : `<input type="text" data-chem-key="${escapeHtml(p.key)}" ${p.defaultOptions ? `list="chemList_${escapeHtml(p.key)}"` : ''} class="chem-input w-full text-xs border border-slate-300 rounded px-2 py-1.5" placeholder="${p.key === 'otherTests' ? 'Optional' : 'Enter value'}">${
+            p.defaultOptions ? `<datalist id="chemList_${escapeHtml(p.key)}">${p.defaultOptions.map((o) => `<option value="${escapeHtml(o)}"></option>`).join('')}</datalist>` : ''
+          }`;
+      return `<tr class="hover:bg-slate-50">
+        <td class="px-3 py-2 text-center font-semibold text-slate-600">${p.srNo}.</td>
+        <td class="px-3 py-2 font-medium text-slate-900">${escapeHtml(p.label)} ${p.unit ? `<span class="text-[10px] text-slate-500">(${escapeHtml(p.unit)})</span>` : ''}</td>
+        <td class="px-3 py-2">${inputHtml}</td>
+        <td class="px-3 py-2 text-center text-slate-600">${escapeHtml(p.desirableLabel)}</td>
+        <td class="px-3 py-2 text-center text-slate-600">${escapeHtml(p.permissibleLabel)}</td>
+        <td class="px-3 py-2 text-center"><span id="chemStatus_${escapeHtml(p.key)}" class="inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold bg-slate-100 text-slate-500 border-slate-200">—</span></td>
+      </tr>`;
+    }).join('');
+    tbody.querySelectorAll('.chem-input').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        clearTimeout(chemEvalTimer);
+        chemEvalTimer = setTimeout(evaluateChemicalFormLive, 180);
+      });
+    });
+  }
+
+  function readChemicalFormPayload() {
+    const payload = {
+      sampleLabel: $('chemSampleLabel').value.trim(),
+      labName: $('chemLabName').value.trim(),
+      labPhone: $('chemLabPhone').value.trim(),
+      labRefNo: $('chemLabRefNo').value.trim(),
+      reportDate: $('chemReportDate').value,
+      dateOfReceipt: $('chemDateReceipt').value,
+      dateOfExamination: $('chemDateExam').value.trim(),
+      forwardedTo: $('chemForwardedTo').value.trim(),
+      feeRs: $('chemFeeRs').value.trim(),
+      remarksText: $('chemRemarksText').value.trim()
+    };
+    const cat = $('chemRemarkCategory').value;
+    if (cat === 'A' || cat === 'B' || cat === 'C') payload.remarkCategory = cat;
+    document.querySelectorAll('.chem-input').forEach((inp) => {
+      payload[inp.getAttribute('data-chem-key')] = inp.value;
+    });
+    return payload;
+  }
+
+  function applyChemBadge(el, statusObj) {
+    if (!el || !statusObj) return;
+    const styles = {
+      within_desirable: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      above_desirable: 'bg-amber-50 text-amber-800 border-amber-200',
+      exceeds_permissible: 'bg-red-50 text-red-800 border-red-200',
+      not_provided: 'bg-slate-100 text-slate-500 border-slate-200'
+    };
+    el.className = `inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold whitespace-nowrap ${styles[statusObj.status] || styles.not_provided}`;
+    el.textContent = statusObj.status === 'not_provided' ? '—' : statusObj.label;
+  }
+
+  async function evaluateChemicalFormLive(forceOverwriteRemarks = false) {
+    const payload = readChemicalFormPayload();
+    if ($('chemRemarkCategory').value === 'AUTO') delete payload.remarkCategory;
+    try {
+      const res = await apiFetch('/chemical-report/preview-evaluation', {
+        method: 'POST',
+        body: JSON.stringify({ report: payload, includeHtml: false })
+      });
+      const evals = res.evaluation?.evaluations || {};
+      Object.keys(evals).forEach((k) => applyChemBadge($(`chemStatus_${k}`), evals[k]));
+      const sum = $('chemResultSummary');
+      const color = res.remarkCategory === 'C'
+        ? 'bg-red-50 text-red-800 border-red-300'
+        : res.remarkCategory === 'B'
+          ? 'bg-amber-50 text-chem-800 border-amber-300'
+          : 'bg-emerald-50 text-emerald-800 border-emerald-300';
+      sum.className = `inline-flex items-center px-3 py-1.5 rounded-lg border text-xs font-bold ${res.chemicalResult === 'Pending' ? 'bg-white text-slate-700 border-slate-300' : color}`;
+      sum.textContent = res.chemicalResult === 'Pending'
+        ? 'Pending'
+        : `Category ${res.remarkCategory} • ${res.chemicalResult}`;
+      if (forceOverwriteRemarks || !$('chemRemarksText').dataset.userEdited) {
+        $('chemRemarksText').value = res.remarksText || '';
+      }
+    } catch {
+      // Quiet fallback if offline
+    }
+  }
+
+  function bindChemicalReportEvents() {
+    $('chemRemarkCategory').addEventListener('change', () => evaluateChemicalFormLive(true));
+    $('chemRemarksText').addEventListener('input', () => { $('chemRemarksText').dataset.userEdited = '1'; });
+
+    $('chemLoadSampleBtn').addEventListener('click', () => {
+      // Exact values from attached DPHL Latur scanned sample (Jamphal Z.P. School Borewell)
+      $('chemSampleLabel').value = 'जामफळ — Z.P. शाळा Borewell';
+      $('chemLabName').value = 'District Public Health Laboratory, Latur';
+      $('chemLabPhone').value = '220905';
+      $('chemLabRefNo').value = 'DPHL/WG/68/3289/2026';
+      $('chemReportDate').value = '2026-10-28';
+      $('chemDateReceipt').value = '2026-10-21';
+      $('chemDateExam').value = '21/10/2026 onwards';
+      $('chemRemarkCategory').value = 'AUTO';
+      delete $('chemRemarksText').dataset.userEdited;
+      const sampleVals = {
+        physicalAppearance: 'Clear',
+        odour: 'Agreeable',
+        turbidity: '1.10',
+        ph: '7.6',
+        chlorides: '419.86',
+        nitrates: '17.08',
+        totalHardness: '524',
+        alkalinity: '284',
+        tds: '980',
+        iron: '0.126',
+        fluoride: '0.342',
+        otherTests: ''
+      };
+      document.querySelectorAll('.chem-input').forEach((inp) => {
+        const k = inp.getAttribute('data-chem-key');
+        inp.value = sampleVals[k] != null ? sampleVals[k] : '';
+      });
+      evaluateChemicalFormLive(true);
+      showToast('Loaded attached DPHL Latur sample values into form (not saved yet).', 'info');
+    });
+
+    $('chemClearBtn').addEventListener('click', () => {
+      document.querySelectorAll('.chem-input').forEach((inp) => { inp.value = ''; });
+      $('chemSampleLabel').value = '';
+      $('chemLabRefNo').value = '';
+      $('chemFeeRs').value = '';
+      $('chemRemarksText').value = '';
+      $('chemRemarkCategory').value = 'AUTO';
+      delete $('chemRemarksText').dataset.userEdited;
+      evaluateChemicalFormLive(true);
+    });
+
+    $('chemPreviewPrintBtn').addEventListener('click', async () => {
+      const payload = readChemicalFormPayload();
+      const examId = $('chemExamSelect').value;
+      const exam = state.examinations.find((e) => e.examination_id === examId) || { examination_id: examId || 'PREVIEW-CHEM', examination_type: 'Chemical' };
+      const sample = state.samples.find((s) => s.sample_id === exam.sample_id) || { sample_id: exam.sample_id || 'PREVIEW', collection_date: $('chemDateReceipt').value || todayIso(), village: payload.sampleLabel };
+      try {
+        const res = await apiFetch('/chemical-report/preview-evaluation', {
+          method: 'POST',
+          body: JSON.stringify({ report: payload, sample, examination: exam, includeHtml: true })
+        });
+        const iframe = document.createElement('iframe');
+        iframe.title = 'DPHL Latur Chemical Report Preview';
+        iframe.className = 'w-full h-[75vh] bg-white rounded border border-slate-200';
+        iframe.srcdoc = res.html || '';
+        openModal({ title: `DPHL Latur Chemical Report — ${exam.examination_id}`, printable: true, bodyEl: iframe });
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('chemSaveBtn').addEventListener('click', async () => {
+      const examId = $('chemExamSelect').value;
+      const fb = $('chemFeedbackBox');
+      if (!examId) {
+        showToast('Register a water sample first (or run migrations 0003–0005) to save against a -CHEM Examination ID.', 'warning');
+        return;
+      }
+      try {
+        const res = await apiFetch(`/examinations/${encodeURIComponent(examId)}/chemical-report`, {
+          method: 'POST',
+          body: JSON.stringify(readChemicalFormPayload())
+        });
+        fb.className = 'border border-emerald-200 bg-emerald-50 text-emerald-900 rounded-lg p-3 text-xs';
+        fb.textContent = res.message;
+        fb.classList.remove('hidden');
+        await loadSamplesAndExams();
+        showToast(res.message, 'success');
+      } catch (err) {
+        fb.className = 'border border-amber-200 bg-amber-50 text-amber-900 rounded-lg p-3 text-xs';
+        fb.textContent = err.message;
+        fb.classList.remove('hidden');
+        showToast(err.message, 'error');
+      }
+    });
   }
 
   async function init() {
@@ -846,6 +1076,7 @@
     $('step6DispatchDate').value = todayIso();
     renderStepper();
     bindEvents();
+    await initChemicalParamsTable();
     await loadStatus();
     await loadSubcenters();
     await loadSamplesAndExams();
