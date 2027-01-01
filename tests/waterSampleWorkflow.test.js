@@ -5,6 +5,7 @@ import {
   EXAMINATION_STATUSES,
   EXAMINATION_TYPES,
   buildDualExaminationRecords,
+  buildSingleExaminationRecord,
   buildExaminationIds,
   buildExaminationLabFormHtml,
   buildExaminationStickersHtml,
@@ -98,6 +99,20 @@ test('enforces independent transitions and strict dual-report completion logic',
   assert.equal(deriveOverallSampleStatus({ status: 'Pending' }, { status: 'Report Uploaded' }, false, true), 'In Progress');
   // BOTH reports uploaded -> Completed!
   assert.equal(deriveOverallSampleStatus({ status: 'Report Uploaded' }, { status: 'Report Uploaded' }, true, true), 'Completed');
+
+  // Independent Chemical-only sample completes as soon as Chemical report is uploaded
+  const chemOnly = buildSingleExaminationRecord('WS-2026-099', 'Chemical', 'PHC Staff');
+  assert.equal(chemOnly.examination_id, 'WS-2026-099-CHEM');
+  assert.equal(chemOnly.examination_type, 'Chemical');
+  assert.equal(deriveOverallSampleStatus(null, { status: 'Pending' }, false, false), 'Pending');
+  assert.equal(deriveOverallSampleStatus(null, { status: 'Sent to Laboratory' }, false, false), 'In Progress');
+  assert.equal(deriveOverallSampleStatus(null, { status: 'Report Uploaded' }, false, true), 'Completed');
+
+  // Independent Bacteriological-only sample completes as soon as BIO report is uploaded
+  const bioOnly = buildSingleExaminationRecord('WS-2026-100', 'Bacteriological', 'PHC Staff');
+  assert.equal(bioOnly.examination_id, 'WS-2026-100-BIO');
+  assert.equal(bioOnly.examination_type, 'Bacteriological');
+  assert.equal(deriveOverallSampleStatus({ status: 'Report Uploaded' }, null, true, false), 'Completed');
 });
 
 test('prevents duplicate water source registration on same date', () => {

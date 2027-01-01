@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NWBDCP Dual Water Testing Workflow — प्रा.आ.केंद्र भादा</title>
-  <meta name="description" content="Independent Dual Water Testing (Bacteriological BIO & Chemical CHEM) Workflow for PHC Bhada using Supabase and private Google Drive storage.">
+  <title>रासायनिक पाणी तपासणी कार्यप्रणाली (Chemical — BIS 10500) — प्रा.आ.केंद्र भादा</title>
+  <meta name="description" content="Independent Chemical Water Testing (BIS 10500) Workflow for PHC Bhada — completely separate from Bacteriological (अणुजीव) testing.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -42,8 +42,8 @@
           </svg>
         </div>
         <div class="min-w-0">
-          <h1 class="text-base sm:text-lg font-bold leading-tight truncate">NWBDCP Dual Water Testing Workflow</h1>
-          <p class="text-xs text-teal-100/90 truncate">प्राथमिक आरोग्य केंद्र, भादा • Mandatory Bacteriological (BIO) &amp; Chemical (CHEM) • NVBDCP Untouched</p>
+          <h1 class="text-base sm:text-lg font-bold leading-tight truncate">रासायनिक पाणी तपासणी कार्यप्रणाली (Chemical — BIS 10500)</h1>
+          <p class="text-xs text-teal-100/90 truncate">प्राथमिक आरोग्य केंद्र, भादा • पूर्णपणे स्वतंत्र रासायनिक तपासणी विभाग (अणुजीव तपासणी वेगळी आहे)</p>
         </div>
       </div>
 
@@ -80,16 +80,16 @@
     <!-- Primary Tabs -->
     <nav class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
       <div class="flex flex-wrap gap-2">
-        <button type="button" data-main-tab="workflow" class="main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-800 text-white cursor-pointer">10-Step Dual Workflow</button>
+        <button type="button" data-main-tab="workflow" class="main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-800 text-white cursor-pointer">रासायनिक नमुना कार्यपद्धती (Step 1–10)</button>
         <button type="button" data-main-tab="chemical" class="main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border border-amber-300 text-chem-800 hover:bg-amber-50 cursor-pointer">Chemical Report (BIS 10500)</button>
         <button type="button" data-main-tab="dashboard" class="main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">Dashboard &amp; Registry</button>
         <button type="button" data-main-tab="history" class="main-tab-btn px-4 py-2 text-sm font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">Activity History</button>
       </div>
-      <div id="selectedSampleBar" class="hidden flex flex-wrap items-center gap-2 text-xs bg-teal-50 border border-teal-200 text-tealphc-800 px-3 py-1.5 rounded-lg">
+      <div id="selectedSampleBar" class="hidden flex flex-wrap items-center gap-2 text-xs bg-amber-50 border border-amber-200 text-chem-800 px-3 py-1.5 rounded-lg">
         <span>Sample:</span>
         <strong id="selectedSampleLabel" class="font-mono"></strong>
-        <span class="text-teal-700">• BIO &amp; CHEM</span>
-        <button id="clearSelectedSampleBtn" type="button" class="ml-1 text-tealphc-700 hover:text-red-700 font-bold cursor-pointer">✕</button>
+        <span class="text-chem-700 font-semibold">• Chemical (-CHEM)</span>
+        <button id="clearSelectedSampleBtn" type="button" class="ml-1 text-chem-700 hover:text-red-700 font-bold cursor-pointer">✕</button>
       </div>
     </nav>
 
@@ -117,7 +117,7 @@
               <option value="">All Statuses</option>
               <option value="Pending">Pending</option>
               <option value="In Progress">In Progress</option>
-              <option value="Completed">Completed (Both Uploaded)</option>
+              <option value="Completed">Completed (Report Uploaded)</option>
             </select>
           </div>
           <div>
@@ -170,7 +170,7 @@
       <!-- Registry Table -->
       <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-bold text-slate-900">Registered Water Samples (Dual BIO &amp; CHEM Status)</h2>
+          <h2 class="text-sm font-bold text-slate-900">Registered Chemical Water Samples (रासायनिक तपासणी नोंदवही)</h2>
           <span id="registryCountLabel" class="text-xs font-semibold text-slate-500">0 records</span>
         </div>
         <div class="overflow-x-auto">
@@ -229,7 +229,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <h2 class="text-base font-bold text-slate-900">Step 2 — Village &amp; Water Source Selection (गाव व जलस्त्रोत निवड)</h2>
-              <p class="text-xs text-slate-600">Subcenter(s): <strong id="step2SubcenterName">—</strong>. Tick villages and select each water source ONCE (BIO &amp; CHEM auto-create).</p>
+              <p class="text-xs text-slate-600">Subcenter(s): <strong id="step2SubcenterName">—</strong>. Tick villages and select water sources for <strong>Chemical (-CHEM)</strong> examination only.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <input id="step2SourceSearch" type="text" placeholder="Search village / source" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 w-48">
@@ -282,11 +282,11 @@
           </div>
         </div>
 
-        <!-- Step 3: Registration (Auto-creates BIO & CHEM) -->
+        <!-- Step 3: Registration (Chemical Only) -->
         <div id="stepPanel3" class="step-panel hidden space-y-4">
           <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-base font-bold text-slate-900">Step 3 — Dual Sample Registration</h2>
-            <p class="text-xs text-slate-600">Creates one common Sample ID (<span class="font-mono font-bold">WS-YYYY-NNN</span>) and automatically generates two independent examination records: <span class="font-mono font-bold text-tealphc-800">-BIO</span> (जैविक तपासणी) and <span class="font-mono font-bold text-chem-800">-CHEM</span> (रासायनिक तपासणी).</p>
+            <h2 class="text-base font-bold text-slate-900">Step 3 — Chemical Sample Registration (रासायनिक नमुना नोंदणी)</h2>
+            <p class="text-xs text-slate-600">Creates a dedicated Chemical Sample ID (<span class="font-mono font-bold">WS-YYYY-NNN</span>) with examination ID <span class="font-mono font-bold text-chem-800">-CHEM</span> only. Bacteriological (अणुजीव तपासणी) is completely separate and is NOT created here.</p>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
@@ -295,47 +295,46 @@
             </div>
             <div class="md:col-span-2">
               <label for="step3Remarks" class="block text-xs font-semibold text-slate-700 mb-1">Remarks (Optional)</label>
-              <input id="step3Remarks" type="text" maxlength="400" placeholder="Field notes shared across both examinations" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+              <input id="step3Remarks" type="text" maxlength="400" placeholder="Field notes for chemical examination" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
             </div>
           </div>
-          <div id="step3PreviewList" class="border border-slate-200 rounded-lg p-3 bg-slate-50 text-xs space-y-1.5">Select sources in Step 2 to preview dual registration.</div>
+          <div id="step3PreviewList" class="border border-slate-200 rounded-lg p-3 bg-slate-50 text-xs space-y-1.5">Select sources in Step 2 to preview Chemical registration.</div>
           <div id="step3ResultBox" class="hidden border rounded-lg p-3 text-xs"></div>
           <div class="flex justify-between pt-2">
             <button type="button" data-go-step="2" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
-            <button id="step3RegisterBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Register Sample(s) + Auto-Create BIO &amp; CHEM</button>
+            <button id="step3RegisterBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-chem-700 hover:bg-chem-800 text-white cursor-pointer">Register Chemical Sample(s) (-CHEM)</button>
           </div>
         </div>
 
-        <!-- Step 4: Separate Test Request Forms -->
+        <!-- Step 4: Chemical Test Request Form -->
         <div id="stepPanel4" class="step-panel hidden space-y-4">
           <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-base font-bold text-slate-900">Step 4 — Separate Test Request Forms (BIO &amp; CHEM)</h2>
-            <p class="text-xs text-slate-600">Preview, download, or print/save PDF separately for Bacteriological and Chemical examinations.</p>
+            <h2 class="text-base font-bold text-slate-900">Step 4 — Chemical Test Request Form (रासायनिक पाठवणी पत्र)</h2>
+            <p class="text-xs text-slate-600">Preview, download, or print/save PDF for the Chemical (-CHEM) examination request letter.</p>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-4 gap-3 items-end">
             <div>
-              <label for="step4SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Common Sample ID</label>
+              <label for="step4SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Sample ID</label>
               <select id="step4SampleSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
             </div>
             <div>
               <label for="step4ExamType" class="block text-xs font-semibold text-slate-700 mb-1">Examination Type</label>
-              <select id="step4ExamType" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white font-semibold">
-                <option value="Bacteriological">Bacteriological (-BIO • जैविक तपासणी)</option>
-                <option value="Chemical">Chemical (-CHEM • रासायनिक तपासणी)</option>
+              <select id="step4ExamType" class="w-full text-sm border border-amber-300 rounded-lg px-3 py-2 bg-amber-50 text-chem-800 font-semibold">
+                <option value="Chemical" selected>Chemical (-CHEM • रासायनिक तपासणी)</option>
               </select>
             </div>
             <div>
               <label for="step4LabName" class="block text-xs font-semibold text-slate-700 mb-1">Laboratory Name</label>
-              <input id="step4LabName" type="text" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा (DPHL)" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+              <input id="step4LabName" type="text" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
             </div>
             <div class="flex flex-wrap gap-2">
-              <button id="step4PreviewBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Preview &amp; Log</button>
+              <button id="step4PreviewBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg bg-chem-700 hover:bg-chem-800 text-white cursor-pointer">Preview &amp; Log</button>
               <button id="step4PrintBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">Print / PDF</button>
               <button id="step4DownloadBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">Download</button>
             </div>
           </div>
           <div class="border border-slate-200 rounded-lg overflow-hidden bg-slate-100 h-[440px]">
-            <iframe id="step4FormFrame" title="Examination Request Form Preview" class="w-full h-full bg-white"></iframe>
+            <iframe id="step4FormFrame" title="Chemical Request Form Preview" class="w-full h-full bg-white"></iframe>
           </div>
           <div class="flex justify-between pt-2">
             <button type="button" data-go-step="3" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
@@ -343,11 +342,11 @@
           </div>
         </div>
 
-        <!-- Step 5: Separate Examination Stickers -->
+        <!-- Step 5: Chemical Bottle Stickers -->
         <div id="stepPanel5" class="step-panel hidden space-y-4">
           <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-base font-bold text-slate-900">Step 5 — Separate Examination Stickers</h2>
-            <p class="text-xs text-slate-600">Visually distinct stickers: <strong class="text-tealphc-800">Teal = Bacteriological (-BIO)</strong> and <strong class="text-chem-800">Amber = Chemical (-CHEM)</strong>.</p>
+            <h2 class="text-base font-bold text-slate-900">Step 5 — Chemical Bottle Sticker (रासायनिक नमुना स्टिकर)</h2>
+            <p class="text-xs text-slate-600">Printable bottle sticker for <strong class="text-chem-800">Chemical (-CHEM)</strong> examination only.</p>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-3">
@@ -356,21 +355,19 @@
                 <select id="step5SampleSelect" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-normal"></select>
               </label>
               <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                Stickers:
-                <select id="step5StickerMode" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-normal">
-                  <option value="ALL">Both (-BIO + -CHEM)</option>
-                  <option value="Bacteriological">Bacteriological Only (-BIO)</option>
-                  <option value="Chemical">Chemical Only (-CHEM)</option>
+                Sticker:
+                <select id="step5StickerMode" class="text-sm border border-amber-300 rounded-lg px-3 py-1.5 bg-amber-50 text-chem-800 font-semibold">
+                  <option value="Chemical" selected>Chemical Only (-CHEM)</option>
                 </select>
               </label>
             </div>
             <div class="flex gap-2">
-              <button id="step5PreviewBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Generate &amp; Log Stickers</button>
+              <button id="step5PreviewBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg bg-chem-700 hover:bg-chem-800 text-white cursor-pointer">Generate &amp; Log Sticker</button>
               <button id="step5PrintBtn" type="button" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">Print / Save PDF</button>
             </div>
           </div>
           <div class="border border-slate-200 rounded-lg overflow-hidden bg-slate-100 h-[400px]">
-            <iframe id="step5StickerFrame" title="Examination Bottle Stickers Preview" class="w-full h-full bg-white"></iframe>
+            <iframe id="step5StickerFrame" title="Chemical Bottle Stickers Preview" class="w-full h-full bg-white"></iframe>
           </div>
           <div class="flex justify-between pt-2">
             <button type="button" data-go-step="4" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
@@ -378,15 +375,15 @@
           </div>
         </div>
 
-        <!-- Step 6: Independent Examination Dispatch -->
+        <!-- Step 6: Chemical Laboratory Dispatch -->
         <div id="stepPanel6" class="step-panel hidden space-y-4">
           <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-base font-bold text-slate-900">Step 6 — Independent Laboratory Dispatch</h2>
-            <p class="text-xs text-slate-600">Dispatch Bacteriological and Chemical bottles independently — updating one examination never overwrites the other.</p>
+            <h2 class="text-base font-bold text-slate-900">Step 6 — Chemical Laboratory Dispatch (प्रयोगशाळा पाठवणी)</h2>
+            <p class="text-xs text-slate-600">Record dispatch date and status for Chemical (-CHEM) sample bottles independently.</p>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl">
             <div>
-              <label for="step6ExamSelect" class="block text-xs font-semibold text-slate-700 mb-1">Examination ID (-BIO or -CHEM)</label>
+              <label for="step6ExamSelect" class="block text-xs font-semibold text-slate-700 mb-1">Chemical Examination ID (-CHEM)</label>
               <select id="step6ExamSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
             </div>
             <div>
@@ -395,7 +392,7 @@
             </div>
             <div>
               <label for="step6LabName" class="block text-xs font-semibold text-slate-700 mb-1">Laboratory Name</label>
-              <input id="step6LabName" type="text" value="District Public Health Laboratory" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
+              <input id="step6LabName" type="text" value="District Public Health Laboratory, Latur" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2">
             </div>
             <div>
               <label for="step6Remarks" class="block text-xs font-semibold text-slate-700 mb-1">Remarks</label>
@@ -406,32 +403,32 @@
             <button type="button" data-go-step="5" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
             <div class="flex gap-2">
               <button id="step6MarkReceivedBtn" type="button" class="px-3 py-2 text-sm font-semibold rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 cursor-pointer">Mark Report Received</button>
-              <button id="step6DispatchBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Confirm Dispatch</button>
+              <button id="step6DispatchBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-chem-700 hover:bg-chem-800 text-white cursor-pointer">Confirm Dispatch</button>
             </div>
           </div>
         </div>
 
-        <!-- Step 7: Separate Report Upload (Bacteriological/ vs Chemical/) -->
+        <!-- Step 7: Chemical Report Upload -->
         <div id="stepPanel7" class="step-panel hidden space-y-4">
           <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-base font-bold text-slate-900">Step 7 — Separate Report Upload (Private Google Drive)</h2>
-            <p class="text-xs text-slate-600">Uploads privately to <span class="font-mono font-semibold">Water Sample Reports/Bacteriological/</span> or <span class="font-mono font-semibold">Water Sample Reports/Chemical/</span>. Allowed: <strong>PDF, JPG, JPEG, PNG</strong> (max 15 MB).</p>
+            <h2 class="text-base font-bold text-slate-900">Step 7 — Chemical Report Upload (Private Google Drive)</h2>
+            <p class="text-xs text-slate-600">Uploads privately to <span class="font-mono font-semibold">Water Sample Reports/Chemical/</span>. Allowed: <strong>PDF, JPG, JPEG, PNG</strong> (max 15 MB).</p>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl">
             <div>
-              <label for="step7ExamSelect" class="block text-xs font-semibold text-slate-700 mb-1">Examination ID (-BIO or -CHEM)</label>
+              <label for="step7ExamSelect" class="block text-xs font-semibold text-slate-700 mb-1">Chemical Examination ID (-CHEM)</label>
               <select id="step7ExamSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
               <p id="step7FolderHint" class="text-[11px] text-slate-500 mt-1"></p>
             </div>
             <div>
               <label for="step7FileInput" class="block text-xs font-semibold text-slate-700 mb-1">Report File</label>
               <input id="step7FileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white file:mr-3 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-teal-50 file:text-tealphc-800 file:font-semibold">
+                class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white file:mr-3 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-amber-50 file:text-chem-800 file:font-semibold">
             </div>
             <div class="md:col-span-2 flex flex-col gap-2">
               <label class="flex items-center gap-2 text-xs text-slate-700">
                 <input id="step7ReplaceCheckbox" type="checkbox" class="rounded border-slate-300">
-                Explicitly replace existing report for this Examination ID
+                Explicitly replace existing report for this Chemical Examination ID
               </label>
               <input id="step7ReplaceReason" type="text" placeholder="Replacement reason" class="hidden text-sm border border-slate-300 rounded-lg px-3 py-2 max-w-md">
             </div>
@@ -439,22 +436,22 @@
           <div id="step7UploadFeedback" class="hidden border rounded-lg p-3 text-xs"></div>
           <div class="flex justify-between pt-2">
             <button type="button" data-go-step="6" class="px-3 py-2 text-sm font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 cursor-pointer">← Back</button>
-            <button id="step7UploadBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-tealphc-700 hover:bg-tealphc-800 text-white cursor-pointer">Upload Private Report</button>
+            <button id="step7UploadBtn" type="button" class="px-4 py-2 text-sm font-semibold rounded-lg bg-chem-700 hover:bg-chem-800 text-white cursor-pointer">Upload Chemical Report</button>
           </div>
         </div>
 
-        <!-- Step 8: Supabase File Metadata (BIO & CHEM Side-by-Side) -->
+        <!-- Step 8: Chemical Report Metadata -->
         <div id="stepPanel8" class="step-panel hidden space-y-4">
           <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-base font-bold text-slate-900">Step 8 — Dual Report Metadata (Supabase)</h2>
-            <p class="text-xs text-slate-600">Independent Google Drive File ID metadata for both Bacteriological and Chemical examinations. Zero Base64 stored in Supabase.</p>
+            <h2 class="text-base font-bold text-slate-900">Step 8 — Chemical Report Metadata (Supabase)</h2>
+            <p class="text-xs text-slate-600">Google Drive File ID metadata for the Chemical (-CHEM) report. Zero Base64 stored in Supabase.</p>
           </div>
           <div class="max-w-sm">
-            <label for="step8SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Common Sample ID</label>
+            <label for="step8SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Sample ID</label>
             <select id="step8SampleSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
           </div>
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div id="step8BioCard" class="border border-teal-200 rounded-xl p-4 bg-tealphc-50/40 text-xs"></div>
+          <div class="grid grid-cols-1 gap-4 max-w-2xl">
+            <div id="step8BioCard" class="hidden border border-teal-200 rounded-xl p-4 bg-tealphc-50/40 text-xs"></div>
             <div id="step8ChemCard" class="border border-amber-200 rounded-xl p-4 bg-chem-50/40 text-xs"></div>
           </div>
           <div class="flex justify-between pt-2">
@@ -467,13 +464,12 @@
         <div id="stepPanel9" class="step-panel hidden space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
-              <h2 class="text-base font-bold text-slate-900">Step 9 — View &amp; Download Reports (Private Proxy)</h2>
+              <h2 class="text-base font-bold text-slate-900">Step 9 — View &amp; Download Chemical Reports (Private Proxy)</h2>
               <p class="text-xs text-slate-600">Retrieved securely by Drive File ID; confidential laboratory reports are never public.</p>
             </div>
-            <select id="step9TypeFilter" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
-              <option value="">All Examination Types</option>
-              <option value="Bacteriological">Bacteriological (-BIO)</option>
-              <option value="Chemical">Chemical (-CHEM)</option>
+            <select id="step9TypeFilter" class="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-amber-50 text-chem-800 font-semibold">
+              <option value="Chemical" selected>Chemical (-CHEM)</option>
+              <option value="">All Stored Reports</option>
             </select>
           </div>
           <div class="overflow-x-auto border border-slate-200 rounded-lg">
@@ -489,7 +485,7 @@
                 </tr>
               </thead>
               <tbody id="step9ReportsBody" class="divide-y divide-slate-100">
-                <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">No reports uploaded yet.</td></tr>
+                <tr><td colspan="6" class="px-4 py-6 text-center text-slate-500">No chemical reports uploaded yet.</td></tr>
               </tbody>
             </table>
           </div>
@@ -499,14 +495,14 @@
           </div>
         </div>
 
-        <!-- Step 10: Dual Completion Logic & Timeline -->
+        <!-- Step 10: Chemical Completion Logic & Timeline -->
         <div id="stepPanel10" class="step-panel hidden space-y-4">
           <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-base font-bold text-slate-900">Step 10 — Overall Sample Completion &amp; Stage History</h2>
-            <p class="text-xs text-slate-600">Overall Sample Status becomes <strong>Completed</strong> automatically <strong>only when BOTH Bacteriological AND Chemical reports are uploaded</strong>. If only one is uploaded, status remains <strong>In Progress</strong>.</p>
+            <h2 class="text-base font-bold text-slate-900">Step 10 — Chemical Sample Completion &amp; Stage History</h2>
+            <p class="text-xs text-slate-600">Chemical samples become <strong>Completed</strong> automatically as soon as the <strong>Chemical (-CHEM) report is uploaded</strong> — completely independent of Bacteriological (अणुजीव) testing.</p>
           </div>
           <div class="max-w-sm">
-            <label for="step10SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Common Sample ID</label>
+            <label for="step10SampleSelect" class="block text-xs font-semibold text-slate-700 mb-1">Sample ID</label>
             <select id="step10SampleSelect" class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white"></select>
           </div>
           <div id="step10DualSummary" class="space-y-3"></div>

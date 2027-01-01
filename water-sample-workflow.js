@@ -4,10 +4,10 @@
   const API_BASE = '/api/water-samples';
   const STEPS = [
     { num: 1, title: 'Subcenter' },
-    { num: 2, title: 'Sources' },
-    { num: 3, title: 'Dual Reg' },
-    { num: 4, title: 'BIO/CHEM Forms' },
-    { num: 5, title: 'Stickers' },
+    { num: 2, title: 'Villages & Src' },
+    { num: 3, title: 'CHEM Reg' },
+    { num: 4, title: 'CHEM Form' },
+    { num: 5, title: 'Sticker' },
     { num: 6, title: 'Dispatch' },
     { num: 7, title: 'Upload' },
     { num: 8, title: 'Metadata' },
@@ -217,24 +217,24 @@
       if (!sel) return;
       const prev = sel.value;
       sel.innerHTML = '';
-      if (state.examinations.length === 0) {
+      const chemExams = state.examinations.filter((e) => e.examination_type === 'Chemical');
+      if (chemExams.length === 0) {
         const opt = document.createElement('option');
         opt.value = '';
-        opt.textContent = '-- No examinations yet --';
+        opt.textContent = '-- No Chemical (-CHEM) examinations yet --';
         sel.appendChild(opt);
         return;
       }
-      state.examinations.forEach((e) => {
+      chemExams.forEach((e) => {
         const opt = document.createElement('option');
         opt.value = e.examination_id;
-        const shortType = e.examination_type === 'Bacteriological' ? 'BIO' : 'CHEM';
-        opt.textContent = `${e.examination_id} [${shortType}] — ${e.status}`;
+        opt.textContent = `${e.examination_id} [CHEM] — ${e.status}`;
         sel.appendChild(opt);
       });
-      if (prev && state.examinations.some((e) => e.examination_id === prev)) {
+      if (prev && chemExams.some((e) => e.examination_id === prev)) {
         sel.value = prev;
       } else if (state.selectedSampleId) {
-        const first = state.examinations.find((e) => e.sample_id === state.selectedSampleId);
+        const first = chemExams.find((e) => e.sample_id === state.selectedSampleId);
         if (first) sel.value = first.examination_id;
       }
     });
@@ -584,12 +584,12 @@
     const selectedSubs = getSelectedSubcenters();
     const selectedSources = state.waterSources.filter((s) => state.selectedSourceIds.has(s.id));
     if (selectedSubs.length === 0 || selectedSources.length === 0) {
-      box.textContent = 'Select subcenter(s), village(s), and water source(s) to review dual registration (BIO + CHEM auto-created for each).';
+      box.textContent = 'Select subcenter(s), village(s), and water source(s) to preview Chemical (-CHEM) registration.';
       return;
     }
     const subSummary = [...new Set(selectedSources.map((s) => s._subcenterName).filter(Boolean))].join(', ');
-    box.innerHTML = `<div class="font-bold text-slate-800 mb-1">${escapeHtml(subSummary || '—')} — ${selectedSources.length} source(s) → will create ${selectedSources.length * 2} examinations:</div>` +
-      selectedSources.map((s, i) => `<div>${i + 1}. <strong>${escapeHtml(s.sourceName)}</strong> (${escapeHtml(s._subcenterName || '—')} • ${escapeHtml(s.village)}) → <span class="text-tealphc-800 font-semibold">-BIO</span> + <span class="text-chem-800 font-semibold">-CHEM</span></div>`).join('');
+    box.innerHTML = `<div class="font-bold text-slate-800 mb-1">${escapeHtml(subSummary || '—')} — ${selectedSources.length} source(s) → will create ${selectedSources.length} independent Chemical (-CHEM) examination(s):</div>` +
+      selectedSources.map((s, i) => `<div>${i + 1}. <strong>${escapeHtml(s.sourceName)}</strong> (${escapeHtml(s._subcenterName || '—')} • ${escapeHtml(s.village)}) → <span class="text-chem-800 font-semibold">-CHEM (रासायनिक तपासणी)</span></div>`).join('');
   }
 
   async function loadSamplesAndExams() {
@@ -699,8 +699,12 @@
     const chem = sample?.chemical || state.examinations.find((e) => e.sample_id === sampleId && e.examination_type === 'Chemical');
     const bioRep = bio ? state.reports.find((r) => r.examination_id === bio.examination_id) : null;
     const chemRep = chem ? state.reports.find((r) => r.examination_id === chem.examination_id) : null;
-    $('step8BioCard').innerHTML = renderSingleMetaCard('Bacteriological Report', renderTypeBadge('Bacteriological'), bio, bioRep);
-    $('step8ChemCard').innerHTML = renderSingleMetaCard('Chemical Report', renderTypeBadge('Chemical'), chem, chemRep);
+    const bioCard = $('step8BioCard');
+    if (bioCard) {
+      bioCard.classList.toggle('hidden', !bio);
+      if (bio) bioCard.innerHTML = renderSingleMetaCard('Legacy Bacteriological Report', renderTypeBadge('Bacteriological'), bio, bioRep);
+    }
+    $('step8ChemCard').innerHTML = renderSingleMetaCard('Chemical Report (रासायनिक अहवाल)', renderTypeBadge('Chemical'), chem, chemRep);
   }
 
   function renderReportsTable() {
@@ -961,6 +965,7 @@
           body: JSON.stringify({
             subcenterId: firstSub.id,
             subcenterName: firstSub.name,
+            examinationType: 'Chemical',
             collectionDate: $('step3CollectionDate').value,
             remarks: $('step3Remarks').value,
             sources: selectedSources.map((s) => ({

@@ -144,13 +144,34 @@ export function buildDualExaminationRecords(sampleId, actor = 'PHC Staff') {
   ];
 }
 
+export function buildSingleExaminationRecord(sampleId, examType, actor = 'PHC Staff') {
+  const cleanId = String(sampleId || '').trim();
+  const normalizedType = normalizeExaminationType(examType);
+  if (!normalizedType) {
+    throw new Error('Valid examinationType (Bacteriological or Chemical) is required.');
+  }
+  const ids = buildExaminationIds(cleanId);
+  const cleanActor = sanitizeActor(actor);
+  const isBio = normalizedType === EXAMINATION_TYPES.BACTERIOLOGICAL;
+  return {
+    sample_id: cleanId,
+    examination_id: isBio ? ids.bacteriological : ids.chemical,
+    examination_type: normalizedType,
+    status: 'Pending',
+    created_by: cleanActor
+  };
+}
+
 /**
  * Overall Sample Completion Logic:
- *   - 'Completed' ONLY when BOTH Bacteriological AND Chemical reports are uploaded.
- *   - 'In Progress' if only ONE report is uploaded OR either examination progressed past Pending.
- *   - 'Pending' if neither examination has progressed and no report is uploaded.
+ *   - Independent single-exam sample (only BIO or only CHEM record exists):
+ *       'Completed' as soon as that examination's report is uploaded.
+ *   - Dual-exam sample (both BIO and CHEM records exist):
+ *       'Completed' ONLY when BOTH reports are uploaded.
  */
 export function deriveOverallSampleStatus(bioExam, chemExam, hasBioReport = null, hasChemReport = null) {
+  const hasBioRecord = Boolean(bioExam);
+  const hasChemRecord = Boolean(chemExam);
   const bioStatus = String(bioExam?.status || 'Pending').trim();
   const chemStatus = String(chemExam?.status || 'Pending').trim();
   const bioUploaded = hasBioReport !== null
@@ -159,6 +180,15 @@ export function deriveOverallSampleStatus(bioExam, chemExam, hasBioReport = null
   const chemUploaded = hasChemReport !== null
     ? Boolean(hasChemReport)
     : (chemStatus === 'Report Uploaded' || chemStatus === 'Completed' || Boolean(chemExam?.activeReport));
+
+  if (hasChemRecord && !hasBioRecord) {
+    if (chemUploaded) return 'Completed';
+    return chemStatus !== 'Pending' ? 'In Progress' : 'Pending';
+  }
+  if (hasBioRecord && !hasChemRecord) {
+    if (bioUploaded) return 'Completed';
+    return bioStatus !== 'Pending' ? 'In Progress' : 'Pending';
+  }
 
   if (bioUploaded && chemUploaded) {
     return 'Completed';

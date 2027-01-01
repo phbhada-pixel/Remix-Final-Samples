@@ -9,6 +9,7 @@ import {
   EXAMINATION_STATUSES,
   EXAMINATION_TYPES,
   buildDualExaminationRecords,
+  buildSingleExaminationRecord,
   buildExaminationLabFormHtml,
   buildExaminationStickersHtml,
   canTransitionStatus,
@@ -247,6 +248,12 @@ export function createWaterSampleRouter() {
         return res.status(400).json({ success: false, error: 'Subcenter ID and name are required.' });
       }
 
+      const rawRequestedType = sanitizeText(req.body?.examinationType, 40);
+      const requestedExamType = rawRequestedType ? normalizeExaminationType(rawRequestedType) : '';
+      if (rawRequestedType && !requestedExamType) {
+        return res.status(400).json({ success: false, error: 'Invalid examinationType. Use Chemical or Bacteriological.' });
+      }
+
       const existing = await listWorkflowSamples();
       const existingIds = new Set(existing.map((s) => s.sample_id));
       const duplicates = [];
@@ -284,7 +291,11 @@ export function createWaterSampleRouter() {
           remarks,
           created_by: actor
         });
-        toInsertExams.push(...buildDualExaminationRecords(sampleId, actor));
+        if (requestedExamType) {
+          toInsertExams.push(buildSingleExaminationRecord(sampleId, requestedExamType, actor));
+        } else {
+          toInsertExams.push(...buildDualExaminationRecords(sampleId, actor));
+        }
       }
 
       if (toInsertSamples.length === 0) {
