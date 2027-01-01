@@ -296,6 +296,7 @@ export function mapVillageMasterToDb(v) {
   return {
     id: String(v.id || `VIL_${v.villageName || Date.now()}`),
     subcenter: String(v.subcenter || ''),
+    gram_panchayat: String(v.gramPanchayat || v.grampanchayat || v.gram_panchayat || '').trim(),
     village_name: String(v.villageName || v.name || ''),
     population: pop,
     houses,
@@ -313,6 +314,7 @@ export function mapDbToVillageMaster(d) {
   return {
     id: d.id,
     subcenter: d.subcenter || '',
+    gramPanchayat: d.gram_panchayat || '',
     villageName: d.village_name || '',
     population: pop,
     houses,

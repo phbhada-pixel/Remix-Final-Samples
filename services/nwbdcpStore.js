@@ -199,6 +199,7 @@ export function getNwbdcpReferenceMasterData() {
       id: v.id,
       villageName: v.villageName,
       subcenter: v.subcenter,
+      gramPanchayat: v.gramPanchayat || v.grampanchayat || v.gram_panchayat || '',
       population: v.population || 0,
       houses: v.houses || 0
     }))

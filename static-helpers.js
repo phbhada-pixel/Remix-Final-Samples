@@ -3358,8 +3358,8 @@
       return {
         filename: 'VillagesMaster_PHC_Bhada',
         sheetName: 'VillagesMaster',
-        headers: ['गाव आयडी', 'गावाचे नाव', 'उपकेंद्र', 'लोकसंख्या', 'घरांची संख्या', 'वार्षिक उद्दिष्ट', 'आशा नाव', 'नियुक्त कर्मचारी'],
-        rows: vils.map(v => [v.id || '', v.villageName || v.name || '', v.subcenter || v.upkendra || '', v.population || 0, v.houses || v.households || 0, v.annualSmearTarget || v.target || 0, v.ashaName || v.ashaWorker || '', Array.isArray(v.assignedEmployees) ? v.assignedEmployees.join('; ') : '']),
+        headers: ['गाव आयडी', 'गावाचे नाव', 'उपकेंद्र', 'ग्रामपंचायत', 'लोकसंख्या', 'घरांची संख्या', 'वार्षिक उद्दिष्ट', 'आशा नाव', 'नियुक्त कर्मचारी'],
+        rows: vils.map(v => [v.id || '', v.villageName || v.name || '', v.subcenter || v.upkendra || '', v.gramPanchayat || v.grampanchayat || v.gram_panchayat || '', v.population || 0, v.houses || v.households || 0, v.annualSmearTarget || v.target || 0, v.ashaName || v.ashaWorker || '', Array.isArray(v.assignedEmployees) ? v.assignedEmployees.join('; ') : '']),
         format
       };
     }
@@ -4468,6 +4468,7 @@
     return {
       id: String(v.id || `VIL_${v.villageName || v.name || Date.now()}`),
       subcenter: String(v.subcenter || v.upkendra || ''),
+      gram_panchayat: String(v.gramPanchayat || v.grampanchayat || v.gram_panchayat || '').trim(),
       village_name: String(v.villageName || v.name || ''),
       population: pop,
       houses,

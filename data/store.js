@@ -2497,6 +2497,9 @@ export function saveVillage(data) {
   if (data.upkendra && !data.subcenter) data.subcenter = data.upkendra;
   if (data.target != null && data.annualSmearTarget == null) data.annualSmearTarget = data.target;
   if (data.ashaWorker && !data.ashaName) data.ashaName = data.ashaWorker;
+  const hasGramPanchayat = data.gramPanchayat !== undefined || data.grampanchayat !== undefined || data.gram_panchayat !== undefined;
+  const gpRaw = data.gramPanchayat !== undefined ? data.gramPanchayat : (data.grampanchayat !== undefined ? data.grampanchayat : data.gram_panchayat);
+  const gramPanchayatVal = hasGramPanchayat ? String(gpRaw || "").trim() : "";
 
   const popVal = parseInt(data.population) || 0;
   let housesVal = parseInt(data.houses != null ? data.houses : data.households);
@@ -2509,6 +2512,11 @@ export function saveVillage(data) {
   if (vil) {
     vil.villageName = data.villageName.trim();
     if (data.subcenter) vil.subcenter = data.subcenter.trim();
+    if (hasGramPanchayat) {
+      vil.gramPanchayat = gramPanchayatVal;
+    } else if (vil.gramPanchayat === undefined) {
+      vil.gramPanchayat = "";
+    }
     vil.population = popVal;
     vil.houses = housesVal;
     vil.households = housesVal;
@@ -2520,6 +2528,7 @@ export function saveVillage(data) {
       id: data.id || `VIL_${Date.now()}`,
       villageName: data.villageName.trim(),
       subcenter: data.subcenter || "भादा",
+      gramPanchayat: gramPanchayatVal,
       population: popVal,
       houses: housesVal,
       households: housesVal,

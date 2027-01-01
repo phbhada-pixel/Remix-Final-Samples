@@ -742,11 +742,12 @@ app.get(['/api/export/subcenters.csv', '/api/export/subcenters.xlsx'], (req, res
 
 // Export Villages
 app.get(['/api/export/villages.csv', '/api/export/villages.xlsx'], (req, res) => {
-  const headers = ['गाव आयडी', 'गावाचे नाव', 'उपकेंद्र', 'लोकसंख्या', 'घरांची संख्या', 'वार्षिक उद्दिष्ट', 'आशा नाव', 'नियुक्त कर्मचारी'];
+  const headers = ['गाव आयडी', 'गावाचे नाव', 'उपकेंद्र', 'ग्रामपंचायत', 'लोकसंख्या', 'घरांची संख्या', 'वार्षिक उद्दिष्ट', 'आशा नाव', 'नियुक्त कर्मचारी'];
   const rows = villagesMaster.map(v => [
     v.id,
     v.villageName,
     v.subcenter,
+    v.gramPanchayat || v.grampanchayat || v.gram_panchayat || '',
     v.population || 0,
     v.houses || 0,
     v.annualSmearTarget || 0,

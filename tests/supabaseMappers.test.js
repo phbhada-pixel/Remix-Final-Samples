@@ -187,3 +187,92 @@ test('dengue and retest mappers preserve full Marathi & clinical payloads', () =
   assert.equal(backR.retestId, retestSample.retestId);
   assert.equal(backR.retestResult, 'पिण्यास योग्य');
 });
+
+test('village master gramPanchayat round-trips across Supabase mapper, static helper, export, and saveVillage', async () => {
+  await import('../static-helpers.js');
+  const H = globalThis.StaticClientHelpers;
+
+  // Supabase mapper round-trip & trimming/aliases
+  const dbMapped = mapVillageMasterToDb({
+    id: 'VIL_GP_TEST',
+    villageName: 'टेस्ट गाव',
+    subcenter: 'भादा',
+    gramPanchayat: '  भादा ग्रामपंचायत  ',
+    population: 1200,
+    houses: 240
+  });
+  assert.equal(dbMapped.gram_panchayat, 'भादा ग्रामपंचायत');
+  const roundTrip = mapDbToVillageMaster(dbMapped);
+  assert.equal(roundTrip.gramPanchayat, 'भादा ग्रामपंचायत');
+
+  // StaticClientHelpers mapper parity
+  const staticMapped = H.mapVillageMasterToDb({
+    id: 'VIL_GP_TEST',
+    villageName: 'टेस्ट गाव',
+    upkendra: 'भादा',
+    grampanchayat: 'कोरंगळा',
+    population: 1000
+  });
+  assert.equal(staticMapped.gram_panchayat, 'कोरंगळा');
+
+  // Static CSV export includes ग्रामपंचायत column
+  const exp = H.buildStaticExportPayload('/api/export/villages.csv', {
+    villages: [{
+      id: 'VIL_GP_TEST',
+      villageName: 'टेस्ट गाव',
+      subcenter: 'भादा',
+      gramPanchayat: 'भादा',
+      population: 1200,
+      houses: 240,
+      annualSmearTarget: 120,
+      ashaName: 'आशा १',
+      assignedEmployees: ['कर्मचारी १']
+    }]
+  });
+  assert.ok(exp.headers.includes('ग्रामपंचायत'));
+  const gpIdx = exp.headers.indexOf('ग्रामपंचायत');
+  assert.equal(exp.rows[0][gpIdx], 'भादा');
+
+  // data/store saveVillage create, preserve when omitted, update, and clean up db.json
+  const originalDbBytes = fs.readFileSync('data/db.json');
+  const { saveVillage, deleteVillage } = await import('../data/store.js');
+  const testId = 'VIL_GP_UNIT_TEST_999';
+  try {
+    const created = saveVillage({
+      id: testId,
+      villageName: 'युनिट चाचणी गाव',
+      subcenter: 'भादा',
+      gramPanchayat: '  भादा बु.  ',
+      population: 500,
+      houses: 100
+    });
+    assert.equal(created.success, true);
+    assert.equal(created.village.gramPanchayat, 'भादा बु.');
+
+    const preserved = saveVillage({
+      id: testId,
+      villageName: 'युनिट चाचणी गाव',
+      subcenter: 'भादा',
+      population: 550,
+      houses: 110
+    });
+    assert.equal(preserved.success, true);
+    assert.equal(preserved.village.gramPanchayat, 'भादा बु.');
+
+    const updated = saveVillage({
+      id: testId,
+      villageName: 'युनिट चाचणी गाव',
+      subcenter: 'भादा',
+      gramPanchayat: 'आलमला',
+      population: 550,
+      houses: 110
+    });
+    assert.equal(updated.success, true);
+    assert.equal(updated.village.gramPanchayat, 'आलमला');
+
+    deleteVillage(testId);
+  } finally {
+    fs.writeFileSync('data/db.json', originalDbBytes);
+  }
+});
+

@@ -369,6 +369,7 @@
                 name: d.village_name || '',
                 subcenter: d.subcenter || '',
                 upkendra: d.subcenter || '',
+                gramPanchayat: d.gram_panchayat || '',
                 population: pop,
                 houses,
                 households: houses,
@@ -3947,6 +3948,9 @@
             const [vilData] = args;
             if (!vilData || (!vilData.name && !vilData.villageName)) return { result: { success: false, message: 'गावाचे नाव आवश्यक आहे.' } };
             const vName = (vilData.name || vilData.villageName).trim();
+            const hasGp = vilData.gramPanchayat !== undefined || vilData.grampanchayat !== undefined || vilData.gram_panchayat !== undefined;
+            const gpRaw = vilData.gramPanchayat !== undefined ? vilData.gramPanchayat : (vilData.grampanchayat !== undefined ? vilData.grampanchayat : vilData.gram_panchayat);
+            const gpVal = hasGp ? String(gpRaw || '').trim() : '';
             const popCount = parseInt(vilData.population) || 0;
             let hCount = parseInt(vilData.houses != null ? vilData.houses : vilData.households);
             if (isNaN(hCount) || hCount <= 0) {
@@ -3958,6 +3962,11 @@
               ex.villageName = vName;
               ex.upkendra = vilData.upkendra || ex.upkendra;
               ex.subcenter = vilData.upkendra || ex.subcenter;
+              if (hasGp) {
+                ex.gramPanchayat = gpVal;
+              } else if (ex.gramPanchayat === undefined) {
+                ex.gramPanchayat = '';
+              }
               ex.population = popCount;
               ex.houses = hCount;
               ex.households = hCount;
@@ -3972,6 +3981,7 @@
                 villageName: vName,
                 upkendra: vilData.upkendra || 'भादा',
                 subcenter: vilData.upkendra || 'भादा',
+                gramPanchayat: gpVal,
                 population: popCount,
                 houses: hCount,
                 households: hCount,
@@ -9751,7 +9761,7 @@
         <div id="mVillagesSection" class="master-section" style="display:none;">
           <div class="filter-bar">
             <div class="filter-inputs">
-              <input type="text" id="mVillageSearch" class="filter-search" placeholder="🔍 गावाचे नाव, आशा ने शोधा..." oninput="filterMasterVillages()">
+              <input type="text" id="mVillageSearch" class="filter-search" placeholder="🔍 गावाचे नाव, ग्रामपंचायत, आशा ने शोधा..." oninput="filterMasterVillages()">
               <select id="mVillageUpkendraFilter" class="filter-select" onchange="filterMasterVillages()">
                 <option value="All">-- सर्व उपकेंद्र --</option>
               </select>
@@ -9759,12 +9769,12 @@
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
               <a href="/api/export/villages.csv" download class="sheet-btn sheet-btn-secondary" style="font-size:12px; padding:7px 12px;">📥 CSV डाउनलोड</a>
-              <button type="button" class="sheet-btn" style="background:#00796b; font-size:12px; padding:7px 14px;" onclick="openAddVillageModal()">➕ नवीन गाव जोडा</button>
+              <button type="button" class="sheet-btn" style="background:#00796b; color:#ffffff; border-color:transparent; font-size:12px; padding:7px 14px;" onclick="openAddVillageModal()">➕ नवीन गाव जोडा</button>
             </div>
           </div>
 
           <div style="background:#ebf8ff; border:1px solid #bee3f8; border-radius:8px; padding:10px 15px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; font-size:13px; color:#2b6cb0;">
-            <div>📌 <b>टीप:</b> प्रत्येक गावाची लोकसंख्या (Population), घरांची संख्या (No. of Houses) व संबंधित आशा स्वयंसेविका यांची नोंद.</div>
+            <div>📌 <b>टीप:</b> प्रत्येक गावाची ग्रामपंचायत, लोकसंख्या (Population), घरांची संख्या (No. of Houses) व संबंधित आशा स्वयंसेविका यांची नोंद.</div>
             <div id="villageStatsSummary" style="font-weight:700;">एकूण गावे: १७ | एकूण लोकसंख्या: ३५,०२० | एकूण घरे: ६,९५५</div>
           </div>
 
@@ -9775,6 +9785,7 @@
                   <th>अ.क्र.</th>
                   <th class="text-left">गावाचे नाव (Village)</th>
                   <th>उपकेंद्र (Subcenter)</th>
+                  <th class="text-left">ग्रामपंचायत (Grampanchayat)</th>
                   <th style="background:#e6fffa; color:#234e52;">👥 लोकसंख्या (Population)</th>
                   <th style="background:#fffaf0; color:#c05621;">🏠 घरांची संख्या (No. of Houses)</th>
                   <th>वार्षिक उद्दिष्ट (Target)</th>
@@ -9784,7 +9795,7 @@
                 </tr>
               </thead>
               <tbody id="tblMasterVillagesBody">
-                <tr><td colspan="9" style="text-align:center; padding:30px; color:#718096;">गावे डेटा लोड होत आहे... ⏳</td></tr>
+                <tr><td colspan="10" style="text-align:center; padding:30px; color:#718096;">गावे डेटा लोड होत आहे... ⏳</td></tr>
               </tbody>
             </table>
           </div>
@@ -11517,21 +11528,27 @@
         <input type="text" id="vilFormName" placeholder="उदा. भादा" style="width:100%; padding:9px;">
       </div>
 
-      <div class="form-group" style="margin-bottom:12px;">
-        <label>उपकेंद्र *</label>
-        <select id="vilFormUpkendra" style="width:100%; padding:9px; border-radius:6px; border:1px solid #cbd5e0;">
-          <option value="आलमला">आलमला</option>
-          <option value="कोरंगळा">कोरंगळा</option>
-          <option value="बोरगाव">बोरगाव</option>
-          <option value="भादा">भादा</option>
-          <option value="भेटा">भेटा</option>
-          <option value="लखनगाव">लखनगाव</option>
-          <option value="शिवली">शिवली</option>
-          <option value="प्रा.आ.केंद्र">प्रा.आ.केंद्र</option>
-        </select>
+      <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; align-items:flex-end;">
+        <div class="form-group" style="flex:1; min-width:140px;">
+          <label for="vilFormUpkendra">उपकेंद्र *</label>
+          <select id="vilFormUpkendra" style="width:100%; padding:9px; border-radius:6px; border:1px solid #cbd5e0;">
+            <option value="आलमला">आलमला</option>
+            <option value="कोरंगळा">कोरंगळा</option>
+            <option value="बोरगाव">बोरगाव</option>
+            <option value="भादा">भादा</option>
+            <option value="भेटा">भेटा</option>
+            <option value="लखनगाव">लखनगाव</option>
+            <option value="शिवली">शिवली</option>
+            <option value="प्रा.आ.केंद्र">प्रा.आ.केंद्र</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1; min-width:140px;">
+          <label for="vilFormGramPanchayat">ग्रामपंचायत (Grampanchayat)</label>
+          <input type="text" id="vilFormGramPanchayat" placeholder="उदा. भादा" style="width:100%; padding:9px;">
+        </div>
       </div>
 
-      <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap;">
+      <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; align-items:flex-end;">
         <div class="form-group" style="flex:1; min-width:140px;">
           <label>लोकसंख्या (Population) *</label>
           <input type="number" id="vilFormPopulation" placeholder="उदा. 4500" style="width:100%; padding:9px;" oninput="autoCalcVilTarget(this.value)">
@@ -11542,7 +11559,7 @@
         </div>
       </div>
 
-      <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap;">
+      <div style="display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; align-items:flex-end;">
         <div class="form-group" style="flex:1; min-width:140px;">
           <label>वार्षिक रक्त नमुने उद्दिष्ट (Annual Target)</label>
           <input type="number" id="vilFormTarget" placeholder="उदा. 450" style="width:100%; padding:9px;">
@@ -11557,7 +11574,7 @@
 
       <div style="display:flex; justify-content:flex-end; gap:10px;">
         <button type="button" class="sheet-btn sheet-btn-secondary" onclick="closeAddEditVillageModal()">रद्द करा</button>
-        <button type="button" class="sheet-btn" id="btnSaveVillage" style="background:#276749;" onclick="submitSaveVillage(this)">
+        <button type="button" class="sheet-btn" id="btnSaveVillage" style="background:#276749; color:#ffffff;" onclick="submitSaveVillage(this)">
           💾 गाव माहिती सेव्ह करा
         </button>
       </div>
@@ -16628,6 +16645,7 @@
               villageName: v.villageName || v.name,
               upkendra: v.subcenter || v.upkendra || 'भादा',
               subcenter: v.subcenter || v.upkendra || 'भादा',
+              gramPanchayat: v.gramPanchayat || v.grampanchayat || v.gram_panchayat || '',
               population: pop,
               houses: h,
               households: h,
@@ -16938,34 +16956,38 @@
         const mQ = !q ||
           (v.name && v.name.toLowerCase().includes(q)) ||
           (v.upkendra && v.upkendra.toLowerCase().includes(q)) ||
+          (v.gramPanchayat && v.gramPanchayat.toLowerCase().includes(q)) ||
           (v.ashaWorker && v.ashaWorker.toLowerCase().includes(q)) ||
           (v.staffAssigned && v.staffAssigned.toLowerCase().includes(q));
         return mUp && mQ;
       });
 
       if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:30px; color:#a0aec0;">कोणतीही गावे आढळली नाहीत.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:30px; color:#a0aec0;">कोणतीही गावे आढळली नाहीत.</td></tr>';
         return;
       }
 
+      const escVil = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       let html = '';
       filtered.forEach((v, i) => {
+        const gpDisplay = v.gramPanchayat ? escVil(v.gramPanchayat) : '-';
         html += `
           <tr>
             <td>${i + 1}</td>
-            <td class="text-left font-semibold" style="color:#276749; font-size:14px;">${v.name}</td>
-            <td><b>${v.upkendra}</b></td>
+            <td class="text-left font-semibold" style="color:#276749; font-size:14px;">${escVil(v.name)}</td>
+            <td><b>${escVil(v.upkendra)}</b></td>
+            <td class="text-left" style="color:#2d3748;">${gpDisplay}</td>
             <td style="font-weight:700; color:#234e52; background:#f0fff4;">${Number(v.population || 0).toLocaleString('en-IN')}</td>
             <td style="font-weight:700; color:#c05621; background:#fffaf0;">${Number(v.houses || 0).toLocaleString('en-IN')}</td>
             <td style="font-weight:600; color:#2b6cb0;">${v.target || Math.round((v.population || 0) * 0.1)}</td>
-            <td class="text-left" style="color:#4a5568;">${v.ashaWorker || '-'}</td>
-            <td class="text-left" style="font-size:12px; color:#718096;">${v.staffAssigned || '-'}</td>
+            <td class="text-left" style="color:#4a5568;">${escVil(v.ashaWorker || '-')}</td>
+            <td class="text-left" style="font-size:12px; color:#718096;">${escVil(v.staffAssigned || '-')}</td>
             <td>
               <div style="display:flex; gap:4px; justify-content:center;">
-                <button type="button" class="btn-action btn-edit" title="संपादित करा" onclick="openEditVillageModal('${v.id}')">
+                <button type="button" class="btn-action btn-edit" title="संपादित करा" onclick="openEditVillageModal('${escVil(v.id)}')">
                   ✏️ बदला
                 </button>
-                <button type="button" class="btn-action btn-delete" title="काढून टाका" onclick="confirmDeleteVillage('${v.id}', '${v.name}')">
+                <button type="button" class="btn-action btn-delete" title="काढून टाका" onclick="confirmDeleteVillage('${escVil(v.id)}', '${escVil(v.name)}')">
                   🗑️
                 </button>
               </div>
@@ -17845,6 +17867,8 @@
       document.getElementById('vilModalTitle').textContent = '🏘️ नवीन गाव जोडा (Add Village)';
       document.getElementById('vilFormId').value = '';
       document.getElementById('vilFormName').value = '';
+      const gpInp = document.getElementById('vilFormGramPanchayat');
+      if (gpInp) gpInp.value = '';
       document.getElementById('vilFormPopulation').value = '';
       document.getElementById('vilFormHouses').value = '';
       document.getElementById('vilFormTarget').value = '';
@@ -17864,6 +17888,8 @@
       document.getElementById('vilFormId').value = v.id || '';
       document.getElementById('vilFormName').value = v.name || v.villageName || '';
       document.getElementById('vilFormUpkendra').value = v.upkendra || v.subcenter || '';
+      const gpInp = document.getElementById('vilFormGramPanchayat');
+      if (gpInp) gpInp.value = v.gramPanchayat || v.grampanchayat || v.gram_panchayat || '';
       document.getElementById('vilFormPopulation').value = v.population || '';
       const hVal = (v.houses != null && v.houses !== '') ? v.houses : (v.households != null && v.households !== '' ? v.households : (v.population > 0 ? Math.round(v.population / 5) : ''));
       document.getElementById('vilFormHouses').value = hVal;
@@ -17896,6 +17922,8 @@
       const id = document.getElementById('vilFormId').value;
       const name = document.getElementById('vilFormName').value.trim();
       const upkendra = document.getElementById('vilFormUpkendra').value;
+      const gpInp = document.getElementById('vilFormGramPanchayat');
+      const gramPanchayat = gpInp ? gpInp.value.trim() : '';
       const population = parseInt(document.getElementById('vilFormPopulation').value) || 0;
       let houses = parseInt(document.getElementById('vilFormHouses').value);
       if (isNaN(houses) || houses <= 0) {
@@ -17928,6 +17956,7 @@
         villageName: name,
         upkendra: upkendra,
         subcenter: upkendra,
+        gramPanchayat: gramPanchayat,
         population: population,
         houses: houses,
         households: houses,
@@ -17947,6 +17976,7 @@
           localMatch.target = target;
           localMatch.upkendra = upkendra;
           localMatch.subcenter = upkendra;
+          localMatch.gramPanchayat = gramPanchayat;
           localMatch.ashaWorker = ashaWorker;
           localMatch.ashaName = ashaWorker;
         } else {
@@ -17956,6 +17986,7 @@
             villageName: name,
             upkendra: upkendra,
             subcenter: upkendra,
+            gramPanchayat: gramPanchayat,
             population: population,
             houses: houses,
             households: houses,
@@ -17982,6 +18013,7 @@
           cv.annualSmearTarget = target;
           cv.upkendra = upkendra;
           cv.subcenter = upkendra;
+          cv.gramPanchayat = gramPanchayat;
           cv.ashaWorker = ashaWorker;
           cv.ashaName = ashaWorker;
         } else {
@@ -17991,6 +18023,7 @@
             villageName: name,
             upkendra: upkendra,
             subcenter: upkendra,
+            gramPanchayat: gramPanchayat,
             population: population,
             houses: houses,
             households: houses,
@@ -18025,6 +18058,7 @@
                   targetMatch.id = sv.id;
                   targetMatch.houses = h;
                   targetMatch.households = h;
+                  targetMatch.gramPanchayat = sv.gramPanchayat !== undefined ? sv.gramPanchayat : targetMatch.gramPanchayat;
                   targetMatch.population = Number(sv.population) || targetMatch.population;
                 }
               }
@@ -18034,6 +18068,7 @@
                   targetC.id = sv.id;
                   targetC.houses = h;
                   targetC.households = h;
+                  targetC.gramPanchayat = sv.gramPanchayat !== undefined ? sv.gramPanchayat : targetC.gramPanchayat;
                   targetC.population = Number(sv.population) || targetC.population;
                 }
                 setLocalStore('villagesMaster', clientVillages);
