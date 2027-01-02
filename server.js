@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import XLSX from 'xlsx';
 import { createWaterSampleRouter } from './services/waterSampleRoutes.js';
+import { registerWqsRoutes } from './services/wqsRoutes.js';
 
 // Universal Helper for Excel (.xlsx) and CSV exports with 100% Devanagari Unicode support
 function sendExportData(req, res, filenameBase, headers, rawRows, sheetName = 'Data') {
@@ -485,6 +486,24 @@ app.get('/supabase/migrations/0005_chemical_lab_results.sql', (req, res) => {
     return res.sendFile(sqlPath);
   }
   return res.status(404).send('Chemical results migration SQL not found');
+});
+
+app.get('/supabase/migrations/0006_villages_gram_panchayat.sql', (req, res) => {
+  const sqlPath = path.join(__dirname, 'supabase', 'migrations', '0006_villages_gram_panchayat.sql');
+  if (fs.existsSync(sqlPath)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.sendFile(sqlPath);
+  }
+  return res.status(404).send('Villages gram panchayat migration SQL not found');
+});
+
+app.get('/supabase/migrations/0007_water_quality_survey.sql', (req, res) => {
+  const sqlPath = path.join(__dirname, 'supabase', 'migrations', '0007_water_quality_survey.sql');
+  if (fs.existsSync(sqlPath)) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.sendFile(sqlPath);
+  }
+  return res.status(404).send('Water Quality Survey migration SQL not found');
 });
 
 // Mount completely independent Water Sample Workflow API
@@ -2719,6 +2738,19 @@ app.use('/api/nwbdcp', async (req, res, next) => {
     }
   }
   next();
+});
+
+// Isolated NWBDCP Water Quality Survey (पाणी गुणवत्ता सर्वेक्षण - WQS) endpoints
+registerWqsRoutes(app, {
+  syncSingleRowToSupabase: async (type, row) => {
+    if (type === 'waterSources' && row) {
+      const sbRes = await syncWaterSourceToSupabase(row);
+      const lastLog = nwbdcpAuditLogs[nwbdcpAuditLogs.length - 1];
+      if (lastLog) await syncAuditLogToSupabase(lastLog).catch(() => {});
+      return sbRes;
+    }
+    return { success: true };
+  }
 });
 
 // 1. Read-Only NVBDCP Master Data Reference

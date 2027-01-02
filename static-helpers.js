@@ -4920,6 +4920,466 @@
     };
   }
 
+  // =========================================================================
+  // WATER QUALITY SURVEY (पाणी गुणवत्ता सर्वेक्षण - WQS) PURE HELPERS
+  // =========================================================================
+  const WQS_PHC_DEFAULT = 'प्रा. आ. केंद्र भादा';
+  const WQS_TALUKA_DEFAULT = 'औसा';
+  const WQS_QUESTIONS = {
+    A: [
+      { q: 'स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?', marks: 15 },
+      { q: 'स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?', marks: 5 },
+      { q: 'टाकीतून गावाला पाणी पुरवठा करणाऱ्या पाईप लाईनला व्हॉल्व/गळती आहे का?', marks: 20 },
+      { q: 'पाण्याची साठवण टाकीस गळती आहे काय? तोटी विना नळ आहेत का?', marks: 5 },
+      { q: 'टाकी तीन महिन्यातून एकदा स्वच्छ करुन टाकीवरती ऑइल पेंटने तारीख लिहली नाही काय?', marks: 5 },
+      { q: 'स्रोतापासून ते टाकी पर्यंतची पाईपलाईन गटारीखालून गेली आहे काय?', marks: 5 },
+      { q: 'टाकीतून गावाला पाणीपुरवठा करणारा पाईप लाईन गटाराजवळून अथवा गटारातून गेली आहे काय?', marks: 10 },
+      { q: 'ग्रामपंचायतीकडील टि.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जात नाही काय?', marks: 5 },
+      { q: 'मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?', marks: 5 },
+      { q: 'मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?', marks: 5 },
+      { q: 'ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)', marks: 20 }
+    ],
+    B: [
+      { q: 'स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?', marks: 15 },
+      { q: 'स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?', marks: 5 },
+      { q: 'स्रोतापासून १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?', marks: 10 },
+      { q: 'स्रोताभोवतालची सिमेंटची फरशी १ मीटर पेक्षा कमी रुंदीची आहे का?', marks: 5 },
+      { q: 'कुपनलिका/हातपंप/ट्युबवेल सहा महिन्यातून एकदा नमुना दुषित आले नंतर शुद्धीकरण केले जात नाही काय?', marks: 10 },
+      { q: 'कुपनलिका/हातपंप/ट्युबवेल च्या पानाची जोडणी सैल होऊन फरशीतून (प्लॅटफॉर्म) पाणी आत जात आहे काय?', marks: 20 },
+      { q: 'मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?', marks: 5 },
+      { q: 'ग्रामपंचायतीकडील टी.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जातात काय?', marks: 5 },
+      { q: 'मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?', marks: 5 },
+      { q: 'ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)', marks: 20 }
+    ],
+    C: [
+      { q: 'स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?', marks: 15 },
+      { q: 'स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?', marks: 5 },
+      { q: 'स्रोतापासून १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?', marks: 20 },
+      { q: 'विहिरीवर झाकण/जाळी नाही काय?', marks: 5 },
+      { q: 'विहिरीच्या भिंती १ मीटर वरपर्यंत संरक्षक भिंती व्यवस्थित बांधून रहाट बसविण्यात आले नाहीत काय?', marks: 10 },
+      { q: 'विहिरीत कपडे, जनावरे, वाहने, धुणे, अंघोळ करणे, इत्यादी प्रकार केले जातात काय?', marks: 10 },
+      { q: 'मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?', marks: 5 },
+      { q: 'मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?', marks: 5 },
+      { q: 'ग्रामपंचायतीकडील टी.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जातात काय?', marks: 5 },
+      { q: 'ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)', marks: 20 }
+    ]
+  };
+
+  function wqsNormalizeText(val) {
+    return String(val == null ? '' : val).trim();
+  }
+
+  function mapSourceTypeToFormType(sourceType) {
+    const s = wqsNormalizeText(sourceType).toLowerCase();
+    if (!s) return 'C';
+    if (s.includes('नळ') || s.includes('पाईप') || s.includes('स्टॅन्ड पोस्ट') || s.includes('stand post') || s.includes('ro') || s.includes('tap') || s.includes('piped')) return 'A';
+    if (s.includes('हातपंप') || s.includes('विद्युत पंप') || s.includes('विद्युतपंप') || s.includes('विद्युत बोअर') || s.includes('बोअर') || s.includes('handpump') || s.includes('hand pump') || s.includes('bore') || s.includes('tube')) return 'B';
+    return 'C';
+  }
+
+  function generateWqsPeriods(baseYear = 2024, refDate = new Date()) {
+    const currentYear = refDate.getFullYear();
+    const currentMonth = refDate.getMonth() + 1;
+    const periods = [];
+    const safeEndYear = Math.max(baseYear, currentYear);
+    for (let y = baseYear; y <= safeEndYear; y++) {
+      const mYear = toDevanagariDigits(y);
+      if (y < currentYear || (y === currentYear && currentMonth >= 3)) periods.push(`एप्रिल ${mYear}`);
+      if (y < currentYear || (y === currentYear && currentMonth >= 9)) periods.push(`ऑक्टोबर ${mYear}`);
+    }
+    return periods;
+  }
+
+  function getWqsEndDate(periodStr) {
+    const p = wqsNormalizeText(periodStr);
+    if (!p) return '';
+    if (p.includes('एप्रिल')) return `३० ${p}`;
+    if (p.includes('ऑक्टोबर')) return `३१ ${p}`;
+    return p;
+  }
+
+  function calculateWqsRisk(score) {
+    const n = Number(score);
+    if (!Number.isFinite(n) || n < 0) return { code: 'LOW', marathi: 'सौम्य जोखीम', fullLabel: 'सौम्य जोखीम (Low Risk)', bg: '#dcfce7', color: '#166534' };
+    if (n >= 70) return { code: 'HIGH', marathi: 'तीव्र जोखीम', fullLabel: 'तीव्र जोखीम (High Risk)', bg: '#fee2e2', color: '#991b1b' };
+    if (n >= 30) return { code: 'MEDIUM', marathi: 'मध्यम जोखीम', fullLabel: 'मध्यम जोखीम (Medium Risk)', bg: '#fef3c7', color: '#92400e' };
+    return { code: 'LOW', marathi: 'सौम्य जोखीम', fullLabel: 'सौम्य जोखीम (Low Risk)', bg: '#dcfce7', color: '#166534' };
+  }
+
+  function enrichAnujivSourcesForWqs(waterSources = [], villagesMaster = []) {
+    const vilMap = new Map();
+    (Array.isArray(villagesMaster) ? villagesMaster : []).forEach(v => {
+      const name = wqsNormalizeText(v && (v.villageName || v.name));
+      if (!name) return;
+      vilMap.set(name, {
+        village: name,
+        subcenter: wqsNormalizeText(v.subcenter || v.upkendra),
+        gramPanchayat: wqsNormalizeText(v.gramPanchayat) || name,
+        population: Number(v.population) || 0
+      });
+    });
+    return (Array.isArray(waterSources) ? waterSources : [])
+      .filter(src => {
+        if (!src || typeof src !== 'object') return false;
+        const st = wqsNormalizeText(src.status).toLowerCase();
+        return !st || st === 'active' || st === 'सक्रिय';
+      })
+      .map(src => {
+        const village = wqsNormalizeText(src.village);
+        const vMeta = vilMap.get(village);
+        const subcenter = wqsNormalizeText(src.subcenter) || (vMeta && vMeta.subcenter) || '';
+        const gramPanchayat = wqsNormalizeText(src.gramPanchayat) || (vMeta && vMeta.gramPanchayat) || village;
+        const sourceType = wqsNormalizeText(src.sourceType);
+        const formType = src.formType && ['A', 'B', 'C'].includes(String(src.formType).trim().toUpperCase())
+          ? String(src.formType).trim().toUpperCase()
+          : mapSourceTypeToFormType(sourceType);
+        const sourceName = wqsNormalizeText(src.sourceName);
+        const sourceCode = wqsNormalizeText(src.sourceCode || src.sourceId || src.id);
+        return {
+          id: wqsNormalizeText(src.id || sourceCode || `${subcenter}_${village}_${sourceName}`),
+          sourceId: sourceCode,
+          sourceCode,
+          subcenter,
+          gramPanchayat,
+          village,
+          sourceType,
+          sourceName,
+          location: wqsNormalizeText(src.location),
+          formType,
+          villagePopulation: vMeta ? vMeta.population : 0
+        };
+      })
+      .filter(s => s.subcenter && s.village && s.sourceName);
+  }
+
+  function buildWqsSurveyUniqueKey(period, village, formType, sourceName) {
+    return `${wqsNormalizeText(period)}|${wqsNormalizeText(village)}|${wqsNormalizeText(formType).toUpperCase()}|${wqsNormalizeText(sourceName)}`;
+  }
+
+  function buildWqsSurveyedSet(surveys = []) {
+    const set = new Set();
+    (Array.isArray(surveys) ? surveys : []).forEach(s => {
+      if (!s) return;
+      if (wqsNormalizeText(s.surveyPeriod) && wqsNormalizeText(s.village) && wqsNormalizeText(s.formType) && wqsNormalizeText(s.sourceName)) {
+        set.add(buildWqsSurveyUniqueKey(s.surveyPeriod, s.village, s.formType, s.sourceName));
+      }
+    });
+    return set;
+  }
+
+  function filterRemainingSourcesForSurvey({ sources = [], surveys = [], period = '', subcenter = '', village = '', formType = '' }) {
+    const surveyedSet = buildWqsSurveyedSet(surveys);
+    const targetVil = wqsNormalizeText(village);
+    const targetSc = wqsNormalizeText(subcenter);
+    const targetForm = wqsNormalizeText(formType).toUpperCase();
+    const targetPeriod = wqsNormalizeText(period);
+    const seen = new Set();
+    return sources.filter(s => {
+      if (targetSc && wqsNormalizeText(s.subcenter) !== targetSc) return false;
+      if (targetVil && wqsNormalizeText(s.village) !== targetVil) return false;
+      if (targetForm && wqsNormalizeText(s.formType).toUpperCase() !== targetForm) return false;
+      if (targetPeriod && surveyedSet.has(buildWqsSurveyUniqueKey(targetPeriod, s.village, s.formType, s.sourceName))) return false;
+      const dedup = `${s.formType}|${s.sourceName}`;
+      if (seen.has(dedup)) return false;
+      seen.add(dedup);
+      return true;
+    });
+  }
+
+  function validateAndCreateWqsSurvey(payload = {}) {
+    const surveyPeriod = wqsNormalizeText(payload.surveyPeriod);
+    const formType = wqsNormalizeText(payload.formType).toUpperCase();
+    const phc = wqsNormalizeText(payload.phc) || WQS_PHC_DEFAULT;
+    const subcenter = wqsNormalizeText(payload.subcenter);
+    const gramPanchayat = wqsNormalizeText(payload.gramPanchayat) || wqsNormalizeText(payload.village);
+    const village = wqsNormalizeText(payload.village);
+    const sourceId = wqsNormalizeText(payload.sourceId);
+    const sourceCode = wqsNormalizeText(payload.sourceCode || payload.sourceId);
+    const sourceName = wqsNormalizeText(payload.sourceName);
+    const sourceType = wqsNormalizeText(payload.sourceType);
+    const villagePopulation = Number(payload.villagePopulation);
+    const dependentHouses = Number(payload.dependentHouses);
+    const dependentPopulation = Number(payload.dependentPopulation);
+
+    if (!surveyPeriod) return { ok: false, error: 'कृपया सर्वेक्षण कालावधी निवडा.' };
+    if (!['A', 'B', 'C'].includes(formType)) return { ok: false, error: 'कृपया वैध प्रपत्र (A/B/C) निवडा.' };
+    if (!subcenter) return { ok: false, error: 'कृपया उपकेंद्र निवडा.' };
+    if (!village) return { ok: false, error: 'कृपया गाव निवडा.' };
+    if (!sourceName) return { ok: false, error: 'कृपया स्त्रोताचे नाव निवडा.' };
+    if (!Number.isFinite(villagePopulation) || villagePopulation <= 0) {
+      return { ok: false, error: 'गावाची एकूण लोकसंख्या शून्यापेक्षा जास्त असणे आवश्यक आहे.' };
+    }
+    if (!Number.isFinite(dependentHouses) || dependentHouses < 0) {
+      return { ok: false, error: 'स्त्रोतावर अवलंबून असणारी कुटुंबे वैध संख्या भरा.' };
+    }
+    if (!Number.isFinite(dependentPopulation) || dependentPopulation <= 0) {
+      return { ok: false, error: 'स्त्रोतावर अवलंबून असणारी लोकसंख्या शून्यापेक्षा जास्त असणे आवश्यक आहे.' };
+    }
+    if (dependentPopulation > villagePopulation) {
+      return { ok: false, error: 'स्त्रोतावर अवलंबून असणारी लोकसंख्या गावाच्या एकूण लोकसंख्येपेक्षा जास्त असू शकत नाही!' };
+    }
+
+    const questions = WQS_QUESTIONS[formType];
+    const rawScores = Array.isArray(payload.questionScores) ? payload.questionScores : [];
+    if (rawScores.length !== questions.length) {
+      return { ok: false, error: `प्रपत्र ${formType} साठी सर्व ${questions.length} प्रश्नांची उत्तरे निवडणे आवश्यक आहे.` };
+    }
+    const questionScores = rawScores.map((val, idx) => {
+      const n = Number(val);
+      const maxMarks = questions[idx].marks;
+      if (!Number.isFinite(n) || (n !== 0 && n !== maxMarks)) return null;
+      return n;
+    });
+    if (questionScores.some(v => v === null)) {
+      return { ok: false, error: 'प्रश्नांचे गुण अवैध आहेत (फक्त होय किंवा नाही मूल्य निवडा).' };
+    }
+    const totalScore = questionScores.reduce((acc, n) => acc + n, 0);
+    const risk = calculateWqsRisk(totalScore);
+    const nowIso = new Date().toISOString();
+    const id = wqsNormalizeText(payload.id) || `WQS_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
+    return {
+      ok: true,
+      survey: {
+        id,
+        surveyPeriod,
+        formType,
+        phc,
+        subcenter,
+        gramPanchayat,
+        village,
+        sourceId,
+        sourceCode,
+        sourceName,
+        sourceType,
+        villagePopulation,
+        dependentHouses,
+        dependentPopulation,
+        totalScore,
+        riskLevel: risk.marathi,
+        questionScores,
+        createdBy: wqsNormalizeText(payload.createdBy) || 'Web User',
+        createdAt: payload.createdAt || nowIso,
+        updatedAt: nowIso
+      }
+    };
+  }
+
+  function wqsCompareMarathi(a, b) {
+    return wqsNormalizeText(a).localeCompare(wqsNormalizeText(b), 'mr');
+  }
+
+  function determineVillageCardColor({ popGreen = 0, popYellow = 0, popRed = 0, totalPop = 0 }) {
+    if (!totalPop || totalPop <= 0) return 'Green';
+    const pGreen = (popGreen / totalPop) * 100;
+    const pYellow = (popYellow / totalPop) * 100;
+    const pRed = (popRed / totalPop) * 100;
+    if (pGreen >= 70) return 'Green';
+    if (pYellow >= 70) return 'Yellow';
+    if (pRed >= 70) return 'Red';
+    const maxP = Math.max(pGreen, pYellow, pRed);
+    if (maxP === pRed) return 'Red';
+    if (maxP === pYellow) return 'Yellow';
+    return 'Green';
+  }
+
+  function buildPendingCertificateData({ sources = [], surveys = [], period = '', subcenter = '' }) {
+    const targetPeriod = wqsNormalizeText(period);
+    const targetSc = wqsNormalizeText(subcenter);
+    const surveyedSet = buildWqsSurveyedSet(surveys);
+    const pending = sources
+      .filter(s => !targetSc || wqsNormalizeText(s.subcenter) === targetSc)
+      .filter(s => !surveyedSet.has(buildWqsSurveyUniqueKey(targetPeriod, s.village, s.formType, s.sourceName)))
+      .sort((a, b) => wqsCompareMarathi(a.gramPanchayat, b.gramPanchayat) || wqsCompareMarathi(a.village, b.village) || wqsCompareMarathi(a.sourceName, b.sourceName));
+    const counts = { total: pending.length, A: 0, B: 0, C: 0 };
+    pending.forEach(item => {
+      const f = wqsNormalizeText(item.formType).toUpperCase();
+      if (f === 'A') counts.A++;
+      else if (f === 'B') counts.B++;
+      else if (f === 'C') counts.C++;
+    });
+    return { period: targetPeriod, subcenter: targetSc, endDate: getWqsEndDate(targetPeriod), counts, pendingSources: pending };
+  }
+
+  function buildSourceListData({ sources = [], subcenter = '' }) {
+    const targetSc = wqsNormalizeText(subcenter);
+    const filtered = sources
+      .filter(s => !targetSc || wqsNormalizeText(s.subcenter) === targetSc)
+      .slice()
+      .sort((a, b) => wqsCompareMarathi(a.gramPanchayat, b.gramPanchayat) || wqsCompareMarathi(a.village, b.village) || wqsCompareMarathi(a.sourceName, b.sourceName));
+    const counts = { total: filtered.length, A: 0, B: 0, C: 0 };
+    filtered.forEach(item => {
+      const f = wqsNormalizeText(item.formType).toUpperCase();
+      if (f === 'A') counts.A++;
+      else if (f === 'B') counts.B++;
+      else if (f === 'C') counts.C++;
+    });
+    return { subcenter: targetSc, counts, sources: filtered };
+  }
+
+  function buildVillageQualityCardData({ sources = [], surveys = [], period = '', subcenter = '', village = '' }) {
+    const targetPeriod = wqsNormalizeText(period);
+    const targetSc = wqsNormalizeText(subcenter);
+    const targetVil = wqsNormalizeText(village);
+    const sourceMap = new Map();
+    sources.forEach(s => {
+      sourceMap.set(`${wqsNormalizeText(s.village)}|${wqsNormalizeText(s.formType).toUpperCase()}|${wqsNormalizeText(s.sourceName)}`, s);
+      sourceMap.set(`${wqsNormalizeText(s.village)}|${wqsNormalizeText(s.sourceName)}`, s);
+    });
+    let popGreen = 0, popYellow = 0, popRed = 0, totalPop = 0;
+    const villageSources = [];
+    (Array.isArray(surveys) ? surveys : []).forEach(row => {
+      if (wqsNormalizeText(row.surveyPeriod) !== targetPeriod) return;
+      if (wqsNormalizeText(row.village) !== targetVil) return;
+      if (targetSc && row.subcenter && wqsNormalizeText(row.subcenter) !== targetSc) return;
+      const dPop = Number(row.dependentPopulation) || 0;
+      const risk = wqsNormalizeText(row.riskLevel);
+      const meta = sourceMap.get(`${targetVil}|${wqsNormalizeText(row.formType).toUpperCase()}|${wqsNormalizeText(row.sourceName)}`) || sourceMap.get(`${targetVil}|${wqsNormalizeText(row.sourceName)}`);
+      villageSources.push({
+        source: wqsNormalizeText(row.sourceName),
+        type: wqsNormalizeText(row.sourceType) || (meta && meta.sourceType) || '',
+        formType: wqsNormalizeText(row.formType),
+        pop: dPop,
+        score: Number(row.totalScore) || 0,
+        risk
+      });
+      totalPop += dPop;
+      if (risk.includes('सौम्य')) popGreen += dPop;
+      else if (risk.includes('मध्यम')) popYellow += dPop;
+      else if (risk.includes('तीव्र')) popRed += dPop;
+    });
+    if (villageSources.length === 0) return null;
+    const cardColor = determineVillageCardColor({ popGreen, popYellow, popRed, totalPop });
+    const gpMatch = sources.find(s => wqsNormalizeText(s.village) === targetVil);
+    const gramPanchayat = (gpMatch && gpMatch.gramPanchayat) || wqsNormalizeText(surveys.find(s => wqsNormalizeText(s.village) === targetVil)?.gramPanchayat) || targetVil;
+    const cardNameMarathi = cardColor === 'Green' ? 'हिरवे कार्ड' : (cardColor === 'Yellow' ? 'पिवळे कार्ड' : 'लाल कार्ड');
+    return { period: targetPeriod, endDate: getWqsEndDate(targetPeriod), subcenter: targetSc, village: targetVil, gramPanchayat, cardColor, cardNameMarathi, popGreen, popYellow, popRed, totalPop, villageSources };
+  }
+
+  function buildFinalExcelSheetsData({ sources = [], surveys = [], period = '' }) {
+    const targetPeriod = wqsNormalizeText(period);
+    const masterMap = new Map();
+    sources.forEach(s => {
+      masterMap.set(`${wqsNormalizeText(s.village)}|${wqsNormalizeText(s.formType).toUpperCase()}|${wqsNormalizeText(s.sourceName)}`, s);
+    });
+    const commonHeaderStart = [
+      'अ.क्र', 'तालुका', 'प्रा.आ.केंद्र', 'उपकेंद्र', 'ग्रामपंचायत', 'गाव',
+      'लोकसंख्या', 'जनगनना कोड', 'स्त्रोत (प्रकार)', 'स्त्रोत स्थळ वर्णन',
+      'स्त्रोताचा संकेतांक', 'अवलंबुन कुटूंब', 'अवलंबुन लोकसंख्या'
+    ];
+    const commonHeaderEnd = ['एकुण गुण', 'जोखीम स्तर'];
+    const rowsA = [[`पिण्याचे पाणी योजना स्वच्छता सर्वेक्षण माहिती प्रपत्र - अ (${targetPeriod})`], [...commonHeaderStart, ...WQS_QUESTIONS.A.map(x => x.q), ...commonHeaderEnd]];
+    const rowsB = [[`पिण्याचे पाणी योजना स्वच्छता सर्वेक्षण माहिती प्रपत्र - ब (${targetPeriod})`], [...commonHeaderStart, ...WQS_QUESTIONS.B.map(x => x.q), ...commonHeaderEnd]];
+    const rowsC = [[`पिण्याचे पाणी योजना स्वच्छता सर्वेक्षण माहिती प्रपत्र - क (${targetPeriod})`], [...commonHeaderStart, ...WQS_QUESTIONS.C.map(x => x.q), ...commonHeaderEnd]];
+    const summaryMap = new Map();
+    let phcName = '';
+
+    (Array.isArray(surveys) ? surveys : []).forEach(s => {
+      if (wqsNormalizeText(s.surveyPeriod) !== targetPeriod) return;
+      const fType = wqsNormalizeText(s.formType).toUpperCase();
+      const phc = wqsNormalizeText(s.phc) || WQS_PHC_DEFAULT;
+      if (!phcName) phcName = phc;
+      const subc = wqsNormalizeText(s.subcenter);
+      const vil = wqsNormalizeText(s.village);
+      const src = wqsNormalizeText(s.sourceName);
+      const meta = masterMap.get(`${vil}|${fType}|${src}`);
+      const gp = wqsNormalizeText(s.gramPanchayat) || (meta && meta.gramPanchayat) || vil;
+      const sId = wqsNormalizeText(s.sourceCode || s.sourceId) || (meta && meta.sourceCode) || '';
+      const sType = wqsNormalizeText(s.sourceType) || (meta && meta.sourceType) || '';
+      const dPop = Number(s.dependentPopulation) || 0;
+      const scores = Array.isArray(s.questionScores) ? s.questionScores : [];
+      const commonData = [WQS_TALUKA_DEFAULT, phc, subc, gp, vil, s.villagePopulation || 0, '', sType, src, sId, s.dependentHouses || 0, dPop];
+
+      if (fType === 'A') rowsA.push([0, ...commonData, ...Array.from({ length: 11 }, (_, idx) => scores[idx] ?? ''), s.totalScore, s.riskLevel]);
+      else if (fType === 'B') rowsB.push([0, ...commonData, ...Array.from({ length: 10 }, (_, idx) => scores[idx] ?? ''), s.totalScore, s.riskLevel]);
+      else if (fType === 'C') rowsC.push([0, ...commonData, ...Array.from({ length: 10 }, (_, idx) => scores[idx] ?? ''), s.totalScore, s.riskLevel]);
+
+      const sumKey = `${subc}|${gp}|${vil}`;
+      if (!summaryMap.has(sumKey)) summaryMap.set(sumKey, { subc, gp, vil, popGreen: 0, popYellow: 0, popRed: 0, totalPop: 0 });
+      const bucket = summaryMap.get(sumKey);
+      bucket.totalPop += dPop;
+      const risk = wqsNormalizeText(s.riskLevel);
+      if (risk.includes('सौम्य')) bucket.popGreen += dPop;
+      else if (risk.includes('मध्यम')) bucket.popYellow += dPop;
+      else if (risk.includes('तीव्र')) bucket.popRed += dPop;
+    });
+
+    const sortFormRows = (rows) => {
+      const hdr = rows.slice(0, 2);
+      const data = rows.slice(2).sort((a, b) => wqsCompareMarathi(a[4], b[4]) || wqsCompareMarathi(a[5], b[5]) || wqsCompareMarathi(a[9], b[9]));
+      data.forEach((r, idx) => { r[0] = idx + 1; });
+      return [...hdr, ...data];
+    };
+
+    const summaryArray = Array.from(summaryMap.values()).sort((a, b) => wqsCompareMarathi(a.gp, b.gp) || wqsCompareMarathi(a.vil, b.vil));
+    const rowsSummary = [
+      [`पाणी गुणवत्ता सर्वेक्षण - ${targetPeriod}`, '', '', '', '', '', ''],
+      [`प्राथमिक आरोग्य केंद्र: ${phcName || WQS_PHC_DEFAULT}`, '', '', '', '', '', ''],
+      ['अ.क्र.', 'उपकेंद्र', 'ग्रामपंचायत', 'गाव', 'दिलेले कार्ड', '', ''],
+      ['', '', '', '', 'हिरवे', 'पिवळे', 'लाल']
+    ];
+    summaryArray.forEach((s, idx) => {
+      const color = s.totalPop > 0 ? determineVillageCardColor(s) : null;
+      rowsSummary.push([idx + 1, s.subc, s.gp, s.vil, color === 'Green' ? '✔' : '--', color === 'Yellow' ? '✔' : '--', color === 'Red' ? '✔' : '--']);
+    });
+    return { rowsA: sortFormRows(rowsA), rowsB: sortFormRows(rowsB), rowsC: sortFormRows(rowsC), rowsSummary };
+  }
+
+  function mapWqsSurveyToDb(s) {
+    return {
+      id: String(s.id || ''),
+      survey_period: String(s.surveyPeriod || ''),
+      form_type: String(s.formType || ''),
+      phc: String(s.phc || WQS_PHC_DEFAULT),
+      subcenter: String(s.subcenter || ''),
+      gram_panchayat: String(s.gramPanchayat || ''),
+      village: String(s.village || ''),
+      source_id: String(s.sourceId || ''),
+      source_code: String(s.sourceCode || ''),
+      source_name: String(s.sourceName || ''),
+      source_type: String(s.sourceType || ''),
+      village_population: Number(s.villagePopulation) || 0,
+      dependent_houses: Number(s.dependentHouses) || 0,
+      dependent_population: Number(s.dependentPopulation) || 0,
+      total_score: Number(s.totalScore) || 0,
+      risk_level: String(s.riskLevel || ''),
+      question_scores: Array.isArray(s.questionScores) ? s.questionScores : [],
+      created_by: String(s.createdBy || 'Web User'),
+      created_at: s.createdAt || new Date().toISOString(),
+      updated_at: s.updatedAt || new Date().toISOString()
+    };
+  }
+
+  function mapDbRowToWqsSurvey(r) {
+    const row = r || {};
+    let qScores = [];
+    if (Array.isArray(row.question_scores)) qScores = row.question_scores;
+    else if (typeof row.question_scores === 'string' && row.question_scores.trim().startsWith('[')) {
+      try { qScores = JSON.parse(row.question_scores) || []; } catch { qScores = []; }
+    }
+    return {
+      id: row.id || '',
+      surveyPeriod: row.survey_period || '',
+      formType: row.form_type || '',
+      phc: row.phc || WQS_PHC_DEFAULT,
+      subcenter: row.subcenter || '',
+      gramPanchayat: row.gram_panchayat || row.village || '',
+      village: row.village || '',
+      sourceId: row.source_id || '',
+      sourceCode: row.source_code || row.source_id || '',
+      sourceName: row.source_name || '',
+      sourceType: row.source_type || '',
+      villagePopulation: Number(row.village_population) || 0,
+      dependentHouses: Number(row.dependent_houses) || 0,
+      dependentPopulation: Number(row.dependent_population) || 0,
+      totalScore: Number(row.total_score) || 0,
+      riskLevel: row.risk_level || '',
+      questionScores: qScores,
+      createdBy: row.created_by || 'Web User',
+      createdAt: row.created_at || '',
+      updatedAt: row.updated_at || ''
+    };
+  }
+
   global.StaticClientHelpers = {
     MONTH_SPECS_2026,
     MARATHI_MONTH_NAMES,
@@ -5018,6 +5478,25 @@
     dispatchBleachingPowderSamples,
     updateBleachingPowderResult,
     mapRetestToDb,
-    mapAuditLogToDb
+    mapAuditLogToDb,
+    WQS_PHC_DEFAULT,
+    WQS_TALUKA_DEFAULT,
+    WQS_QUESTIONS,
+    mapSourceTypeToFormType,
+    generateWqsPeriods,
+    getWqsEndDate,
+    calculateWqsRisk,
+    enrichAnujivSourcesForWqs,
+    buildWqsSurveyUniqueKey,
+    buildWqsSurveyedSet,
+    filterRemainingSourcesForSurvey,
+    validateAndCreateWqsSurvey,
+    determineVillageCardColor,
+    buildPendingCertificateData,
+    buildSourceListData,
+    buildVillageQualityCardData,
+    buildFinalExcelSheetsData,
+    mapWqsSurveyToDb,
+    mapDbRowToWqsSurvey
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

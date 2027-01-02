@@ -129,7 +129,8 @@
           waterSources: [],
           sampleDispatches: [],
           retests: [],
-          auditLogs: []
+          auditLogs: [],
+          wqsSurveys: []
         };
       }
 
@@ -329,7 +330,7 @@
             return isNaN(d.getTime()) ? new Date() : d;
           };
 
-          const [subRows, vilMasterRows, empRows, monthRows, bsRows, vilDetailRows, dengueRows, transferRows, waterRows, dispatchRows, retestRows, logRows, fileRows] = await Promise.all([
+          const [subRows, vilMasterRows, empRows, monthRows, bsRows, vilDetailRows, dengueRows, transferRows, waterRows, dispatchRows, retestRows, logRows, fileRows, wqsRows] = await Promise.all([
             sbRestSelectAll(cfg, 'NVBDCP_Subcenters', 'id.asc'),
             sbRestSelectAll(cfg, 'NVBDCP_Villages', 'id.asc'),
             sbRestSelectAll(cfg, 'NVBDCP_Employees', 'id.asc'),
@@ -342,7 +343,8 @@
             sbRestSelectAll(cfg, 'NWBDCP_DispatchedSamples', 'dispatch_date.desc'),
             sbRestSelectAll(cfg, 'NWBDCP_Retests', 'retest_date.desc'),
             sbRestSelectAll(cfg, 'NWBDCP_AuditLogs', 'timestamp.desc'),
-            sbRestSelectAll(cfg, 'nwbdcp_files', 'uploaded_at.desc')
+            sbRestSelectAll(cfg, 'nwbdcp_files', 'uploaded_at.desc'),
+            sbRestSelectAll(cfg, 'NWBDCP_WaterQualitySurveys', 'created_at.desc')
           ]);
 
           if (Array.isArray(subRows) && subRows.length > 0) {
@@ -639,7 +641,10 @@
                   retestStatus: d.retest_status || 'पुनर्तपासणी पाठविली'
                 };
               }),
-              auditLogs: logRows || []
+              auditLogs: logRows || [],
+              wqsSurveys: (wqsRows || []).map(r => (window.StaticClientHelpers && typeof window.StaticClientHelpers.mapDbRowToWqsSurvey === 'function')
+                ? window.StaticClientHelpers.mapDbRowToWqsSurvey(r)
+                : r)
             };
           }
 
@@ -6492,6 +6497,7 @@
               <div>• <b>अणुजीव तपासणी:</b> सामाईक जलस्त्रोत, बॅच पाठवणी, पत्र, स्टिकर्स व अहवाल</div>
               <div>• <b>रासायनिक तपासणी (BIS 10500):</b> सामाईक जलस्त्रोत, बॅच पाठवणी, स्वतंत्र निकाल, पत्र व स्टिकर्स</div>
               <div>• <b>ब्लीचिंग पावडर नमुने (TCL):</b> उपकेंद्र, ग्रामपंचायत, कंपनी/ब्रँड, बॅच क्र., MFD/EXP, % क्लोरीन व योग्य/अयोग्य निकाल</div>
+              <div>• <b>पाणी गुणवत्ता सर्वेक्षण (WQS):</b> अणुजीव स्त्रोतांवर आधारित स्वच्छता सर्वेक्षण (प्रपत्र अ/ब/क), एक्सेल व ग्रीन/यलो/रेड कार्ड</div>
             </div>
             <div class="prog-card-footer" style="margin-top:0; padding-top:8px; border-top:1px solid #e2e8f0; display:flex; flex-wrap:wrap; gap:8px;">
               <button type="button" id="btnOpenAnujivProgram" class="prog-action-btn" style="flex:1 1 130px; min-width:0; padding:11px 10px; font-size:13px; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="selectProgram('nwbdcp', 'BIO');">
@@ -6504,6 +6510,10 @@
               </button>
               <button type="button" id="btnOpenBleachingProgram" class="prog-action-btn" style="flex:1 1 160px; min-width:0; padding:11px 10px; font-size:13px; white-space:nowrap; background:#0f766e; color:#ffffff; border:1px solid #115e59; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="selectProgram('nwbdcp', 'BP');">
                 <span>ब्लीचिंग पावडर नमुने</span>
+                <span style="font-size:14px;">➔</span>
+              </button>
+              <button type="button" id="btnOpenWqsProgram" class="prog-action-btn" style="flex:1 1 175px; min-width:0; padding:11px 10px; font-size:13px; white-space:nowrap; background:#1d4ed8; color:#ffffff; border:1px solid #1e40af; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="selectProgram('nwbdcp', 'WQS');">
+                <span>पाणी गुणवत्ता सर्वेक्षण</span>
                 <span style="font-size:14px;">➔</span>
               </button>
             </div>
@@ -6668,8 +6678,9 @@
             </button>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <button type="button" onclick="selectProgram('nwbdcp', 'BIO')" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer;">💧 अणुजीव</button>
-            <button type="button" onclick="selectProgram('nwbdcp', 'CHEM')" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer;">🧪 रासायनिक</button>
+            <button type="button" onclick="selectProgram('nwbdcp', 'BIO')" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">💧 अणुजीव</button>
+            <button type="button" onclick="selectProgram('nwbdcp', 'CHEM')" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">🧪 रासायनिक</button>
+            <button type="button" onclick="selectProgram('nwbdcp', 'WQS')" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">📊 सर्वेक्षण</button>
           </div>
         </div>
       </div>
@@ -6894,6 +6905,334 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- WATER QUALITY SURVEY WORKSPACE (nwbdcpActiveMode === 'WQS')               -->
+    <!-- ========================================================================= -->
+    <div id="nwbdcpWqsWorkspace" style="display:none; font-variant-numeric:tabular-nums;">
+      <!-- Sticky Top Navigation Bar -->
+      <div style="background:#ffffff; border-bottom:1px solid #bfdbfe; padding:10px 20px; position:sticky; top:0; z-index:90;">
+        <div style="max-width:1380px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+            <button type="button" id="wqsTabBtnSurvey" class="wqs-tab-btn" style="background:#1d4ed8; color:#ffffff; border:1px solid #1d4ed8; padding:8px 15px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; flex-shrink:0;" onclick="switchWqsTab('survey')">
+              📋 सर्वेक्षण फॉर्म व नोंदी
+            </button>
+            <button type="button" id="wqsTabBtnReports" class="wqs-tab-btn" style="background:#f8fafc; color:#1e293b; border:1px solid #cbd5e1; padding:8px 15px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; flex-shrink:0;" onclick="switchWqsTab('reports')">
+              📜 अहवाल व प्रमाणपत्र
+            </button>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <button type="button" onclick="loadWqsBootstrap(true)" style="background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; padding:5px 11px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">🔄 डेटा सिंक</button>
+            <button type="button" onclick="selectProgram('nwbdcp', 'BIO')" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">💧 अणुजीव</button>
+            <button type="button" onclick="selectProgram('nwbdcp', 'CHEM')" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">🧪 रासायनिक</button>
+            <button type="button" onclick="selectProgram('nwbdcp', 'BP')" style="background:#ccfbf1; color:#115e59; border:1px solid #5eead4; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">🧪 ब्लीचिंग</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="max-width:1380px; margin:20px auto 0 auto; padding:0 16px;">
+        <!-- KPI Summary Strip -->
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px; margin-bottom:18px;">
+          <div style="background:#ffffff; border:1px solid #bfdbfe; border-left:4px solid #1d4ed8; border-radius:10px; padding:13px 16px;">
+            <div style="font-size:11.5px; font-weight:700; color:#475569;">अणुजीव सक्रिय स्त्रोत</div>
+            <div id="wqsKpiTotalSources" style="font-size:25px; font-weight:800; color:#1e3a8a; margin-top:2px; font-variant-numeric:tabular-nums;">0</div>
+          </div>
+          <div style="background:#ffffff; border:1px solid #bbf7d0; border-left:4px solid #16a34a; border-radius:10px; padding:13px 16px;">
+            <div style="font-size:11.5px; font-weight:700; color:#475569;">पूर्ण सर्व्हे (निवडलेला कालावधी)</div>
+            <div id="wqsKpiSurveyed" style="font-size:25px; font-weight:800; color:#15803d; margin-top:2px; font-variant-numeric:tabular-nums;">0</div>
+          </div>
+          <div style="background:#ffffff; border:1px solid #fed7aa; border-left:4px solid #d97706; border-radius:10px; padding:13px 16px;">
+            <div style="font-size:11.5px; font-weight:700; color:#475569;">प्रलंबित स्त्रोत</div>
+            <div id="wqsKpiPending" style="font-size:25px; font-weight:800; color:#b45309; margin-top:2px; font-variant-numeric:tabular-nums;">0</div>
+          </div>
+          <div style="background:#ffffff; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:10px; padding:13px 16px;">
+            <div style="font-size:11.5px; font-weight:700; color:#475569;">तीव्र जोखीम (लाल)</div>
+            <div id="wqsKpiHighRisk" style="font-size:25px; font-weight:800; color:#b91c1c; margin-top:2px; font-variant-numeric:tabular-nums;">0</div>
+          </div>
+        </div>
+
+        <div id="wqsLoaderBanner" style="display:none; background:#eff6ff; border:1px solid #93c5fd; color:#1e40af; padding:10px 16px; border-radius:10px; font-size:13px; font-weight:700; margin-bottom:14px;">
+          ⏳ अणुजीव जलस्त्रोत व सर्वेक्षण मास्टर डेटा लोड होत आहे...
+        </div>
+
+        <!-- WQS TAB 1: SURVEY FORM & SUBMITTED REGISTER -->
+        <div id="wqsPaneSurvey" class="wqs-subpane" style="display:block;">
+          <div style="background:#ffffff; border:1px solid #bfdbfe; border-radius:12px; padding:20px 22px; margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px; border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
+              <div>
+                <h2 style="margin:0; font-size:18px; font-weight:800; color:#1e3a8a;">📋 पिण्याच्या पाणी योजना स्वच्छता सर्वेक्षण फॉर्म</h2>
+                <div style="font-size:12.5px; color:#64748b; margin-top:3px;">अणुजीव तपासणीतील सक्रिय जलस्त्रोत यादीतून स्वयंचलित निवड · आरोग्य विभाग, जिल्हा परिषद लातूर</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="btnWqsOpenNewSourceModal" onclick="openWqsNewSourceModal()" style="background:#1d4ed8; color:#ffffff; border:1px solid #1e40af; padding:8px 14px; border-radius:8px; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                  ➕ नवीन स्त्रोत ऍड करा
+                </button>
+                <button type="button" onclick="resetWqsCascadeForm(true)" style="background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:8px 13px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer; white-space:nowrap;">
+                  ↺ फॉर्म रीसेट करा
+                </button>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; align-items:end;">
+              <div>
+                <label for="wqsSurveyPeriod" style="display:block; font-size:12.5px; font-weight:800; color:#b91c1c; margin-bottom:5px;">सर्वेक्षण कालावधी निवडा (महत्त्वाचे) <span style="color:#dc2626;">*</span></label>
+                <select id="wqsSurveyPeriod" onchange="onWqsPeriodChange()" class="filter-select" style="width:100%; height:40px; font-weight:700; border-color:#fca5a5;">
+                  <option value="">-- कालावधी निवडा --</option>
+                </select>
+              </div>
+              <div>
+                <label for="wqsPhc" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">प्राथमिक आरोग्य केंद्र</label>
+                <input type="text" id="wqsPhc" value="प्रा. आ. केंद्र भादा" readonly class="mui-form-control" style="height:40px; background:#f8fafc; font-weight:700; color:#334155;">
+              </div>
+              <div>
+                <label for="wqsSubcenter" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">उपकेंद्र <span style="color:#dc2626;">*</span></label>
+                <select id="wqsSubcenter" onchange="onWqsSubcenterChange()" disabled class="filter-select" style="width:100%; height:40px; font-weight:700;">
+                  <option value="">-- आधी कालावधी निवडा --</option>
+                </select>
+              </div>
+              <div>
+                <label for="wqsVillage" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">गाव <span style="color:#dc2626;">*</span></label>
+                <select id="wqsVillage" onchange="onWqsVillageChange()" disabled class="filter-select" style="width:100%; height:40px; font-weight:700;">
+                  <option value="">-- आधी उपकेंद्र निवडा --</option>
+                </select>
+              </div>
+              <div>
+                <label for="wqsFormType" style="display:block; font-size:12.5px; font-weight:800; color:#1d4ed8; margin-bottom:5px;">प्रपत्र (स्त्रोताचा प्रकार) <span style="color:#dc2626;">*</span></label>
+                <select id="wqsFormType" onchange="onWqsFormTypeChange()" disabled class="filter-select" style="width:100%; height:40px; font-weight:700;">
+                  <option value="">-- आधी गाव निवडा --</option>
+                  <option value="A">प्रपत्र अ - नळ पाणी पुरवठा योजना</option>
+                  <option value="B">प्रपत्र ब - बोअर / हातपंप / विद्युत बोअरपंप</option>
+                  <option value="C">प्रपत्र क - बंदिस्त विहीर / उघडी विहीर</option>
+                </select>
+              </div>
+              <div>
+                <label for="wqsSourceName" style="display:block; font-size:12.5px; font-weight:800; color:#15803d; margin-bottom:5px;">
+                  स्त्रोताचे नाव (फक्त अणुजीव यादीतील उर्वरित स्त्रोत) <span id="wqsSourceMetaBadge" style="font-size:11px; color:#475569; font-weight:600;"></span>
+                </label>
+                <select id="wqsSourceName" onchange="onWqsSourceChange()" disabled class="filter-select" style="width:100%; height:40px; font-weight:700; border-color:#86efac;">
+                  <option value="">-- आधी प्रपत्र निवडा --</option>
+                </select>
+              </div>
+              <div>
+                <label for="wqsVillagePop" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">
+                  गावाची एकूण लोकसंख्या <span id="wqsPopStatus" style="font-size:11px; color:#15803d; font-weight:700;"></span>
+                </label>
+                <input type="number" min="1" id="wqsVillagePop" oninput="validateWqsPopulationInputs()" placeholder="उदा. १०००" class="mui-form-control" style="height:40px; font-weight:700;">
+              </div>
+              <div>
+                <label for="wqsDepHouses" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">स्त्रोतावर अवलंबून कुटुंबे <span style="color:#dc2626;">*</span></label>
+                <input type="number" min="0" id="wqsDepHouses" placeholder="उदा. ५०" class="mui-form-control" style="height:40px; font-weight:700;">
+              </div>
+              <div>
+                <label for="wqsDepPop" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">
+                  अवलंबून लोकसंख्या <span style="font-size:11px; color:#b91c1c;">(एकूण लोकसंख्येपेक्षा कमी)</span> <span style="color:#dc2626;">*</span>
+                </label>
+                <input type="number" min="1" id="wqsDepPop" oninput="validateWqsPopulationInputs()" placeholder="उदा. २५०" class="mui-form-control" style="height:40px; font-weight:700;">
+                <div id="wqsPopError" style="display:none; font-size:11.5px; color:#dc2626; font-weight:700; margin-top:4px;"></div>
+              </div>
+            </div>
+
+            <div id="wqsStatusMsg" style="display:none; margin-top:14px; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:700;"></div>
+          </div>
+
+          <!-- Questions & Live Risk Scoring Card -->
+          <div id="wqsQuestionsSection" style="display:none; background:#ffffff; border:1px solid #bfdbfe; border-radius:12px; padding:20px 22px; margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+              <h3 id="wqsFormTitle" style="margin:0; font-size:16px; font-weight:800; color:#1e3a8a;">स्वच्छता सर्वेक्षण प्रश्नमंजुषा</h3>
+              <span id="wqsAnsweredProgress" style="font-size:12px; font-weight:700; color:#475569; background:#f1f5f9; border:1px solid #cbd5e1; padding:4px 10px; border-radius:6px;">0 / 0 प्रश्न निवडले</span>
+            </div>
+
+            <div style="overflow-x:auto; border:1px solid #cbd5e1; border-radius:10px;">
+              <table class="table-modern" style="margin:0; min-width:740px;">
+                <thead>
+                  <tr style="background:#eff6ff;">
+                    <th style="width:56px; text-align:center;">अ.क्र.</th>
+                    <th>विवरण</th>
+                    <th style="width:76px; text-align:center;">गुण</th>
+                    <th style="width:120px; text-align:center;">होय (गुण)</th>
+                    <th style="width:120px; text-align:center;">नाही (० गुण)</th>
+                  </tr>
+                </thead>
+                <tbody id="wqsQuestionsBody"></tbody>
+              </table>
+            </div>
+
+            <div style="margin-top:16px; padding:14px 18px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                <div style="font-size:17px; font-weight:800; color:#0f172a;">
+                  एकूण गुण: <span id="wqsTotalDisplay" style="font-size:22px; color:#1d4ed8;">0</span> / 100
+                </div>
+                <span id="wqsRiskBadge" style="padding:6px 14px; border-radius:8px; font-size:13px; font-weight:800; background:#e2e8f0; color:#334155;">
+                  जोखीम स्तर: माहिती अपूर्ण
+                </span>
+              </div>
+              <button type="button" id="wqsSubmitBtn" onclick="submitWqsSurvey()" style="background:#16a34a; color:#ffffff; border:1px solid #15803d; padding:10px 24px; border-radius:9px; font-size:14px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                💾 सर्वेक्षण जतन करा
+              </button>
+            </div>
+          </div>
+
+          <!-- Saved Surveys Register -->
+          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:18px 20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+              <div>
+                <h3 style="margin:0; font-size:16px; font-weight:800; color:#0f172a;">🗂️ पूर्ण झालेल्या सर्वेक्षण नोंदी</h3>
+                <div style="font-size:12px; color:#64748b; margin-top:2px;">कालावधी व उपकेंद्रानुसार फिल्टर करा किंवा चुकलेली नोंद हटवा.</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <select id="wqsHistoryPeriodFilter" onchange="renderWqsSurveyHistoryTable()" class="filter-select" style="width:auto; min-width:155px; font-weight:700;">
+                  <option value="ALL">-- सर्व कालावधी --</option>
+                </select>
+                <select id="wqsHistorySubcenterFilter" onchange="renderWqsSurveyHistoryTable()" class="filter-select" style="width:auto; min-width:155px; font-weight:700;">
+                  <option value="ALL">-- सर्व उपकेंद्रे --</option>
+                </select>
+                <input type="text" id="wqsHistorySearch" oninput="renderWqsSurveyHistoryTable()" placeholder="गाव किंवा स्त्रोत शोधा..." class="mui-form-control" style="width:220px; height:38px; font-size:12.5px;">
+              </div>
+            </div>
+
+            <div style="overflow-x:auto; border:1px solid #e2e8f0; border-radius:10px;">
+              <table class="table-modern" style="margin:0; min-width:920px;">
+                <thead>
+                  <tr style="background:#f8fafc;">
+                    <th style="width:52px; text-align:center;">अ.क्र.</th>
+                    <th>कालावधी</th>
+                    <th>उपकेंद्र / गाव (ग्रा.पं.)</th>
+                    <th style="text-align:center;">प्रपत्र</th>
+                    <th>स्त्रोताचे नाव</th>
+                    <th style="text-align:right;">अवलंबून लोक.</th>
+                    <th style="text-align:center;">गुण</th>
+                    <th style="text-align:center;">जोखीम स्तर</th>
+                    <th style="text-align:center;">कृती</th>
+                  </tr>
+                </thead>
+                <tbody id="wqsHistoryTableBody">
+                  <tr><td colspan="9" style="text-align:center; padding:24px; color:#64748b;">डेटा लोड होत आहे...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- WQS TAB 2: REPORTS & CERTIFICATES -->
+        <div id="wqsPaneReports" class="wqs-subpane" style="display:none;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(310px, 1fr)); gap:16px; margin-bottom:18px;">
+            <!-- Card 1: 4-Sheet Consolidated Excel Export -->
+            <div style="background:#ffffff; border:1px solid #bbf7d0; border-left:4px solid #16a34a; border-radius:12px; padding:18px;">
+              <h3 style="margin:0 0 6px 0; font-size:15.5px; font-weight:800; color:#15803d;">📊 अंतिम एकत्रित अहवाल (Excel)</h3>
+              <div style="font-size:12px; color:#64748b; margin-bottom:12px;">Format A, Format B, Format C आणि गावनिहाय कार्ड Summary शीटसह 4-शीट `.xlsx` डाउनलोड करा.</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+                <div style="flex:1 1 150px;">
+                  <label for="wqsExcelPeriod" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">कालावधी:</label>
+                  <select id="wqsExcelPeriod" class="filter-select" style="width:100%; height:38px; font-weight:700;"></select>
+                </div>
+                <button type="button" id="btnWqsGenerateExcel" onclick="generateWqsFinalExcel()" style="background:#16a34a; color:#ffffff; border:1px solid #15803d; padding:8px 14px; border-radius:8px; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; height:38px;">
+                  📥 Excel डाउनलोड
+                </button>
+              </div>
+            </div>
+
+            <!-- Card 2: Pending Sources Certificate -->
+            <div style="background:#ffffff; border:1px solid #bfdbfe; border-left:4px solid #1d4ed8; border-radius:12px; padding:18px;">
+              <h3 style="margin:0 0 6px 0; font-size:15.5px; font-weight:800; color:#1e3a8a;">📜 प्रलंबित स्त्रोतांचे प्रमाणपत्र (A4)</h3>
+              <div style="font-size:12px; color:#64748b; margin-bottom:12px;">निवडलेल्या कालावधीत सर्व्हे शिल्लक असलेल्या स्त्रोतांची यादी व अधिकृत घोषणापत्र तयार करा.</div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:8px; align-items:end;">
+                <div>
+                  <label for="wqsPendingPeriod" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">कालावधी:</label>
+                  <select id="wqsPendingPeriod" class="filter-select" style="width:100%; height:38px; font-weight:700;"></select>
+                </div>
+                <div>
+                  <label for="wqsPendingSubcenter" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">उपकेंद्र:</label>
+                  <select id="wqsPendingSubcenter" class="filter-select" style="width:100%; height:38px; font-weight:700;">
+                    <option value="">-- उपकेंद्र --</option>
+                  </select>
+                </div>
+                <button type="button" id="btnWqsPendingCert" onclick="generateWqsPendingCert()" style="background:#1d4ed8; color:#ffffff; border:1px solid #1e40af; padding:8px 13px; border-radius:8px; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; height:38px;">
+                  अहवाल पहा
+                </button>
+              </div>
+            </div>
+
+            <!-- Card 3: Subcenter-wise Water Source List -->
+            <div style="background:#ffffff; border:1px solid #bae6fd; border-left:4px solid #0284c7; border-radius:12px; padding:18px;">
+              <h3 style="margin:0 0 6px 0; font-size:15.5px; font-weight:800; color:#0369a1;">📋 उपकेंद्र निहाय स्त्रोत यादी</h3>
+              <div style="font-size:12px; color:#64748b; margin-bottom:12px;">उपकेंद्रातील अणुजीव यादीतील सर्व सक्रिय स्त्रोत व त्यांचे प्रपत्र वर्गीकरण पहा/प्रिंट करा.</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+                <div style="flex:1 1 150px;">
+                  <label for="wqsListSubcenter" style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">उपकेंद्र निवडा:</label>
+                  <select id="wqsListSubcenter" class="filter-select" style="width:100%; height:38px; font-weight:700;">
+                    <option value="">-- उपकेंद्र --</option>
+                  </select>
+                </div>
+                <button type="button" onclick="viewWqsSourceList()" style="background:#0284c7; color:#ffffff; border:1px solid #0369a1; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; height:38px;">
+                  👁️ यादी पहा
+                </button>
+                <button type="button" onclick="printWqsSourceList()" style="background:#dc2626; color:#ffffff; border:1px solid #b91c1c; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; height:38px;">
+                  🖨️ A4 प्रिंट / PDF
+                </button>
+              </div>
+            </div>
+
+            <!-- Card 4: Village-wise Quality Card (Green / Yellow / Red) -->
+            <div style="background:#ffffff; border:1px solid #fde68a; border-left:4px solid #d97706; border-radius:12px; padding:18px;">
+              <h3 style="margin:0 0 6px 0; font-size:15.5px; font-weight:800; color:#b45309;">🏷️ गाव निहाय गुणवत्ता प्रमाणपत्र</h3>
+              <div style="font-size:12px; color:#64748b; margin-bottom:12px;">७०% लोकसंख्येच्या सूत्रानुसार गावाला मिळालेले हिरवे / पिवळे / लाल कार्ड तयार करा.</div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(105px, 1fr)); gap:8px; margin-bottom:10px;">
+                <div>
+                  <label for="wqsCardPeriod" style="display:block; font-size:11.5px; font-weight:700; color:#334155; margin-bottom:3px;">कालावधी:</label>
+                  <select id="wqsCardPeriod" class="filter-select" style="width:100%; height:36px; font-weight:700;"></select>
+                </div>
+                <div>
+                  <label for="wqsCardSubcenter" style="display:block; font-size:11.5px; font-weight:700; color:#334155; margin-bottom:3px;">उपकेंद्र:</label>
+                  <select id="wqsCardSubcenter" onchange="onWqsCardSubcenterChange()" class="filter-select" style="width:100%; height:36px; font-weight:700;">
+                    <option value="">-- निवडा --</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="wqsCardVillage" style="display:block; font-size:11.5px; font-weight:700; color:#334155; margin-bottom:3px;">गाव:</label>
+                  <select id="wqsCardVillage" disabled class="filter-select" style="width:100%; height:36px; font-weight:700;">
+                    <option value="">-- गाव --</option>
+                  </select>
+                </div>
+              </div>
+              <button type="button" id="btnWqsVillageCard" onclick="generateWqsVillageCard()" style="width:100%; background:#d97706; color:#ffffff; border:1px solid #b45309; padding:8px 14px; border-radius:8px; font-size:12.5px; font-weight:800; cursor:pointer;">
+                🏷️ कार्ड तयार करा व पहा
+              </button>
+            </div>
+          </div>
+
+          <!-- Inline Source List Table -->
+          <div id="wqsSourceListInlineContainer" style="display:none; background:#ffffff; border:1px solid #bae6fd; border-radius:12px; padding:18px; margin-bottom:18px;">
+            <div id="wqsSourceListSummary" style="background:#e0f2fe; border:1px solid #7dd3fc; color:#0369a1; padding:8px 14px; border-radius:8px; font-size:13px; font-weight:800; text-align:center; margin-bottom:12px;"></div>
+            <div style="max-height:380px; overflow:auto; border:1px solid #e2e8f0; border-radius:8px;">
+              <table class="table-modern" style="margin:0; min-width:720px;">
+                <thead>
+                  <tr style="background:#f0f9ff;">
+                    <th style="width:56px; text-align:center;">अ.क्र.</th>
+                    <th>ग्रामपंचायत</th>
+                    <th>गाव</th>
+                    <th style="text-align:center;">प्रकार</th>
+                    <th>स्त्रोताचे नाव / स्थळ वर्णन</th>
+                    <th style="text-align:center;">प्रपत्र</th>
+                  </tr>
+                </thead>
+                <tbody id="wqsSourceListBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Unified A4 Document Preview Box -->
+          <div id="wqsDocumentPreviewWrap" style="display:none; background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px; border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
+              <h3 id="wqsDocumentPreviewTitle" style="margin:0; font-size:16px; font-weight:800; color:#0f172a;">A4 प्रमाणपत्र पूर्वावलोकन</h3>
+              <button type="button" id="btnWqsPrintDocument" onclick="printWqsActiveDocument()" style="background:#dc2626; color:#ffffff; border:1px solid #b91c1c; padding:8px 18px; border-radius:8px; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                🖨️ डायरेक्ट प्रिंट / PDF सेव्ह करा
+              </button>
+            </div>
+            <div id="wqsDocumentPreviewA4" style="overflow-x:auto;"></div>
           </div>
         </div>
       </div>
@@ -22379,6 +22718,81 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     </div>
   </div>
 
+  <!-- 1A-WQS. Add New Water Source Modal (WQS -> Saves directly to NWBDCP_WaterSources Anujiv list) -->
+  <div id="wqsModalNewSource" class="sheet-modal" onclick="if(event.target===this) closeWqsNewSourceModal()">
+    <div class="sheet-modal-body" style="max-width:560px; width:95vw; padding:22px; border-radius:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid #bfdbfe; padding-bottom:10px;">
+        <div>
+          <h3 style="margin:0; font-size:17px; font-weight:800; color:#1e3a8a;">➕ नवीन पाणी स्त्रोत ऍड करा</h3>
+          <div style="font-size:11.5px; color:#64748b; margin-top:2px;">येथे जोडलेला स्त्रोत थेट अणुजीव तपासणी यादीत (NWBDCP Water Sources) जतन केला जाईल.</div>
+        </div>
+        <button type="button" onclick="closeWqsNewSourceModal()" aria-label="Close" style="background:#f1f5f9; border:1px solid #cbd5e1; width:32px; height:32px; border-radius:50%; font-size:15px; font-weight:800; cursor:pointer; color:#334155;">✕</button>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:12px;">
+        <div>
+          <label for="wqsNsSubcenter" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">उपकेंद्र <span style="color:#dc2626;">*</span></label>
+          <select id="wqsNsSubcenter" onchange="onWqsNsSubcenterChange()" class="filter-select" style="width:100%; height:38px; font-weight:700;">
+            <option value="">-- उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+        <div>
+          <label for="wqsNsVillage" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">गाव <span style="color:#dc2626;">*</span></label>
+          <select id="wqsNsVillage" onchange="onWqsNsVillageChange()" disabled class="filter-select" style="width:100%; height:38px; font-weight:700;">
+            <option value="">-- आधी उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:12px;">
+        <div>
+          <label for="wqsNsGp" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">ग्रामपंचायत</label>
+          <input type="text" id="wqsNsGp" placeholder="गाव निवडल्यावर स्वयंचलित येईल" class="mui-form-control" style="height:38px; font-weight:600; background:#f8fafc;">
+        </div>
+        <div>
+          <label for="wqsNsStartDate" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">स्त्रोत सुरू झाल्याचा महिना (पर्यायी)</label>
+          <input type="month" id="wqsNsStartDate" class="mui-form-control" style="height:38px;">
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-bottom:12px;">
+        <div>
+          <label for="wqsNsSourceType" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">स्त्रोताचा प्रकार <span style="color:#dc2626;">*</span></label>
+          <select id="wqsNsSourceType" onchange="onWqsNsSourceTypeChange()" class="filter-select" style="width:100%; height:38px; font-weight:700;">
+            <option value="">-- स्त्रोताचा प्रकार निवडा --</option>
+            <option value="नळ योजना">नळ योजना (प्रपत्र अ)</option>
+            <option value="स्टॅन्ड पोस्ट">स्टॅन्ड पोस्ट (प्रपत्र अ)</option>
+            <option value="RO Plant">RO Plant (प्रपत्र अ)</option>
+            <option value="हातपंप">हातपंप (प्रपत्र ब)</option>
+            <option value="विद्युत पंप">विद्युत पंप / बोअर (प्रपत्र ब)</option>
+            <option value="विहीर">विहीर (प्रपत्र क)</option>
+            <option value="आड">आड (प्रपत्र क)</option>
+          </select>
+        </div>
+        <div>
+          <label for="wqsNsFormType" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">लागू प्रपत्र (स्वयंचलित)</label>
+          <input type="text" id="wqsNsFormType" readonly placeholder="A / B / C" class="mui-form-control" style="height:38px; font-weight:800; color:#1d4ed8; background:#eff6ff; text-align:center;">
+        </div>
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label for="wqsNsSourceName" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">स्त्रोताचे नाव / स्थळ वर्णन <span style="color:#dc2626;">*</span></label>
+        <input type="text" id="wqsNsSourceName" placeholder="उदा. जिल्हा परिषद शाळेजवळील हातपंप / मुख्य टाकी नळ योजना" class="mui-form-control" style="height:38px; font-weight:600;">
+      </div>
+
+      <div id="wqsNsError" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:700; margin-bottom:12px;"></div>
+
+      <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid #e2e8f0; padding-top:14px;">
+        <button type="button" onclick="closeWqsNewSourceModal()" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:8px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">
+          रद्द करा
+        </button>
+        <button type="button" id="btnWqsSaveNewSource" onclick="saveWqsNewSource()" style="background:#1d4ed8; color:#ffffff; border:1px solid #1e40af; padding:8px 18px; border-radius:8px; font-size:13px; font-weight:800; cursor:pointer;">
+          💾 स्त्रोत जतन करा
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 1B. Bulk Upload Water Sources (Excel) Utility Modal -->
   <div id="nwbdcpModalUploadSources" class="sheet-modal">
     <div class="sheet-modal-body" style="max-width:960px; width:96vw; padding:0; border-radius:14px; display:flex; flex-direction:column; max-height:92vh; overflow:hidden; background:#ffffff;">
@@ -22966,7 +23380,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     function applyNwbdcpModeFilter() {
-      const mode = window.nwbdcpActiveMode === 'BP' ? 'BP' : (window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO');
+      const mode = window.nwbdcpActiveMode === 'WQS' ? 'WQS' : (window.nwbdcpActiveMode === 'BP' ? 'BP' : (window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO'));
       nwbdcpBleachingSamplesList = (nwbdcpAllDispatchedSamplesList || []).filter(s => getNwbdcpSampleMode(s) === 'BP');
       const waterMode = mode === 'CHEM' ? 'CHEM' : 'BIO';
       nwbdcpDispatchedSamplesList = (nwbdcpAllDispatchedSamplesList || []).filter(s => getNwbdcpSampleMode(s) === waterMode);
@@ -22987,10 +23401,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
     function setNwbdcpMode(mode) {
       const raw = String(mode || '').toUpperCase();
-      const next = (raw === 'BP' || raw === 'BLEACHING') ? 'BP' : (raw === 'CHEM' ? 'CHEM' : 'BIO');
+      const next = (raw === 'WQS' || raw === 'SURVEY')
+        ? 'WQS'
+        : ((raw === 'BP' || raw === 'BLEACHING') ? 'BP' : (raw === 'CHEM' ? 'CHEM' : 'BIO'));
       window.nwbdcpActiveMode = next;
+      try { sessionStorage.setItem('phc_nwbdcp_mode', next); } catch (e) {}
       const isChem = next === 'CHEM';
       const isBp = next === 'BP';
+      const isWqs = next === 'WQS';
 
       const root = document.getElementById('programNWBDCP');
       const headerBar = document.getElementById('nwbdcpHeaderBar');
@@ -22999,28 +23417,36 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const waterSourcesExportLink = document.getElementById('nwbdcpWaterSourcesExportLink');
       const waterTabBar = document.getElementById('nwbdcpWaterTabBar');
       const bpWorkspace = document.getElementById('nwbdcpBleachingWorkspace');
+      const wqsWorkspace = document.getElementById('nwbdcpWqsWorkspace');
       const regHeading = document.getElementById('nwbdcpRegHeading');
       const regGovtLine = document.getElementById('nwbdcpRegGovtLine');
       const bioNotice = document.getElementById('nwbdcpBioBatchNotice');
       const bioBar = document.getElementById('nwbdcpBioBatchBar');
       const chemNotice = document.getElementById('nwbdcpChemIndividualNotice');
 
-      if (root) root.style.background = isBp ? '#f0fdfa' : (isChem ? '#fffbeb' : '#f0f9ff');
+      if (root) root.style.background = isWqs ? '#eff6ff' : (isBp ? '#f0fdfa' : (isChem ? '#fffbeb' : '#f0f9ff'));
       if (headerBar) {
-        headerBar.style.background = isBp
-          ? 'linear-gradient(135deg, #115e59, #0f766e)'
-          : (isChem
-            ? 'linear-gradient(135deg, #92400e, #b45309)'
-            : 'linear-gradient(135deg, #0369a1, #0284c7)');
+        headerBar.style.background = isWqs
+          ? 'linear-gradient(135deg, #1e3a8a, #1d4ed8)'
+          : (isBp
+            ? 'linear-gradient(135deg, #115e59, #0f766e)'
+            : (isChem
+              ? 'linear-gradient(135deg, #92400e, #b45309)'
+              : 'linear-gradient(135deg, #0369a1, #0284c7)'));
       }
       if (headerTitle) {
-        headerTitle.textContent = isBp
-          ? '🧪 ब्लीचिंग पावडर नमुने (TCL) — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम'
-          : (isChem
-            ? '🧪 रासायनिक तपासणी (BIS 10500) — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम'
-            : '💧 अणुजीव तपासणी — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम');
+        headerTitle.textContent = isWqs
+          ? '📊 पाणी गुणवत्ता सर्वेक्षण (स्वच्छता सर्वेक्षण) — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम'
+          : (isBp
+            ? '🧪 ब्लीचिंग पावडर नमुने (TCL) — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम'
+            : (isChem
+              ? '🧪 रासायनिक तपासणी (BIS 10500) — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम'
+              : '💧 अणुजीव तपासणी — राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम'));
       }
-      if (exportLink) exportLink.href = `/api/export/nwbdcp-samples.xlsx?testType=${next}`;
+      if (exportLink) {
+        exportLink.style.display = isWqs ? 'none' : 'inline-flex';
+        exportLink.href = `/api/export/nwbdcp-samples.xlsx?testType=${next}`;
+      }
       const reportsExportLink = document.getElementById('nwbdcpReportsExportSamplesLink');
       if (reportsExportLink) reportsExportLink.href = `/api/export/nwbdcp-samples.xlsx?testType=${isChem ? 'CHEM' : 'BIO'}`;
       const reportsHeading = document.getElementById('nwbdcpReportsHeading');
@@ -23030,14 +23456,15 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           ? '<span>📑 रासायनिक पाणी गुणवत्ता (BIS 10500) अधिकृत अहवाल प्रणाली</span>'
           : '<span>📑 NWBDCP अणुजीव पाणी गुणवत्ता अधिकृत अहवाल प्रणाली</span>';
       }
-      if (waterSourcesExportLink) waterSourcesExportLink.style.display = isBp ? 'none' : 'inline-flex';
-      if (waterTabBar) waterTabBar.style.display = isBp ? 'none' : 'block';
+      if (waterSourcesExportLink) waterSourcesExportLink.style.display = (isBp || isWqs) ? 'none' : 'inline-flex';
+      if (waterTabBar) waterTabBar.style.display = (isBp || isWqs) ? 'none' : 'block';
       if (bpWorkspace) bpWorkspace.style.display = isBp ? 'block' : 'none';
+      if (wqsWorkspace) wqsWorkspace.style.display = isWqs ? 'block' : 'none';
 
       document.querySelectorAll('#programNWBDCP .nwbdcp-subpane').forEach(p => {
-        if (isBp) p.style.display = 'none';
+        if (isBp || isWqs) p.style.display = 'none';
       });
-      if (!isBp) {
+      if (!isBp && !isWqs) {
         const activeBtn = document.querySelector('#nwbdcpWaterTabBar .subtab-btn.active');
         const mapId = {
           nwbdcpBtnTabSources: 'nwbdcpPaneSources',
@@ -23073,7 +23500,9 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (typeof labIndividualResults !== 'undefined') labIndividualResults.clear();
 
       applyNwbdcpModeFilter();
-      if (isBp) {
+      if (isWqs) {
+        if (typeof initWqsWorkspace === 'function') initWqsWorkspace();
+      } else if (isBp) {
         initBpDefaults();
         populateBpDropdowns();
         switchBpTab(bpActiveTab || 'entry');
@@ -23614,6 +24043,1077 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           </table>
         </div>`;
       openPrintHtml(buildNwbdcpStandalonePrintDoc('ब्लीचिंग पावडर तपासणी नोंदवही', html), 'ब्लीचिंग पावडर तपासणी नोंदवही');
+    }
+
+    // =========================================================================
+    // WATER QUALITY SURVEY (पाणी गुणवत्ता सर्वेक्षण - WQS) CLIENT CONTROLLER
+    // Isolated workflow using active Anujiv Tapasani water sources (NWBDCP_WaterSources)
+    // =========================================================================
+    let wqsState = {
+      bootstrapped: false,
+      activeTab: 'survey',
+      periods: [],
+      subcenters: [],
+      villages: [],
+      sources: [],
+      surveys: [],
+      activePrintTitle: '',
+      activePrintHtml: ''
+    };
+
+    function wqsHelper() {
+      return window.StaticClientHelpers;
+    }
+
+    function wqsEscape(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    function showWqsStatus(msg, type = 'info') {
+      const box = document.getElementById('wqsStatusMsg');
+      if (!box) return;
+      if (!msg) {
+        box.style.display = 'none';
+        box.textContent = '';
+        return;
+      }
+      const palette = type === 'error'
+        ? { bg: '#fef2f2', bd: '#fecaca', fg: '#b91c1c' }
+        : (type === 'success'
+          ? { bg: '#f0fdf4', bd: '#bbf7d0', fg: '#166534' }
+          : { bg: '#eff6ff', bd: '#bfdbfe', fg: '#1e40af' });
+      box.style.display = 'block';
+      box.style.background = palette.bg;
+      box.style.border = `1px solid ${palette.bd}`;
+      box.style.color = palette.fg;
+      box.textContent = msg;
+    }
+
+    function switchWqsTab(tab) {
+      wqsState.activeTab = tab === 'reports' ? 'reports' : 'survey';
+      const paneSurvey = document.getElementById('wqsPaneSurvey');
+      const paneReports = document.getElementById('wqsPaneReports');
+      const btnSurvey = document.getElementById('wqsTabBtnSurvey');
+      const btnReports = document.getElementById('wqsTabBtnReports');
+      const isRep = wqsState.activeTab === 'reports';
+      if (paneSurvey) paneSurvey.style.display = isRep ? 'none' : 'block';
+      if (paneReports) paneReports.style.display = isRep ? 'block' : 'none';
+      if (btnSurvey) {
+        btnSurvey.style.background = isRep ? '#f8fafc' : '#1d4ed8';
+        btnSurvey.style.color = isRep ? '#1e293b' : '#ffffff';
+        btnSurvey.style.borderColor = isRep ? '#cbd5e1' : '#1d4ed8';
+      }
+      if (btnReports) {
+        btnReports.style.background = isRep ? '#1d4ed8' : '#f8fafc';
+        btnReports.style.color = isRep ? '#ffffff' : '#1e293b';
+        btnReports.style.borderColor = isRep ? '#1d4ed8' : '#cbd5e1';
+      }
+    }
+
+    async function initWqsWorkspace() {
+      switchWqsTab(wqsState.activeTab || 'survey');
+      await loadWqsBootstrap(false);
+    }
+
+    async function loadWqsBootstrap(forceRefresh = false) {
+      const loader = document.getElementById('wqsLoaderBanner');
+      if (loader) loader.style.display = 'block';
+      try {
+        const res = await nwbdcpFetchOrStatic(
+          '/api/nwbdcp/wqs/bootstrap',
+          { method: 'GET' },
+          async () => {
+            if (forceRefresh && window.ensureStaticSupabaseHydrated) {
+              await window.ensureStaticSupabaseHydrated(true);
+            }
+            const H = wqsHelper();
+            const state = nwbdcpStateObj();
+            const rawSources = (state.waterSources && state.waterSources.length > 0) ? state.waterSources : nwbdcpWaterSourcesList;
+            const vList = (window.clientVillages && window.clientVillages.length > 0) ? window.clientVillages : (nwbdcpMasterData.villages || []);
+            const scList = (window.clientSubcenters && window.clientSubcenters.length > 0) ? window.clientSubcenters : (nwbdcpMasterData.subcenters || []);
+            const enriched = H.enrichAnujivSourcesForWqs(rawSources || [], vList || []);
+            const subcenters = Array.from(new Set([
+              ...scList.map(s => String(s.name || s.subcenter || '').trim()),
+              ...enriched.map(s => s.subcenter)
+            ].filter(Boolean)));
+            return {
+              success: true,
+              periods: H.generateWqsPeriods(2024, new Date()),
+              subcenters,
+              villages: vList.map(v => ({
+                villageName: String(v.villageName || v.name || '').trim(),
+                subcenter: String(v.subcenter || v.upkendra || '').trim(),
+                gramPanchayat: String(v.gramPanchayat || v.villageName || v.name || '').trim(),
+                population: Number(v.population) || 0
+              })),
+              sources: enriched,
+              surveys: Array.isArray(state.wqsSurveys) ? state.wqsSurveys : []
+            };
+          }
+        );
+
+        if (res && res.success) {
+          wqsState.periods = Array.isArray(res.periods) ? res.periods : [];
+          wqsState.subcenters = Array.isArray(res.subcenters) ? res.subcenters : [];
+          wqsState.villages = Array.isArray(res.villages) ? res.villages : [];
+          wqsState.sources = Array.isArray(res.sources) ? res.sources : [];
+          wqsState.surveys = Array.isArray(res.surveys) ? res.surveys : [];
+          wqsState.bootstrapped = true;
+          populateWqsSelectControls();
+          updateWqsKpis();
+          renderWqsSurveyHistoryTable();
+        } else {
+          showWqsStatus('⚠️ ' + ((res && res.error) || 'WQS डेटा लोड करता आला नाही.'), 'error');
+        }
+      } catch (err) {
+        showWqsStatus('⚠️ WQS डेटा लोड त्रुटी: ' + err.message, 'error');
+      } finally {
+        if (loader) loader.style.display = 'none';
+      }
+    }
+
+    function populateWqsSelectControls() {
+      const periods = wqsState.periods || [];
+      const latestPeriod = periods.length > 0 ? periods[periods.length - 1] : '';
+      const subcenters = wqsState.subcenters || [];
+
+      const surveyPeriodEl = document.getElementById('wqsSurveyPeriod');
+      if (surveyPeriodEl) {
+        const prev = surveyPeriodEl.value;
+        surveyPeriodEl.innerHTML = '<option value="">-- कालावधी निवडा --</option>' +
+          periods.map(p => `<option value="${wqsEscape(p)}">${wqsEscape(p)}</option>`).join('');
+        if (prev && periods.includes(prev)) surveyPeriodEl.value = prev;
+        else if (!prev && latestPeriod) surveyPeriodEl.value = latestPeriod;
+      }
+
+      ['wqsExcelPeriod', 'wqsPendingPeriod', 'wqsCardPeriod'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = periods.map(p => `<option value="${wqsEscape(p)}">${wqsEscape(p)}</option>`).join('');
+        if (prev && periods.includes(prev)) el.value = prev;
+        else if (latestPeriod) el.value = latestPeriod;
+      });
+
+      const histPeriod = document.getElementById('wqsHistoryPeriodFilter');
+      if (histPeriod) {
+        const prev = histPeriod.value;
+        histPeriod.innerHTML = '<option value="ALL">-- सर्व कालावधी --</option>' +
+          periods.map(p => `<option value="${wqsEscape(p)}">${wqsEscape(p)}</option>`).join('');
+        if (prev) histPeriod.value = prev;
+      }
+
+      const scSelectConfigs = [
+        { id: 'wqsSubcenter', emptyLabel: '-- उपकेंद्र निवडा --' },
+        { id: 'wqsPendingSubcenter', emptyLabel: '-- उपकेंद्र निवडा --' },
+        { id: 'wqsListSubcenter', emptyLabel: '-- उपकेंद्र निवडा --' },
+        { id: 'wqsCardSubcenter', emptyLabel: '-- निवडा --' },
+        { id: 'wqsNsSubcenter', emptyLabel: '-- उपकेंद्र निवडा --' },
+        { id: 'wqsHistorySubcenterFilter', emptyLabel: '-- सर्व उपकेंद्रे --', emptyVal: 'ALL' }
+      ];
+      scSelectConfigs.forEach(cfg => {
+        const el = document.getElementById(cfg.id);
+        if (!el) return;
+        const prev = el.value;
+        el.innerHTML = `<option value="${cfg.emptyVal || ''}">${cfg.emptyLabel}</option>` +
+          subcenters.map(sc => `<option value="${wqsEscape(sc)}">${wqsEscape(sc)}</option>`).join('');
+        if (prev && (prev === 'ALL' || subcenters.includes(prev))) el.value = prev;
+      });
+
+      onWqsPeriodChange();
+    }
+
+    function updateWqsKpis() {
+      const H = wqsHelper();
+      const selectedPeriod = document.getElementById('wqsSurveyPeriod')?.value || (wqsState.periods[wqsState.periods.length - 1] || '');
+      const periodSurveys = selectedPeriod
+        ? (wqsState.surveys || []).filter(s => String(s.surveyPeriod || '').trim() === selectedPeriod)
+        : (wqsState.surveys || []);
+      const totalSrc = (wqsState.sources || []).length;
+      const surveyedSet = H.buildWqsSurveyedSet(periodSurveys);
+      const pendingCount = (wqsState.sources || []).filter(src =>
+        !selectedPeriod || !surveyedSet.has(H.buildWqsSurveyUniqueKey(selectedPeriod, src.village, src.formType, src.sourceName))
+      ).length;
+      const highRiskCount = periodSurveys.filter(s => String(s.riskLevel || '').includes('तीव्र')).length;
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+      setTxt('wqsKpiTotalSources', totalSrc);
+      setTxt('wqsKpiSurveyed', periodSurveys.length);
+      setTxt('wqsKpiPending', pendingCount);
+      setTxt('wqsKpiHighRisk', highRiskCount);
+    }
+
+    function resetWqsCascadeForm(clearPeriod = false) {
+      if (clearPeriod) {
+        const pEl = document.getElementById('wqsSurveyPeriod');
+        if (pEl) pEl.value = '';
+      }
+      const scEl = document.getElementById('wqsSubcenter');
+      const vilEl = document.getElementById('wqsVillage');
+      const formEl = document.getElementById('wqsFormType');
+      const srcEl = document.getElementById('wqsSourceName');
+      const hasPeriod = Boolean(document.getElementById('wqsSurveyPeriod')?.value);
+      if (scEl) {
+        scEl.value = '';
+        scEl.disabled = !hasPeriod;
+        if (!hasPeriod) scEl.options[0].textContent = '-- आधी कालावधी निवडा --';
+        else scEl.options[0].textContent = '-- उपकेंद्र निवडा --';
+      }
+      if (vilEl) { vilEl.innerHTML = '<option value="">-- आधी उपकेंद्र निवडा --</option>'; vilEl.disabled = true; }
+      if (formEl) { formEl.value = ''; formEl.disabled = true; }
+      if (srcEl) { srcEl.innerHTML = '<option value="">-- आधी प्रपत्र निवडा --</option>'; srcEl.disabled = true; }
+      const meta = document.getElementById('wqsSourceMetaBadge');
+      if (meta) meta.textContent = '';
+      const vPop = document.getElementById('wqsVillagePop');
+      const dHouses = document.getElementById('wqsDepHouses');
+      const dPop = document.getElementById('wqsDepPop');
+      if (vPop) vPop.value = '';
+      if (dHouses) dHouses.value = '';
+      if (dPop) dPop.value = '';
+      const popStatus = document.getElementById('wqsPopStatus');
+      if (popStatus) popStatus.textContent = '';
+      const popErr = document.getElementById('wqsPopError');
+      if (popErr) popErr.style.display = 'none';
+      const qSec = document.getElementById('wqsQuestionsSection');
+      if (qSec) qSec.style.display = 'none';
+      showWqsStatus('');
+      updateWqsKpis();
+    }
+
+    function onWqsPeriodChange() {
+      const period = document.getElementById('wqsSurveyPeriod')?.value || '';
+      const scEl = document.getElementById('wqsSubcenter');
+      if (scEl) {
+        scEl.disabled = !period;
+        scEl.options[0].textContent = period ? '-- उपकेंद्र निवडा --' : '-- आधी कालावधी निवडा --';
+        if (!period) resetWqsCascadeForm(false);
+        else if (document.getElementById('wqsFormType')?.value) onWqsFormTypeChange();
+      }
+      updateWqsKpis();
+    }
+
+    function onWqsSubcenterChange() {
+      const sc = document.getElementById('wqsSubcenter')?.value || '';
+      const vilEl = document.getElementById('wqsVillage');
+      const formEl = document.getElementById('wqsFormType');
+      const srcEl = document.getElementById('wqsSourceName');
+      if (formEl) { formEl.value = ''; formEl.disabled = true; }
+      if (srcEl) { srcEl.innerHTML = '<option value="">-- आधी प्रपत्र निवडा --</option>'; srcEl.disabled = true; }
+      document.getElementById('wqsQuestionsSection').style.display = 'none';
+      if (!vilEl) return;
+      if (!sc) {
+        vilEl.innerHTML = '<option value="">-- आधी उपकेंद्र निवडा --</option>';
+        vilEl.disabled = true;
+        return;
+      }
+      const fromSources = wqsState.sources.filter(s => s.subcenter === sc).map(s => s.village);
+      const fromMaster = wqsState.villages.filter(v => v.subcenter === sc).map(v => v.villageName);
+      const villages = Array.from(new Set([...fromSources, ...fromMaster].filter(Boolean))).sort((a, b) => a.localeCompare(b, 'mr'));
+      vilEl.innerHTML = '<option value="">-- गाव निवडा --</option>' +
+        villages.map(v => `<option value="${wqsEscape(v)}">${wqsEscape(v)}</option>`).join('');
+      vilEl.disabled = false;
+    }
+
+    function onWqsVillageChange() {
+      const vil = document.getElementById('wqsVillage')?.value || '';
+      const formEl = document.getElementById('wqsFormType');
+      const srcEl = document.getElementById('wqsSourceName');
+      const popInput = document.getElementById('wqsVillagePop');
+      const popStatus = document.getElementById('wqsPopStatus');
+      if (formEl) formEl.value = '';
+      if (srcEl) { srcEl.innerHTML = '<option value="">-- आधी प्रपत्र निवडा --</option>'; srcEl.disabled = true; }
+      document.getElementById('wqsQuestionsSection').style.display = 'none';
+      if (popInput) popInput.value = '';
+      if (popStatus) popStatus.textContent = '';
+
+      if (!vil) {
+        if (formEl) formEl.disabled = true;
+        return;
+      }
+      if (formEl) formEl.disabled = false;
+      const vMeta = wqsState.villages.find(v => v.villageName === vil);
+      if (vMeta && vMeta.population > 0 && popInput) {
+        popInput.value = String(vMeta.population);
+        if (popStatus) popStatus.textContent = '(गाव मास्टरमधून ऑटो-सिंक)';
+      } else if (popStatus) {
+        popStatus.textContent = '(कृपया लोकसंख्या भरा)';
+      }
+      validateWqsPopulationInputs();
+    }
+
+    function onWqsFormTypeChange() {
+      const period = document.getElementById('wqsSurveyPeriod')?.value || '';
+      const sc = document.getElementById('wqsSubcenter')?.value || '';
+      const vil = document.getElementById('wqsVillage')?.value || '';
+      const fType = document.getElementById('wqsFormType')?.value || '';
+      const srcEl = document.getElementById('wqsSourceName');
+      const metaBadge = document.getElementById('wqsSourceMetaBadge');
+      const qSec = document.getElementById('wqsQuestionsSection');
+      if (metaBadge) metaBadge.textContent = '';
+      showWqsStatus('');
+
+      if (!period) {
+        showWqsStatus('⚠️ कृपया सर्वात आधी सर्वेक्षण कालावधी निवडा.', 'error');
+        if (document.getElementById('wqsFormType')) document.getElementById('wqsFormType').value = '';
+        return;
+      }
+      if (!fType) {
+        if (srcEl) { srcEl.innerHTML = '<option value="">-- आधी प्रपत्र निवडा --</option>'; srcEl.disabled = true; }
+        if (qSec) qSec.style.display = 'none';
+        return;
+      }
+
+      const remaining = wqsHelper().filterRemainingSourcesForSurvey({
+        sources: wqsState.sources,
+        surveys: wqsState.surveys,
+        period,
+        subcenter: sc,
+        village: vil,
+        formType: fType
+      });
+
+      if (remaining.length === 0) {
+        if (srcEl) {
+          srcEl.innerHTML = '<option value="">-- सर्व स्त्रोत भरून पूर्ण झाले आहेत --</option>';
+          srcEl.disabled = true;
+        }
+        if (qSec) qSec.style.display = 'none';
+        showWqsStatus(`ℹ️ "${vil}" गावातील प्रपत्र '${fType}' चे सर्व अणुजीव स्त्रोत (${period}) पूर्ण झाले आहेत किंवा कोणताही स्त्रोत उपलब्ध नाही.`, 'info');
+        return;
+      }
+
+      if (srcEl) {
+        srcEl.innerHTML = '<option value="">-- स्त्रोत निवडा --</option>' +
+          remaining.map(s => `<option value="${wqsEscape(s.sourceName)}" data-id="${wqsEscape(s.id)}" data-code="${wqsEscape(s.sourceCode)}" data-type="${wqsEscape(s.sourceType)}" data-gp="${wqsEscape(s.gramPanchayat)}">${wqsEscape(s.sourceName)} (${wqsEscape(s.sourceType || fType)})</option>`).join('');
+        srcEl.disabled = false;
+      }
+      renderWqsQuestionsTable(fType);
+    }
+
+    function onWqsSourceChange() {
+      const srcEl = document.getElementById('wqsSourceName');
+      const metaBadge = document.getElementById('wqsSourceMetaBadge');
+      if (!srcEl || !metaBadge) return;
+      const opt = srcEl.options[srcEl.selectedIndex];
+      if (!opt || !opt.value) {
+        metaBadge.textContent = '';
+        return;
+      }
+      const code = opt.getAttribute('data-code') || '';
+      const stype = opt.getAttribute('data-type') || '';
+      metaBadge.textContent = [stype, code ? `कोड: ${code}` : ''].filter(Boolean).join(' · ');
+    }
+
+    function validateWqsPopulationInputs() {
+      const vPop = Number(document.getElementById('wqsVillagePop')?.value || 0);
+      const dPopEl = document.getElementById('wqsDepPop');
+      const dPop = Number(dPopEl?.value || 0);
+      const errEl = document.getElementById('wqsPopError');
+      if (!errEl || !dPopEl) return true;
+      if (vPop > 0 && dPop > vPop) {
+        errEl.style.display = 'block';
+        errEl.textContent = 'अवलंबून लोकसंख्या गावाच्या एकूण लोकसंख्येपेक्षा जास्त असू शकत नाही!';
+        dPopEl.style.borderColor = '#dc2626';
+        return false;
+      }
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+      dPopEl.style.borderColor = '';
+      return true;
+    }
+
+    function renderWqsQuestionsTable(formType) {
+      const H = wqsHelper();
+      const qList = H.WQS_QUESTIONS[formType] || [];
+      const tbody = document.getElementById('wqsQuestionsBody');
+      const qSec = document.getElementById('wqsQuestionsSection');
+      const titleEl = document.getElementById('wqsFormTitle');
+      if (!tbody || !qSec) return;
+      const titles = {
+        A: 'प्रपत्र अ - नळ पाणी पुरवठा योजना स्वच्छता सर्वेक्षण (एकूण १०० गुण)',
+        B: 'प्रपत्र ब - बोअर / हातपंप / विद्युत बोअरपंप स्वच्छता सर्वेक्षण (एकूण १०० गुण)',
+        C: 'प्रपत्र क - बंदिस्त विहीर / उघडी विहीर स्वच्छता सर्वेक्षण (एकूण १०० गुण)'
+      };
+      if (titleEl) titleEl.textContent = titles[formType] || 'स्वच्छता सर्वेक्षण प्रश्नमंजुषा';
+      tbody.innerHTML = qList.map((item, idx) => `
+        <tr>
+          <td style="text-align:center; font-weight:700; font-variant-numeric:tabular-nums;">${idx + 1}</td>
+          <td style="font-size:13px; color:#0f172a; line-height:1.45;">${wqsEscape(item.q)}</td>
+          <td style="text-align:center; font-weight:800; color:#1d4ed8; font-variant-numeric:tabular-nums;">${item.marks}</td>
+          <td style="text-align:center;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700; font-size:12.5px; color:#b91c1c;">
+              <input type="radio" name="wqs_q_${idx}" value="${item.marks}" onchange="recalculateWqsLiveScore()"> होय (${item.marks})
+            </label>
+          </td>
+          <td style="text-align:center;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700; font-size:12.5px; color:#15803d;">
+              <input type="radio" name="wqs_q_${idx}" value="0" onchange="recalculateWqsLiveScore()"> नाही (०)
+            </label>
+          </td>
+        </tr>
+      `).join('');
+      qSec.style.display = 'block';
+      recalculateWqsLiveScore();
+    }
+
+    function recalculateWqsLiveScore() {
+      const fType = document.getElementById('wqsFormType')?.value || '';
+      const H = wqsHelper();
+      const qList = H.WQS_QUESTIONS[fType] || [];
+      let total = 0;
+      let answered = 0;
+      qList.forEach((_, idx) => {
+        const checked = document.querySelector(`input[name="wqs_q_${idx}"]:checked`);
+        if (checked) {
+          answered++;
+          total += Number(checked.value) || 0;
+        }
+      });
+      const totalEl = document.getElementById('wqsTotalDisplay');
+      const badgeEl = document.getElementById('wqsRiskBadge');
+      const progEl = document.getElementById('wqsAnsweredProgress');
+      if (totalEl) totalEl.textContent = String(total);
+      if (progEl) progEl.textContent = `${answered} / ${qList.length} प्रश्न निवडले`;
+      if (badgeEl) {
+        if (answered === 0) {
+          badgeEl.textContent = 'जोखीम स्तर: माहिती अपूर्ण';
+          badgeEl.style.background = '#e2e8f0';
+          badgeEl.style.color = '#334155';
+        } else {
+          const risk = H.calculateWqsRisk(total);
+          badgeEl.textContent = `जोखीम स्तर: ${risk.fullLabel}`;
+          badgeEl.style.background = risk.bg;
+          badgeEl.style.color = risk.color;
+        }
+      }
+    }
+
+    async function submitWqsSurvey() {
+      showWqsStatus('');
+      if (!validateWqsPopulationInputs()) {
+        showWqsStatus('⚠️ अवलंबून लोकसंख्या गावाच्या एकूण लोकसंख्येपेक्षा जास्त असू शकत नाही.', 'error');
+        return;
+      }
+      const fType = document.getElementById('wqsFormType')?.value || '';
+      const H = wqsHelper();
+      const qList = H.WQS_QUESTIONS[fType] || [];
+      const questionScores = [];
+      for (let i = 0; i < qList.length; i++) {
+        const sel = document.querySelector(`input[name="wqs_q_${i}"]:checked`);
+        if (!sel) {
+          showWqsStatus(`⚠️ कृपया सर्व ${qList.length} प्रश्नांची उत्तरे निवडा (प्रश्न क्र. ${i + 1} अपूर्ण आहे).`, 'error');
+          return;
+        }
+        questionScores.push(Number(sel.value) || 0);
+      }
+
+      const srcEl = document.getElementById('wqsSourceName');
+      const opt = srcEl && srcEl.options[srcEl.selectedIndex];
+      const payload = {
+        surveyPeriod: document.getElementById('wqsSurveyPeriod')?.value || '',
+        formType: fType,
+        phc: document.getElementById('wqsPhc')?.value || H.WQS_PHC_DEFAULT,
+        subcenter: document.getElementById('wqsSubcenter')?.value || '',
+        village: document.getElementById('wqsVillage')?.value || '',
+        gramPanchayat: (opt && opt.getAttribute('data-gp')) || document.getElementById('wqsVillage')?.value || '',
+        sourceId: (opt && opt.getAttribute('data-id')) || '',
+        sourceCode: (opt && opt.getAttribute('data-code')) || '',
+        sourceName: srcEl?.value || '',
+        sourceType: (opt && opt.getAttribute('data-type')) || '',
+        villagePopulation: Number(document.getElementById('wqsVillagePop')?.value || 0),
+        dependentHouses: Number(document.getElementById('wqsDepHouses')?.value || 0),
+        dependentPopulation: Number(document.getElementById('wqsDepPop')?.value || 0),
+        questionScores,
+        createdBy: 'Web User'
+      };
+
+      const check = H.validateAndCreateWqsSurvey(payload);
+      if (!check.ok) {
+        showWqsStatus('⚠️ ' + check.error, 'error');
+        return;
+      }
+
+      const btn = document.getElementById('wqsSubmitBtn');
+      const oldTxt = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ जतन होत आहे...'; }
+
+      try {
+        const res = await nwbdcpFetchOrStatic(
+          '/api/nwbdcp/wqs/surveys',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          },
+          async () => {
+            const state = nwbdcpStateObj();
+            state.wqsSurveys = Array.isArray(state.wqsSurveys) ? state.wqsSurveys : [];
+            const tKey = H.buildWqsSurveyUniqueKey(check.survey.surveyPeriod, check.survey.village, check.survey.formType, check.survey.sourceName);
+            const dup = state.wqsSurveys.find(x => H.buildWqsSurveyUniqueKey(x.surveyPeriod, x.village, x.formType, x.sourceName) === tKey);
+            if (dup) {
+              return { success: false, error: `या कालावधीत (${check.survey.surveyPeriod}) "${check.survey.sourceName}" या स्त्रोताचे सर्वेक्षण आधीच जतन केलेले आहे.` };
+            }
+            if (window.sbRestUpsert) {
+              const up = await window.sbRestUpsert('NWBDCP_WaterQualitySurveys', [H.mapWqsSurveyToDb(check.survey)], 'id');
+              if (!up.success) return { success: false, error: up.error };
+            }
+            state.wqsSurveys.unshift(check.survey);
+            return { success: true, message: 'सर्वेक्षण यशस्वीरित्या जतन झाले!', survey: check.survey };
+          }
+        );
+
+        if (res && res.success && res.survey) {
+          wqsState.surveys = [res.survey, ...wqsState.surveys.filter(s => s.id !== res.survey.id)];
+          showToast('✅ ' + (res.message || 'सर्वेक्षण यशस्वीरित्या जतन झाले!'));
+          showWqsStatus('✅ ' + (res.message || 'सर्वेक्षण यशस्वीरित्या जतन झाले!'), 'success');
+          if (document.getElementById('wqsDepHouses')) document.getElementById('wqsDepHouses').value = '';
+          if (document.getElementById('wqsDepPop')) document.getElementById('wqsDepPop').value = '';
+          updateWqsKpis();
+          renderWqsSurveyHistoryTable();
+          onWqsFormTypeChange();
+        } else {
+          showWqsStatus('⚠️ ' + ((res && res.error) || 'जतन करताना त्रुटी आली.'), 'error');
+        }
+      } catch (err) {
+        showWqsStatus('⚠️ नेटवर्क त्रुटी: ' + err.message, 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = oldTxt || '💾 सर्वेक्षण जतन करा'; }
+      }
+    }
+
+    async function deleteWqsSurvey(surveyId) {
+      if (!surveyId) return;
+      try {
+        const res = await nwbdcpFetchOrStatic(
+          `/api/nwbdcp/wqs/surveys/${encodeURIComponent(surveyId)}`,
+          { method: 'DELETE' },
+          async () => {
+            const state = nwbdcpStateObj();
+            state.wqsSurveys = (state.wqsSurveys || []).filter(s => s.id !== surveyId);
+            if (window.sbRestDelete) {
+              await window.sbRestDelete('NWBDCP_WaterQualitySurveys', `id=eq.${encodeURIComponent(surveyId)}`);
+            }
+            return { success: true, message: 'सर्वेक्षण नोंद हटवली गेली.' };
+          }
+        );
+        if (res && res.success) {
+          wqsState.surveys = wqsState.surveys.filter(s => s.id !== surveyId);
+          showToast('🗑️ सर्वेक्षण नोंद हटवली गेली.');
+          updateWqsKpis();
+          renderWqsSurveyHistoryTable();
+          if (document.getElementById('wqsFormType')?.value) onWqsFormTypeChange();
+        } else {
+          showToast('⚠️ ' + ((res && res.error) || 'नोंद हटवता आली नाही.'), 'error');
+        }
+      } catch (err) {
+        showToast('⚠️ ' + err.message, 'error');
+      }
+    }
+
+    function renderWqsSurveyHistoryTable() {
+      const tbody = document.getElementById('wqsHistoryTableBody');
+      if (!tbody) return;
+      const pFilter = document.getElementById('wqsHistoryPeriodFilter')?.value || 'ALL';
+      const scFilter = document.getElementById('wqsHistorySubcenterFilter')?.value || 'ALL';
+      const q = String(document.getElementById('wqsHistorySearch')?.value || '').trim().toLowerCase();
+      const H = wqsHelper();
+
+      const filtered = (wqsState.surveys || []).filter(s => {
+        if (pFilter !== 'ALL' && s.surveyPeriod !== pFilter) return false;
+        if (scFilter !== 'ALL' && s.subcenter !== scFilter) return false;
+        if (q) {
+          const hay = `${s.village} ${s.gramPanchayat} ${s.sourceName} ${s.subcenter} ${s.formType}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:26px; color:#64748b; font-weight:600;">निवडलेल्या फिल्टरमध्ये कोणतीही सर्वेक्षण नोंद आढळली नाही. वरून नवीन सर्वेक्षण नोंदवा.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s, i) => {
+        const risk = H.calculateWqsRisk(s.totalScore);
+        return `
+          <tr>
+            <td style="text-align:center; font-variant-numeric:tabular-nums;">${i + 1}</td>
+            <td style="font-weight:700; white-space:nowrap;">${wqsEscape(s.surveyPeriod)}</td>
+            <td><b>${wqsEscape(s.subcenter)}</b><br><span style="font-size:11.5px; color:#475569;">${wqsEscape(s.village)} (ग्रा.पं. ${wqsEscape(s.gramPanchayat || s.village)})</span></td>
+            <td style="text-align:center; font-weight:800;">प्रपत्र ${wqsEscape(s.formType)}</td>
+            <td style="font-weight:600;">${wqsEscape(s.sourceName)}<br><span style="font-size:11px; color:#64748b;">${wqsEscape(s.sourceType)}</span></td>
+            <td style="text-align:right; font-weight:700; font-variant-numeric:tabular-nums;">${wqsEscape(s.dependentPopulation)}</td>
+            <td style="text-align:center; font-weight:800; font-variant-numeric:tabular-nums;">${wqsEscape(s.totalScore)} / 100</td>
+            <td style="text-align:center;"><span style="background:${risk.bg}; color:${risk.color}; padding:3px 9px; border-radius:6px; font-size:11.5px; font-weight:800; white-space:nowrap;">${wqsEscape(s.riskLevel || risk.marathi)}</span></td>
+            <td style="text-align:center;"><button type="button" onclick="deleteWqsSurvey('${wqsEscape(s.id)}')" style="background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; padding:4px 10px; border-radius:6px; font-size:11.5px; font-weight:700; cursor:pointer;">हटवा</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ---------- ADD NEW SOURCE MODAL (SHARED WITH NWBDCP_WaterSources) ----------
+    function openWqsNewSourceModal() {
+      const modal = document.getElementById('wqsModalNewSource');
+      if (!modal) return;
+      const errEl = document.getElementById('wqsNsError');
+      if (errEl) errEl.style.display = 'none';
+      const nsSc = document.getElementById('wqsNsSubcenter');
+      const mainSc = document.getElementById('wqsSubcenter')?.value || '';
+      if (nsSc && mainSc && wqsState.subcenters.includes(mainSc)) nsSc.value = mainSc;
+      onWqsNsSubcenterChange();
+      if (document.getElementById('wqsNsSourceName')) document.getElementById('wqsNsSourceName').value = '';
+      if (document.getElementById('wqsNsSourceType')) document.getElementById('wqsNsSourceType').value = '';
+      if (document.getElementById('wqsNsFormType')) document.getElementById('wqsNsFormType').value = '';
+      modal.classList.add('open');
+    }
+
+    function closeWqsNewSourceModal() {
+      document.getElementById('wqsModalNewSource')?.classList.remove('open');
+    }
+
+    function onWqsNsSubcenterChange() {
+      const sc = document.getElementById('wqsNsSubcenter')?.value || '';
+      const vilEl = document.getElementById('wqsNsVillage');
+      const gpEl = document.getElementById('wqsNsGp');
+      if (gpEl) gpEl.value = '';
+      if (!vilEl) return;
+      if (!sc) {
+        vilEl.innerHTML = '<option value="">-- आधी उपकेंद्र निवडा --</option>';
+        vilEl.disabled = true;
+        return;
+      }
+      const villages = Array.from(new Set(
+        wqsState.villages.filter(v => v.subcenter === sc).map(v => v.villageName).concat(
+          wqsState.sources.filter(s => s.subcenter === sc).map(s => s.village)
+        ).filter(Boolean)
+      )).sort((a, b) => a.localeCompare(b, 'mr'));
+      vilEl.innerHTML = '<option value="">-- गाव निवडा --</option>' +
+        villages.map(v => `<option value="${wqsEscape(v)}">${wqsEscape(v)}</option>`).join('');
+      vilEl.disabled = false;
+    }
+
+    function onWqsNsVillageChange() {
+      const vil = document.getElementById('wqsNsVillage')?.value || '';
+      const gpEl = document.getElementById('wqsNsGp');
+      if (!gpEl) return;
+      const vMeta = wqsState.villages.find(v => v.villageName === vil);
+      gpEl.value = (vMeta && vMeta.gramPanchayat) || vil;
+    }
+
+    function onWqsNsSourceTypeChange() {
+      const sType = document.getElementById('wqsNsSourceType')?.value || '';
+      const fEl = document.getElementById('wqsNsFormType');
+      if (!fEl) return;
+      fEl.value = sType ? wqsHelper().mapSourceTypeToFormType(sType) : '';
+    }
+
+    async function saveWqsNewSource() {
+      const errEl = document.getElementById('wqsNsError');
+      const showNsErr = (m) => {
+        if (!errEl) return;
+        errEl.style.display = m ? 'block' : 'none';
+        errEl.textContent = m || '';
+      };
+      showNsErr('');
+
+      const subcenter = document.getElementById('wqsNsSubcenter')?.value || '';
+      const village = document.getElementById('wqsNsVillage')?.value || '';
+      const gp = document.getElementById('wqsNsGp')?.value || village;
+      const sourceType = document.getElementById('wqsNsSourceType')?.value || '';
+      const sourceName = String(document.getElementById('wqsNsSourceName')?.value || '').trim();
+      const startDate = document.getElementById('wqsNsStartDate')?.value || '';
+
+      if (!subcenter || !village || !sourceType || !sourceName) {
+        showNsErr('कृपया उपकेंद्र, गाव, स्त्रोताचा प्रकार आणि स्त्रोताचे नाव भरा.');
+        return;
+      }
+
+      const btn = document.getElementById('btnWqsSaveNewSource');
+      const oldTxt = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ जतन होत आहे...'; }
+
+      try {
+        const H = wqsHelper();
+        const res = await nwbdcpFetchOrStatic(
+          '/api/nwbdcp/wqs/sources',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subcenter, village, gp, sourceType, sourceName, startDate, user: 'Web User' })
+          },
+          async () => {
+            const state = nwbdcpStateObj();
+            const normalizedType = sourceType === 'नळ योजना' ? 'सार्वजनिक पाणीपुरवठा योजना (नळ योजना)' : sourceType;
+            const saveRes = H.saveWaterSource(state, {
+              subcenter,
+              village,
+              sourceType: normalizedType,
+              sourceName,
+              ownership: 'शासकीय',
+              status: 'Active',
+              location: `${village}${gp ? ` (ग्रा.पं. ${gp})` : ''}`,
+              createdDate: startDate ? `${startDate}-01` : new Date().toISOString().slice(0, 10)
+            }, 'WQS User');
+            if (!saveRes.success || !saveRes.source) {
+              return { success: false, error: saveRes.message || 'स्त्रोत जतन करता आला नाही.' };
+            }
+            if (window.sbRestUpsert) {
+              const up = await window.sbRestUpsert('NWBDCP_WaterSources', [H.mapWaterSourceToDb(saveRes.source)], 'id');
+              if (!up.success) return { success: false, error: up.error };
+            }
+            const enriched = H.enrichAnujivSourcesForWqs([saveRes.source], wqsState.villages)[0] || saveRes.source;
+            if (enriched) {
+              enriched.formType = H.mapSourceTypeToFormType(sourceType);
+              if (gp) enriched.gramPanchayat = gp;
+            }
+            return { success: true, message: `नवीन स्त्रोत अणुजीव तपासणी यादीत यशस्वीरित्या जोडला गेला! (${saveRes.source?.sourceCode || ''})`, source: enriched, rawSource: saveRes.source };
+          }
+        );
+
+        if (res && res.success) {
+          if (res.source) wqsState.sources.push(res.source);
+          if (res.rawSource && Array.isArray(nwbdcpWaterSourcesList)) {
+            nwbdcpWaterSourcesList.push(res.rawSource);
+            if (typeof renderNwbdcpWaterSourcesTable === 'function') renderNwbdcpWaterSourcesTable();
+          }
+          showToast('✅ ' + (res.message || 'नवीन स्त्रोत अणुजीव यादीत जोडला गेला!'));
+          closeWqsNewSourceModal();
+          updateWqsKpis();
+          if (document.getElementById('wqsFormType')?.value) onWqsFormTypeChange();
+        } else {
+          showNsErr((res && (res.error || res.message)) || 'स्त्रोत जतन करता आला नाही.');
+        }
+      } catch (err) {
+        showNsErr('नेटवर्क त्रुटी: ' + err.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = oldTxt || '💾 स्त्रोत जतन करा'; }
+      }
+    }
+
+    // ---------- REPORTS & CERTIFICATES ----------
+    function generateWqsFinalExcel() {
+      const period = document.getElementById('wqsExcelPeriod')?.value || '';
+      if (!period) { showToast('⚠️ कृपया एक्सेल अहवालासाठी कालावधी निवडा.', 'error'); return; }
+      if (typeof XLSX === 'undefined') { showToast('⚠️ Excel लायब्ररी उपलब्ध नाही.', 'error'); return; }
+
+      const H = wqsHelper();
+      const { rowsA, rowsB, rowsC, rowsSummary } = H.buildFinalExcelSheetsData({
+        sources: wqsState.sources,
+        surveys: wqsState.surveys,
+        period
+      });
+
+      const mkSheet = (rows, isSummary = false) => {
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        if (isSummary) {
+          ws['!merges'] = [
+            { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
+            { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } },
+            { s: { r: 2, c: 0 }, e: { r: 3, c: 0 } },
+            { s: { r: 2, c: 1 }, e: { r: 3, c: 1 } },
+            { s: { r: 2, c: 2 }, e: { r: 3, c: 2 } },
+            { s: { r: 2, c: 3 }, e: { r: 3, c: 3 } },
+            { s: { r: 2, c: 4 }, e: { r: 2, c: 6 } }
+          ];
+          ws['!cols'] = [{ wch: 7 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 10 }];
+        } else {
+          const headerLen = rows[1] ? rows[1].length : 25;
+          ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headerLen - 1 } }];
+          ws['!cols'] = Array.from({ length: headerLen }, (_, c) => ({ wch: c === 9 ? 26 : (c > 12 && c < headerLen - 2 ? 16 : 13) }));
+        }
+        return ws;
+      };
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, mkSheet(rowsA), 'Format A');
+      XLSX.utils.book_append_sheet(wb, mkSheet(rowsB), 'Format B');
+      XLSX.utils.book_append_sheet(wb, mkSheet(rowsC), 'Format C');
+      XLSX.utils.book_append_sheet(wb, mkSheet(rowsSummary, true), 'Summary');
+      XLSX.writeFile(wb, `पाणी_गुणवत्ता_अहवाल_${period}.xlsx`);
+      showToast(`✅ एक्सेल अहवाल (${period}) यशस्वीरित्या डाउनलोड झाला!`);
+    }
+
+    function showWqsA4Preview(title, innerHtml) {
+      const wrap = document.getElementById('wqsDocumentPreviewWrap');
+      const titleEl = document.getElementById('wqsDocumentPreviewTitle');
+      const bodyEl = document.getElementById('wqsDocumentPreviewA4');
+      if (!wrap || !bodyEl) return;
+      wqsState.activePrintTitle = title;
+      wqsState.activePrintHtml = innerHtml;
+      if (titleEl) titleEl.textContent = title;
+      bodyEl.innerHTML = innerHtml;
+      wrap.style.display = 'block';
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function printWqsActiveDocument() {
+      if (!wqsState.activePrintHtml) {
+        showToast('⚠️ प्रिंट करण्यासाठी आधी अहवाल किंवा प्रमाणपत्र तयार करा.', 'error');
+        return;
+      }
+      openPrintHtml(buildNwbdcpStandalonePrintDoc(wqsState.activePrintTitle || 'पाणी गुणवत्ता प्रमाणपत्र', wqsState.activePrintHtml), wqsState.activePrintTitle || 'WQS Document');
+    }
+
+    function generateWqsPendingCert() {
+      const period = document.getElementById('wqsPendingPeriod')?.value || '';
+      const sc = document.getElementById('wqsPendingSubcenter')?.value || '';
+      if (!period || !sc) {
+        showToast('⚠️ कृपया सर्वेक्षण कालावधी आणि उपकेंद्र निवडा.', 'error');
+        return;
+      }
+      const data = wqsHelper().buildPendingCertificateData({
+        sources: wqsState.sources,
+        surveys: wqsState.surveys,
+        period,
+        subcenter: sc
+      });
+      if (data.counts.total === 0) {
+        document.getElementById('wqsDocumentPreviewWrap').style.display = 'none';
+        showToast(`🎉 अभिनंदन! "${sc}" उपकेंद्रातील सर्व स्त्रोतांचे सर्वेक्षण (${period}) पूर्ण झाले आहे.`, 'success');
+        return;
+      }
+      const rowsHtml = data.pendingSources.map((item, idx) => `
+        <tr>
+          <td style="text-align:center; border:1px solid #000; padding:7px;">${idx + 1}</td>
+          <td style="border:1px solid #000; padding:7px; font-weight:700;">${wqsEscape(item.gramPanchayat)}</td>
+          <td style="border:1px solid #000; padding:7px;">${wqsEscape(item.village)}</td>
+          <td style="text-align:center; border:1px solid #000; padding:7px;">${wqsEscape(item.sourceType)}</td>
+          <td style="border:1px solid #000; padding:7px;">${wqsEscape(item.sourceName)}</td>
+          <td style="text-align:center; border:1px solid #000; padding:7px; font-weight:800;">${wqsEscape(item.formType)}</td>
+        </tr>
+      `).join('');
+
+      const html = `
+        <div style="background:#fff; color:#000; padding:32px; margin:0 auto; max-width:210mm; border:4px double #000; font-family:'Noto Sans Devanagari',Arial,sans-serif; font-variant-numeric:tabular-nums;">
+          <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:12px; margin-bottom:20px;">
+            <h2 style="font-size:24px; font-weight:800; margin:0;">प्रमाणपत्र</h2>
+            <h4 style="font-size:17px; margin:8px 0 0 0; color:#333;">पिण्याच्या पाणी योजना स्वच्छता सर्वेक्षण (${wqsEscape(period)})</h4>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:15px; margin-bottom:16px;">
+            <div><strong>प्राथमिक आरोग्य केंद्र:</strong> भादा</div>
+            <div><strong>उपकेंद्र:</strong> <span style="font-weight:800; text-decoration:underline;">${wqsEscape(sc)}</span></div>
+          </div>
+          <p style="font-size:15px; font-weight:700; margin:0 0 8px 0;">खालील यादीतील स्त्रोतांचे सर्वेक्षण झालेले नाही (प्रलंबित स्त्रोत):</p>
+          <div style="font-size:14px; font-weight:800; color:#b91c1c; margin-bottom:10px;">
+            एकूण प्रलंबित स्त्रोत: ${data.counts.total} (प्रपत्र 'A': ${data.counts.A} | प्रपत्र 'B': ${data.counts.B} | प्रपत्र 'C': ${data.counts.C})
+          </div>
+          <table style="width:100%; border-collapse:collapse; font-size:13px; margin-bottom:18px;">
+            <thead>
+              <tr style="background:#e2e8f0;">
+                <th style="border:1px solid #000; padding:7px; text-align:center;">अ.क्र.</th>
+                <th style="border:1px solid #000; padding:7px; text-align:left;">ग्रामपंचायत</th>
+                <th style="border:1px solid #000; padding:7px; text-align:left;">गाव</th>
+                <th style="border:1px solid #000; padding:7px; text-align:center;">प्रकार</th>
+                <th style="border:1px solid #000; padding:7px; text-align:left;">स्त्रोताचे नाव / स्थळ वर्णन</th>
+                <th style="border:1px solid #000; padding:7px; text-align:center;">प्रपत्र</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div style="border:1px dashed #000; padding:12px 14px; background:#f8fafc; font-size:14px; margin-top:18px;">
+            <strong>घोषणापत्र:</strong>
+            <p style="margin:6px 0 0 0;">संबंधित वरील यादीतील स्त्रोत तात्पुरते वा कायमस्वरूपी बंद असल्यामुळे त्यांचे सर्वेक्षण करण्यात आलेले नाही, सबब हे प्रमाणपत्र देण्यात येत आहे.</p>
+          </div>
+          <div style="margin-top:48px; display:flex; justify-content:space-between; font-size:15px;">
+            <div><strong>दिनांक:</strong> ${wqsEscape(data.endDate)}<br><br><strong>ठिकाण:</strong> ${wqsEscape(sc)}</div>
+            <div style="text-align:center; padding-top:34px;"><strong>_____________________________</strong><br><strong>आरोग्य कर्मचारी (पुरुष)</strong><br>उपकेंद्र: ${wqsEscape(sc)}</div>
+          </div>
+        </div>`;
+      showWqsA4Preview(`प्रलंबित स्त्रोतांचे प्रमाणपत्र — ${sc} (${period})`, html);
+    }
+
+    function viewWqsSourceList() {
+      const sc = document.getElementById('wqsListSubcenter')?.value || '';
+      if (!sc) { showToast('⚠️ कृपया उपकेंद्र निवडा.', 'error'); return; }
+      const data = wqsHelper().buildSourceListData({ sources: wqsState.sources, subcenter: sc });
+      const wrap = document.getElementById('wqsSourceListInlineContainer');
+      const sum = document.getElementById('wqsSourceListSummary');
+      const tbody = document.getElementById('wqsSourceListBody');
+      if (!wrap || !tbody) return;
+      if (data.sources.length === 0) {
+        if (sum) sum.style.display = 'none';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px; color:#b91c1c; font-weight:700;">या उपकेंद्रासाठी अणुजीव यादीत सक्रिय स्त्रोत आढळले नाहीत.</td></tr>';
+      } else {
+        if (sum) {
+          sum.style.display = 'block';
+          sum.textContent = `एकूण मंजूर स्त्रोत: ${data.counts.total} (प्रपत्र 'A': ${data.counts.A} | प्रपत्र 'B': ${data.counts.B} | प्रपत्र 'C': ${data.counts.C})`;
+        }
+        tbody.innerHTML = data.sources.map((row, idx) => `
+          <tr>
+            <td style="text-align:center; font-variant-numeric:tabular-nums;">${idx + 1}</td>
+            <td style="font-weight:700; color:#1d4ed8;">${wqsEscape(row.gramPanchayat)}</td>
+            <td>${wqsEscape(row.village)}</td>
+            <td style="text-align:center;">${wqsEscape(row.sourceType)}</td>
+            <td>${wqsEscape(row.sourceName)}</td>
+            <td style="text-align:center; font-weight:800;">${wqsEscape(row.formType)}</td>
+          </tr>
+        `).join('');
+      }
+      wrap.style.display = 'block';
+    }
+
+    function printWqsSourceList() {
+      const sc = document.getElementById('wqsListSubcenter')?.value || '';
+      if (!sc) { showToast('⚠️ कृपया प्रिंट करण्यासाठी उपकेंद्र निवडा.', 'error'); return; }
+      const data = wqsHelper().buildSourceListData({ sources: wqsState.sources, subcenter: sc });
+      if (data.sources.length === 0) { showToast('⚠️ या उपकेंद्राचा डेटा उपलब्ध नाही.', 'error'); return; }
+      const today = new Date();
+      const fmtDate = `${today.getDate()}/${today.getMonth() + 1}/${today.getFullYear()}`;
+      const rowsHtml = data.sources.map((row, idx) => `
+        <tr style="background:${idx % 2 === 0 ? '#f8fafc' : '#ffffff'};">
+          <td style="text-align:center; border:1px solid #000; padding:7px;">${idx + 1}</td>
+          <td style="border:1px solid #000; padding:7px; font-weight:700;">${wqsEscape(row.gramPanchayat)}</td>
+          <td style="border:1px solid #000; padding:7px;">${wqsEscape(row.village)}</td>
+          <td style="text-align:center; border:1px solid #000; padding:7px; color:#b91c1c;">${wqsEscape(row.sourceType)}</td>
+          <td style="border:1px solid #000; padding:7px;">${wqsEscape(row.sourceName)}</td>
+          <td style="text-align:center; border:1px solid #000; padding:7px; font-weight:800;">${wqsEscape(row.formType)}</td>
+        </tr>
+      `).join('');
+      const html = `
+        <div style="background:#fff; color:#000; padding:28px; margin:0 auto; max-width:210mm; border:3px solid #0284c7; font-family:'Noto Sans Devanagari',Arial,sans-serif; font-variant-numeric:tabular-nums;">
+          <div style="border-bottom:2px solid #0284c7; padding-bottom:12px; margin-bottom:16px; text-align:center;">
+            <h3 style="color:#0369a1; font-weight:800; margin:0 0 4px 0;">आरोग्य विभाग, जिल्हा परिषद लातूर</h3>
+            <h5 style="color:#1e293b; font-weight:700; margin:0 0 8px 0;">सार्वजनिक पिण्याचे पाणी स्रोत सर्वेक्षण (अणुजीव यादी आधारित)</h5>
+            <span style="display:inline-block; background:#0284c7; color:#fff; padding:4px 16px; border-radius:6px; font-size:15px; font-weight:800;">उपकेंद्र निहाय पाणी स्त्रोत यादी</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:15px; font-weight:800; margin-bottom:12px;">
+            <div>उपकेंद्र: <span style="color:#b91c1c; text-decoration:underline;">${wqsEscape(sc)}</span></div>
+            <div>दिनांक: ${fmtDate}</div>
+          </div>
+          <div style="font-size:14px; margin-bottom:12px; font-weight:800; text-align:center; background:#e0f2fe; padding:6px; border:1px solid #0284c7;">
+            एकूण मंजूर स्त्रोत: ${data.counts.total} (प्रपत्र 'A': ${data.counts.A} | प्रपत्र 'B': ${data.counts.B} | प्रपत्र 'C': ${data.counts.C})
+          </div>
+          <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <thead>
+              <tr style="background:#0284c7; color:#fff;">
+                <th style="border:1px solid #000; padding:8px; text-align:center;">अ.क्र.</th>
+                <th style="border:1px solid #000; padding:8px; text-align:left;">ग्रामपंचायत</th>
+                <th style="border:1px solid #000; padding:8px; text-align:left;">गाव</th>
+                <th style="border:1px solid #000; padding:8px; text-align:center;">प्रकार</th>
+                <th style="border:1px solid #000; padding:8px; text-align:left;">स्त्रोताचे नाव / स्थळ वर्णन</th>
+                <th style="border:1px solid #000; padding:8px; text-align:center;">प्रपत्र</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>`;
+      showWqsA4Preview(`उपकेंद्र निहाय स्त्रोत यादी — ${sc}`, html);
+      printWqsActiveDocument();
+    }
+
+    function onWqsCardSubcenterChange() {
+      const sc = document.getElementById('wqsCardSubcenter')?.value || '';
+      const vilEl = document.getElementById('wqsCardVillage');
+      if (!vilEl) return;
+      if (!sc) {
+        vilEl.innerHTML = '<option value="">-- गाव --</option>';
+        vilEl.disabled = true;
+        return;
+      }
+      const villages = Array.from(new Set(
+        wqsState.sources.filter(s => s.subcenter === sc).map(s => s.village).concat(
+          wqsState.villages.filter(v => v.subcenter === sc).map(v => v.villageName)
+        ).filter(Boolean)
+      )).sort((a, b) => a.localeCompare(b, 'mr'));
+      vilEl.innerHTML = '<option value="">-- गाव निवडा --</option>' +
+        villages.map(v => `<option value="${wqsEscape(v)}">${wqsEscape(v)}</option>`).join('');
+      vilEl.disabled = false;
+    }
+
+    function generateWqsVillageCard() {
+      const period = document.getElementById('wqsCardPeriod')?.value || '';
+      const sc = document.getElementById('wqsCardSubcenter')?.value || '';
+      const vil = document.getElementById('wqsCardVillage')?.value || '';
+      if (!period || !sc || !vil) {
+        showToast('⚠️ कृपया कार्ड तयार करण्यासाठी कालावधी, उपकेंद्र आणि गाव निवडा.', 'error');
+        return;
+      }
+      const data = wqsHelper().buildVillageQualityCardData({
+        sources: wqsState.sources,
+        surveys: wqsState.surveys,
+        period,
+        subcenter: sc,
+        village: vil
+      });
+      if (!data) {
+        showToast(`⚠️ "${vil}" गावाचा कोणताही डेटा '${period}' कालावधीसाठी भरलेला नाही.`, 'error');
+        return;
+      }
+
+      const colorMap = {
+        Green: { border: '#16a34a', title: 'कमी जोखीम प्रमाणपत्र : हिरवे कार्ड', sub: 'अल्प जोखीम' },
+        Yellow: { border: '#d97706', title: 'मध्य जोखीम प्रमाणपत्र : पिवळे कार्ड', sub: 'मध्यम जोखीम' },
+        Red: { border: '#dc2626', title: 'तीव्र जोखीम प्रमाणपत्र : लाल कार्ड', sub: 'तीव्र जोखीम' }
+      };
+      const cm = colorMap[data.cardColor] || colorMap.Green;
+
+      let bodyParagraph = '';
+      let signHtml = '';
+      if (data.cardColor === 'Green') {
+        bodyParagraph = `उपरोक्त संदर्भात अनुसरून खाली नमूद केलेल्या चौकटीमध्ये नमुद केल्याप्रमाणे पाणी स्त्रोतांचे सर्वेक्षण <strong>${wqsEscape(period)}</strong> या कालावधीमध्ये करण्यात आले आहे.<br><br>या सर्वेक्षणात आपल्या ग्रामपंचायतीमधील <strong>७० टक्केपेक्षा जास्त लोकसंख्या कमी जोखमीच्या</strong> स्त्रोतांवर अवलंबून असल्याचे निदर्शनास आल्याने आपणास हे <strong>कमी जोखीम हिरवे कार्ड</strong> देण्यात येत आहे.<br><br>आपणास याद्वारे सुचित करण्यात येते की, सर्वेक्षण कालावधीमध्ये आपल्या ग्रामपंचायतीस दिलेल्या जोखमीबाबत सर्व ती प्रतिबंधात्मक उपाययोजना तात्काळ करून १ महिन्याच्या आत पाणी पुरवठा जोखीम पुर्णपणे कमी करावी व तसे केलेबाबतचा अहवाल वैद्यकीय अधिकारी यांचेमार्फत गट विकास अधिकारी यांना सादर करावा.`;
+        signHtml = `<div style="display:flex; justify-content:flex-end; text-align:center; margin-top:52px; font-size:15px;"><div><br><br><strong>मा. वैद्यकीय अधिकारी</strong><br>प्राथमिक आरोग्य केंद्र, भादा</div></div>`;
+      } else if (data.cardColor === 'Yellow') {
+        bodyParagraph = `उपरोक्त संदर्भात अनुसरून खाली नमूद केलेल्या चौकटीमध्ये नमुद केल्याप्रमाणे पाणी स्त्रोतांचे सर्वेक्षण <strong>${wqsEscape(period)}</strong> या कालावधीमध्ये करण्यात आले आहे.<br><br>या सर्वेक्षणात आपल्या ग्रामपंचायतीमधील <strong>७० टक्केपेक्षा जास्त लोकसंख्या मध्यम जोखमीच्या</strong> स्त्रोतांवर अवलंबून असल्याचे निदर्शनास आल्याने आपणास हे <strong>मध्यम जोखीम पिवळे कार्ड</strong> देण्यात येत आहे.<br><br><strong>ही बाब अत्यंत गंभीर स्वरुपाची आहे.</strong><br><br>आपणास याद्वारे सुचित करण्यात येते की, सर्वेक्षण कालावधीमध्ये आपल्या ग्रामपंचायतीस दिलेल्या तीव्र व मध्यम जोखमीबाबत सर्व ती प्रतिबंधात्मक उपाययोजना तात्काळ करुन ०१ महिन्याच्या आत पाणी पुरवठा जोखीम पुर्णपणे कमी करुन पिवळे कार्ड चे रुपांतर हिरव्या कार्डमध्ये केलेबाबतचा अहवाल वैद्यकीय अधिकारी यांचेमार्फत गट विकास अधिकारी यांना सादर करावा. विहित वेळेत पुर्तता न झाल्यास शासन निर्णयातील तरतुदीनुसार पूढील कारवाई करण्यात येईल.`;
+        signHtml = `<div style="display:flex; justify-content:space-between; text-align:center; margin-top:52px; font-size:14.5px; gap:12px;"><div><br><br><strong>वैद्यकीय अधिकारी</strong><br>प्राथमिक आरोग्य केंद्र, भादा</div><div><br><br><strong>तालुका आरोग्य अधिकारी</strong><br>कार्यालय, औसा</div><div><br><br><strong>गटविकास अधिकारी</strong><br>पंचायत समिती, औसा</div></div>`;
+      } else {
+        bodyParagraph = `उपरोक्त संदर्भात अनुसरून खाली नमूद केलेल्या चौकटीमध्ये नमुद केल्याप्रमाणे पाणी स्त्रोतांचे सर्वेक्षण <strong>${wqsEscape(period)}</strong> या कालावधीमध्ये करण्यात आले आहे.<br><br>या सर्वेक्षणात आपल्या ग्रामपंचायतीमधील <strong>७० टक्केपेक्षा जास्त लोकसंख्या तीव्र जोखमीच्या</strong> स्त्रोतांवर अवलंबून असल्याचे निदर्शनास आल्याने आपणास हे <strong>तीव्र जोखीम लाल कार्ड</strong> देण्यात येत आहे.<br><br><strong>ही बाब अत्यंत गंभीर व आरोग्यास घातक स्वरुपाची आहे.</strong><br><br>आपणास याद्वारे सुचित करण्यात येते की, सर्वेक्षण कालावधीमध्ये आपल्या ग्रामपंचायतीस दिलेल्या तीव्र जोखमीबाबत सर्व ती प्रतिबंधात्मक उपाययोजना तात्काळ करुन ०१ महिन्याच्या आत पाणी पुरवठा जोखीम पुर्णपणे कमी करुन लाल कार्ड चे रुपांतर हिरव्या कार्डमध्ये केलेबाबतचा अहवाल सादर करावा. विहित वेळेत पुर्तता न झाल्यास शासन निर्णयातील तरतुदीनुसार पूढील कारवाई करण्यात येईल.`;
+        signHtml = `<div style="display:flex; justify-content:space-between; text-align:center; margin-top:52px; font-size:14.5px; gap:12px;"><div><br><br><strong>मा. जिल्हा आरोग्य अधिकारी</strong><br>जिल्हा परिषद, लातूर</div><div><br><br><strong>उपमुख्य कार्यकारी अधिकारी (पंचायत)</strong><br>जिल्हा परिषद, लातूर</div></div>`;
+      }
+
+      const rowsHtml = data.villageSources.map((item, idx) => `
+        <tr>
+          <td style="text-align:center; border:1px solid #000; padding:7px;">${idx + 1}</td>
+          <td style="border:1px solid #000; padding:7px;">${wqsEscape(item.source)}</td>
+          <td style="text-align:center; border:1px solid #000; padding:7px;">${wqsEscape(item.type)}</td>
+          <td style="text-align:center; border:1px solid #000; padding:7px;">${wqsEscape(item.pop)}</td>
+          <td style="text-align:center; border:1px solid #000; padding:7px; font-weight:800;">${wqsEscape(item.score)}</td>
+          <td style="text-align:center; border:1px solid #000; padding:7px; font-weight:800; white-space:nowrap;">${wqsEscape(item.risk)}</td>
+        </tr>
+      `).join('');
+
+      const html = `
+        <div style="background:#fff; color:#000; padding:32px; margin:0 auto; max-width:210mm; border:4px double ${cm.border}; font-family:'Noto Sans Devanagari',Arial,sans-serif; font-variant-numeric:tabular-nums;">
+          <div style="display:flex; justify-content:space-between; font-size:13.5px; font-weight:700; margin-bottom:18px; border-bottom:2px solid #000; padding-bottom:10px; gap:12px;">
+            <div>
+              <span style="font-size:17px; color:#000;">आरोग्य विभाग, जिल्हा परिषद लातूर.</span><br>
+              सार्वजनिक पिण्याचे पाणी स्रोत स्वच्छता सर्वेक्षण<br>
+              <span style="font-size:15.5px; color:${cm.border};">${wqsEscape(cm.title)}</span>
+            </div>
+            <div style="text-align:right; font-size:12.5px;">
+              पाणी पुरवठा व स्वच्छता विभाग,<br>
+              महाराष्ट्र शासन<br>
+              शासन निर्णय क्र. डब्ल्यूक्यूएम-२०१०/प्र.क्र.१९०/पापू-१२<br>
+              दिनांक : २९ ऑगस्ट २०१२
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:15px; margin-bottom:14px;">
+            <div>
+              <strong>प्रति,</strong><br>
+              सरपंच / ग्रामसेवक<br>
+              ग्रामपंचायत <strong>कार्यालय ${wqsEscape(data.gramPanchayat)} गाव ${wqsEscape(data.village)} (${wqsEscape(data.cardNameMarathi)})</strong><br>
+              ता. औसा, जि. लातूर.
+            </div>
+            <div style="text-align:right;"><strong>दिनांक:</strong> ${wqsEscape(data.endDate)}</div>
+          </div>
+          <div style="font-size:15px; margin-bottom:8px;"><strong>विषय : ${wqsEscape(cm.sub)} प्रमाणपत्र : ${wqsEscape(data.cardNameMarathi)} बाबत....</strong></div>
+          <div style="font-size:15px; margin-bottom:16px;"><strong>संदर्भ :</strong> आरोग्य विभाग, जिल्हा परिषद लातूर मार्फत करण्यात आलेले स्वच्छता सर्वेक्षण</div>
+          <div style="font-size:15px; line-height:1.65; text-align:justify;">${bodyParagraph}</div>
+          <table style="width:100%; border-collapse:collapse; font-size:13.5px; margin-top:18px;">
+            <thead>
+              <tr style="background:#e2e8f0;">
+                <th style="border:1px solid #000; padding:7px; text-align:center;">अ.क्र.</th>
+                <th style="border:1px solid #000; padding:7px; text-align:left;">स्त्रोताचे नाव / स्थळ वर्णन</th>
+                <th style="border:1px solid #000; padding:7px; text-align:center;">प्रकार</th>
+                <th style="border:1px solid #000; padding:7px; text-align:center;">लोकसंख्या</th>
+                <th style="border:1px solid #000; padding:7px; text-align:center;">एकूण गुण</th>
+                <th style="border:1px solid #000; padding:7px; text-align:center;">जोखीम स्तर</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          ${signHtml}
+        </div>`;
+      showWqsA4Preview(`गाव गुणवत्ता प्रमाणपत्र — ${data.village} (${data.cardNameMarathi})`, html);
     }
 
     // Initialize NWBDCP Module

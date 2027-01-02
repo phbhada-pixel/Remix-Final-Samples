@@ -1,0 +1,1891 @@
+﻿Code.gs as
+
+
+function doGet() {
+  return HtmlService.createTemplateFromFile('Index')
+      .evaluate()
+      .setTitle('पाणी गुणवत्ता सर्वेक्षण - भादा')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
+
+function getInitialData() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+
+  var sourceSheet = ss.getSheetByName("SourceMaster") || ss.getSheetByName("Source Master");
+  var popSheet = ss.getSheetByName("Population Master") || ss.getSheetByName("Population_Master");
+  var surveySheet = ss.getSheetByName("Survey Data") || ss.getSheetByName("Survey_Data");
+
+
+  return {
+    sources: sourceSheet ? sourceSheet.getDataRange().getDisplayValues() : [],
+    population: popSheet ? popSheet.getDataRange().getDisplayValues() : [],
+    surveyed: surveySheet ? surveySheet.getDataRange().getDisplayValues() : []
+  };
+}
+
+
+function submitSurvey(data) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("Survey Data") || ss.getSheetByName("Survey_Data");
+
+
+  if(!sheet) {
+    sheet = ss.insertSheet("Survey Data");
+    var headers = ["तारीख व वेळ", "सर्वेक्षण कालावधी", "प्रपत्राचा प्रकार", "प्रा.आ. केंद्र", "उपकेंद्र", "गाव", "स्त्रोताचे नाव", "गावाची एकूण लोकसंख्या", "स्त्रोतावर अवलंबून कुटुंबे", "स्त्रोतावर अवलंबून लोकसंख्या", "एकूण गुण", "जोखीम स्तर"];
+    for(var i=1; i<=11; i++) { headers.push("प्रश्न " + i + " गुण"); }
+    sheet.appendRow(headers);
+  }
+
+
+  var rowData = [
+    new Date().toLocaleString(),
+    data.surveyPeriod,
+    data.formType,
+    data.phc,
+    data.subcenter,
+    data.village,
+    data.sourceName,
+    data.villagePopulation,
+    data.dependentHouses,
+    data.dependentPopulation,
+    data.totalScore,
+    data.riskLevel
+  ];
+
+
+  data.questionScores.forEach(function(score) {
+    rowData.push(score);
+  });
+
+
+  sheet.appendRow(rowData);
+  return "सर्वेक्षण यशस्वीरित्या जतन झाले!";
+}
+
+
+// ==========================================
+// नवीन स्त्रोत जोडण्यासाठी फंक्शन
+// ==========================================
+function addNewSource(data) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sourceSheet = ss.getSheetByName("SourceMaster") || ss.getSheetByName("Source Master");
+
+
+  if (!sourceSheet) {
+    return { success: false, message: "Source Master शीट सापडली नाही!" };
+  }
+
+
+  var dataRange = sourceSheet.getDataRange().getValues();
+  var maxId = 0;
+ 
+  for (var i = 1; i < dataRange.length; i++) {
+    var currentId = parseInt(dataRange[i][3], 10);
+    if (!isNaN(currentId) && currentId > maxId) {
+      maxId = currentId;
+    }
+  }
+  var newId = maxId + 1;
+
+
+  // नवीन रो (Row) शीटमध्ये जोडणे (Column H मध्ये महिना व वर्ष सेव्ह होईल)
+  var newRow = [
+    data.subcenter,    // A
+    data.gp,           // B
+    data.village,      // C
+    newId,             // D
+    data.sourceType,   // E
+    data.sourceName,   // F
+    data.formType,     // G
+    data.startDate     // H (नवीन जोडलेला: महिना व वर्ष)
+  ];
+ 
+  sourceSheet.appendRow(newRow);
+
+
+  return {
+    success: true,
+    message: "नवीन स्त्रोत यशस्वीरित्या जोडला गेला!\nस्त्रोत आयडी: " + newId,
+    newRowData: newRow
+  };
+}
+
+
+________________
+
+
+Index.html as
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+ 
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+ 
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+ 
+  <?!= include('CSS'); ?>
+</head>
+<body>
+
+
+<div class="container">
+ 
+  <div class="header-section no-print">
+    <h4>आरोग्य विभाग जिल्हा परिषद, लातूर</h4>
+    <h5>पिण्याच्या पाणी योजना स्वच्छता सर्वेक्षण माहिती</h5>
+  </div>
+
+
+  <div id="loader">मास्टर डेटा लोड होत आहे, कृपया प्रतीक्षा करा...</div>
+
+
+  <div class="nav-tabs-custom no-print">
+    <button id="btnSurvey" class="nav-btn active" onclick="switchTab('survey')">📋 सर्वेक्षण फॉर्म</button>
+    <button id="btnReport" class="nav-btn inactive" onclick="switchTab('report')">📜 अहवाल व प्रमाणपत्र</button>
+  </div>
+
+
+  <div id="surveyView">
+   
+    <div class="text-end mb-2 no-print">
+      <button class="btn btn-outline-primary btn-sm fw-bold shadow-sm" onclick="showNewSourceModal()">➕ नवीन स्त्रोत ऍड करा</button>
+    </div>
+
+
+    <div class="card p-4">
+      <div class="row g-3">
+        <div class="col-md-12 mb-2 border-bottom pb-3">
+          <label class="form-label fw-bold text-danger">सर्वेक्षण कालावधी निवडा (महत्त्वाचे):</label>
+          <select id="surveyPeriod" class="form-select border-danger" onchange="resetForm()">
+            <option value="">-- कालावधी निवडा --</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">प्राथमिक आरोग्य केंद्र</label>
+          <input type="text" id="phc" class="form-control" value="प्रा. आ. केंद्र भादा" readonly>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">उपकेंद्र</label>
+          <select id="subcenter" class="form-select border-primary" onchange="loadVillages()" disabled>
+            <option value="">-- लोड होत आहे --</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">गाव</label>
+          <select id="village" class="form-select border-primary" onchange="onVillageChange()" disabled>
+            <option value="">-- आधी उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold text-primary">प्रपत्र (स्त्रोताचा प्रकार):</label>
+          <select id="formType" class="form-select border-primary" onchange="loadSourcesAndQuestions()" disabled>
+            <option value="">-- आधी गाव निवडा --</option>
+            <option value="A">प्रपत्र अ - नळ पाणी पुरवठा योजना</option>
+            <option value="B">प्रपत्र ब - बोअर / हातपंप / विद्युत बोअरपंप</option>
+            <option value="C">प्रपत्र क - बंदिस्त विहीर / उघडी विहीर</option>
+          </select>
+        </div>
+        <div class="col-md-12 mt-3">
+          <label class="form-label fw-bold text-success">स्त्रोताचे नाव (फक्त उर्वरित स्त्रोत दिसतील):</label>
+          <select id="sourceName" class="form-select border-success" disabled>
+            <option value="">-- आधी प्रपत्र निवडा --</option>
+          </select>
+        </div>
+        <div class="col-md-4 mt-4">
+          <label class="form-label">गावाची एकूण लोकसंख्या <small class="text-success" id="popStatus"></small></label>
+          <input type="number" id="villagePop" class="form-control" placeholder="उदा. १०००">
+        </div>
+        <div class="col-md-4 mt-4">
+          <label class="form-label">स्त्रोतावर अवलंबून असणारी कुटुंबे</label>
+          <input type="number" id="depHouses" class="form-control border-info" placeholder="उदा. ५०">
+        </div>
+        <div class="col-md-4 mt-4">
+          <label class="form-label">स्त्रोतावर अवलंबून असणारी लोकसंख्या <br><small class="text-danger fw-bold" style="font-size: 0.85em;">(ही संख्या एकूण लोकसंख्येपेक्षा जास्त नसावी)</small></label>
+          <input type="number" id="depPop" class="form-control border-danger" placeholder="उदा. २५०">
+        </div>
+      </div>
+    </div>
+
+
+    <div class="card p-4" id="surveySection" style="display: none;">
+      <h5 id="formTitle" class="text-center mb-3 text-primary"></h5>
+      <div class="table-responsive">
+        <table class="table table-bordered table-hover">
+          <thead class="table-light">
+            <tr>
+              <th width="5%">अ.क्र.</th>
+              <th width="65%">विवरण</th>
+              <th width="10%">गुण</th>
+              <th width="10%">होय (गुण)</th>
+              <th width="10%">नाही (० गुण)</th>
+            </tr>
+          </thead>
+          <tbody id="questionsBody">
+          </tbody>
+        </table>
+      </div>
+      <div class="mt-3 border-top pt-3 text-center">
+        <h3>एकूण गुण: <span id="totalDisplay">0</span> / 100</h3>
+        <div id="riskLevel" class="risk-badge" style="background: #e9ecef; color: black;">जोखीम स्तर: माहिती अपूर्ण</div>
+      </div>
+      <button type="button" id="submitBtn" class="btn btn-success btn-lg mt-4 w-100" onclick="submitData()">सर्वेक्षण जतन करा</button>
+    </div>
+  </div>
+
+
+  <div id="reportView" style="display: none;">
+   
+    <div class="card p-4 mb-4 border-success no-print">
+      <h5 class="text-success fw-bold mb-3">📊 अंतिम एकत्रित अहवाल (Excel Download)</h5>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label">कालावधी निवडा:</label>
+          <select id="excelPeriod" class="form-select border-success">
+          </select>
+        </div>
+        <div class="col-md-4">
+          <button id="btnGenerateExcel" class="btn btn-success w-100 fw-bold" onclick="generateFinalExcel()">📥 एक्सेल अहवाल डाउनलोड करा</button>
+        </div>
+        <div class="col-md-12 text-center mt-3">
+          <div id="reportLoader">अहवाल तयार होत आहे, कृपया प्रतीक्षा करा...</div>
+          <div id="excelDownloadLink" style="display: none;"></div>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="card p-4 mb-4 border-primary no-print">
+      <h5 class="text-primary fw-bold mb-3">📜 प्रलंबित स्त्रोतांचे प्रमाणपत्र (PDF)</h5>
+      <div class="row g-3">
+        <div class="col-md-5">
+          <label class="form-label">सर्वेक्षण कालावधी</label>
+          <select id="reportPeriod" class="form-select border-primary">
+          </select>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label">उपकेंद्र निवडा</label>
+          <select id="reportSubcenter" class="form-select border-primary">
+            <option value="">-- उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+          <button class="btn btn-primary w-100" onclick="generateReport()">अहवाल पहा</button>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="card p-4 mb-4 border-info no-print">
+      <h5 class="text-info fw-bold mb-3">📋 उपकेंद्र निहाय स्त्रोत यादी (Water Source List)</h5>
+      <p class="text-muted">एखाद्या उपकेंद्रातील सर्व स्त्रोतांची यादी पाहण्यासाठी आणि <strong>PDF मध्ये डाऊनलोड</strong> करण्यासाठी उपकेंद्र निवडा.</p>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label">उपकेंद्र निवडा:</label>
+          <select id="listSubcenter" class="form-select border-info">
+            <option value="">-- उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+          <button class="btn btn-info w-100 fw-bold text-white" onclick="viewSourceList()">👁️ यादी पहा</button>
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+          <button id="btnDownloadSourceList" class="btn btn-danger w-100 fw-bold shadow" onclick="downloadSourceListPDF()">📥 PDF डाउनलोड</button>
+        </div>
+      </div>
+     
+      <div id="sourceListContainer" class="mt-4" style="display: none;">
+        <div id="slSummaryUI" class="alert alert-info fw-bold text-center mb-3"></div>
+       
+        <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+          <table class="table table-bordered table-hover table-striped">
+            <thead class="table-info" style="position: sticky; top: 0;">
+              <tr>
+                <th width="8%" class="text-center">अ.क्र.</th>
+                <th width="15%">ग्रामपंचायत</th>
+                <th width="15%">गाव</th>
+                <th width="15%" class="text-center">प्रकार</th>
+                <th width="37%">स्त्रोताचे नाव / स्थळ वर्णन</th>
+                <th width="10%" class="text-center">प्रपत्र</th>
+              </tr>
+            </thead>
+            <tbody id="sourceListBody">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="card p-4 border-warning mt-4 mb-4 no-print">
+      <h5 class="text-warning fw-bold mb-3" style="color: #d39e00 !important;">🏷️ गाव निहाय गुणवत्ता प्रमाणपत्र (Green / Yellow / Red Card)</h5>
+      <p class="text-muted">७०% लोकसंख्येच्या सूत्रानुसार गावाला मिळालेले कार्ड PDF मध्ये डाउनलोड करण्यासाठी माहिती निवडा.</p>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label">सर्वेक्षण कालावधी</label>
+          <select id="cardPeriod" class="form-select border-warning">
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">उपकेंद्र निवडा</label>
+          <select id="cardSubcenter" class="form-select border-warning" onchange="loadCardVillages()">
+            <option value="">-- उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">गाव निवडा</label>
+          <select id="cardVillage" class="form-select border-warning" disabled>
+            <option value="">-- आधी उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+        <div class="col-md-12 text-center mt-3">
+          <button class="btn btn-warning w-50 fw-bold" onclick="generateVillageCard()">कार्ड तयार करा व पहा</button>
+        </div>
+      </div>
+    </div>
+
+
+    <div id="certContainer" style="display: none; background: #fff; padding: 20px; border-radius: 10px; margin-bottom: 30px;">
+      <div id="pdfContentCert" class="pdf-container">
+        <div class="pdf-header">
+          <h2>प्रमाणपत्र</h2>
+          <h4>पिण्याच्या पाणी योजना स्वच्छता सर्वेक्षण (<span id="certPeriod"></span>)</h4>
+        </div>
+        <div class="mb-4" style="font-size: 16px;">
+          <div class="d-flex justify-content-between">
+            <div><strong>प्राथमिक आरोग्य केंद्र:</strong> भादा</div>
+            <div><strong>उपकेंद्र:</strong> <span id="certSubcenter" class="fw-bold" style="text-decoration: underline;"></span></div>
+          </div>
+        </div>
+        <p class="mb-1 fw-bold" style="font-size: 16px;">खालील यादीतील स्त्रोतांचे सर्वेक्षण झालेले नाही (प्रलंबित स्त्रोत):</p>
+       
+        <div id="certSummary" style="font-size: 15px; margin-bottom: 10px; font-weight: bold; color: #d32f2f;"></div>
+       
+       <table class="pdf-table">
+          <thead>
+            <tr>
+              <th width="6%" class="text-center">अ.क्र.</th>
+              <th width="18%">ग्रामपंचायत</th>
+              <th width="16%">गाव</th>
+              <th width="15%" class="text-center">प्रकार</th>
+              <th width="35%">स्त्रोताचे नाव / स्थळ वर्णन</th>
+              <th width="10%" class="text-center">प्रपत्र</th>
+            </tr>
+          </thead>
+          <tbody id="reportTableBody"></tbody>
+        </table>
+        <div class="pdf-declaration">
+          <strong>घोषणापत्र:</strong>
+          <p class="mt-2 mb-0">संबंधित वरील यादीतील स्त्रोत तात्पुरते वा कायमस्वरूपी बंद असल्यामुळे त्यांचे सर्वेक्षण करण्यात आलेले नाही, सबब हे प्रमाणपत्र देण्यात येत ভাগে आहे.</p>
+        </div>
+        <div class="pdf-signature">
+          <div><strong>दिनांक:</strong> <span id="certDate" class="fw-bold"></span> <br><br><strong>ठिकाण:</strong> <span id="certPlace" class="fw-bold"></span></div>
+          <div style="text-align: center;"><br><br><br><strong>___________________________________</strong><br><strong>आरोग्य कर्मचारी (पुरुष)</strong><br>उपकेंद्र: <span id="signSubcenter"></span></div>
+        </div>
+      </div>
+      <div class="text-center mt-4">
+        <button id="btnDownloadCert" class="btn btn-danger btn-lg shadow fw-bold" onclick="downloadPDF('pdfContentCert', 'Pending_Report.pdf', 'btnDownloadCert')">📥 डायरेक्ट PDF डाउनलोड करा</button>
+      </div>
+    </div>
+
+
+    <div id="sourceListPdfContainer" style="display: none; background: #fff; padding: 20px; border-radius: 10px; margin-bottom: 30px;">
+      <div id="pdfContentSourceList" class="pdf-container" style="border: 3px solid #17a2b8; padding: 30px;">
+       
+        <div style="border-bottom: 2px solid #17a2b8; padding-bottom: 15px; margin-bottom: 20px; text-align: center;">
+          <h3 style="color: #17a2b8; font-weight: bold; margin-bottom: 5px;">आरोग्य विभाग, जिल्हा परिषद लातूर</h3>
+          <h5 style="color: #333; font-weight: bold; margin-bottom: 10px;">सार्वजनिक पिण्याचे पाणी स्रोत सर्वेक्षण</h5>
+          <div style="display: inline-block; background: #17a2b8; color: white; padding: 5px 20px; border-radius: 20px; font-size: 16px; font-weight: bold;">
+            उपकेंद्र निहाय पाणी स्त्रोत यादी
+          </div>
+        </div>
+
+
+        <div style="display: flex; justify-content: space-between; font-size: 16px; margin-bottom: 15px; font-weight: bold;">
+          <div>उपकेंद्र: <span id="slPdfSubcenter" style="color: #d32f2f; font-size: 18px; border-bottom: 1px dashed #d32f2f;"></span></div>
+          <div>दिनांक: <span id="slPdfDate"></span></div>
+        </div>
+
+
+        <div id="slSummaryPDF" style="font-size: 15px; margin-bottom: 15px; font-weight: bold; color: #000; text-align: center; background: #e9ecef; padding: 5px; border: 1px solid #17a2b8;"></div>
+
+
+        <table class="pdf-table w-100" style="border-collapse: collapse; font-size: 14px;">
+          <thead>
+            <tr style="background-color: #17a2b8; color: white;">
+              <th width="8%" class="text-center" style="padding: 10px; border: 1px solid #000;">अ.क्र.</th>
+              <th width="18%" style="padding: 10px; border: 1px solid #000;">ग्रामपंचायत</th>
+              <th width="18%" style="padding: 10px; border: 1px solid #000;">गाव</th>
+              <th width="12%" class="text-center" style="padding: 10px; border: 1px solid #000;">प्रकार</th>
+              <th width="36%" style="padding: 10px; border: 1px solid #000;">स्त्रोताचे नाव / स्थळ वर्णन</th>
+              <th width="8%" class="text-center" style="padding: 10px; border: 1px solid #000;">प्रपत्र</th>
+            </tr>
+          </thead>
+          <tbody id="slPdfTableBody"></tbody>
+        </table>
+
+
+        <div style="margin-top: 40px; font-size: 13px; text-align: center; color: #555; border-top: 1px dashed #ccc; padding-top: 10px;">
+          <i>* सदर यादी ऑनलाईन प्रणालीद्वारे तयार करण्यात आली आहे.</i>
+        </div>
+
+
+      </div>
+    </div>
+
+
+    <div id="cardContainer" style="display: none; background: #fff; padding: 20px; border-radius: 10px;">
+      <div id="pdfContentCard" class="pdf-container">
+       
+        <div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: bold; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px;">
+          <div style="text-align: left;">
+            <span style="font-size: 18px; color: #000;">आरोग्य विभाग, जिल्हा परिषद लातूर.</span><br>
+            सार्वजनिक पिण्याचे पाणी स्रोत स्वच्छता सर्वेक्षण<br>
+            <span id="vcHeaderCardType" style="font-size: 16px;"></span>
+          </div>
+          <div style="text-align: right;">
+            पाणी पुरवठा व स्वच्छता विभाग,<br>
+            महाराष्ट्र शासन<br>
+            शासन निर्णय क्र. डब्ल्यूक्यूएम-२०१०/प्र.क्र.१९०/पापू-१२<br>
+            दिनांक : २९ ऑगस्ट २०१२
+          </div>
+        </div>
+       
+        <div style="display: flex; justify-content: space-between; font-size: 16px; margin-bottom: 15px;">
+          <div>
+            <strong>प्रति,</strong><br>
+            सरपंच / ग्रामसेवक<br>
+            ग्रामपंचायत <span id="vcGrampanchayat" class="fw-bold fs-5"></span><br>
+            ता. औसा, जि. लातूर.
+          </div>
+          <div class="text-end"><strong>दिनांक:</strong> <span id="vcDate" class="fw-bold"></span></div>
+        </div>
+       
+        <div style="font-size: 16px; margin-bottom: 10px;">
+          <strong>विषय : <span id="vcSubject"></span> प्रमाणपत्र : <span id="vcCardName"></span> बाबत....</strong>
+        </div>
+       
+        <div style="font-size: 16px; margin-bottom: 20px;">
+          <strong>संदर्भ :</strong> आरोग्य विभाग, जिल्हा परिषद लातूर मार्फत करण्यात आलेले स्वच्छता सर्वेक्षण
+        </div>
+       
+        <div id="vcBodyText" class="letter-body mt-3" style="font-size: 16px; line-height: 1.6; text-align: justify;">
+        </div>
+       
+        <table class="pdf-table mt-4 w-100">
+          <thead>
+            <tr>
+              <th width="8%" class="text-center">अ.क्र.</th>
+              <th width="32%">स्त्रोताचे नाव / स्थळ वर्णन</th>
+              <th width="12%" class="text-center">प्रकार</th>
+              <th width="14%" class="text-center">लोकसंख्या</th>
+              <th width="12%" class="text-center">एकूण गुण</th>
+              <th width="22%" class="text-center">जोखीम स्तर</th>
+            </tr>
+          </thead>
+          <tbody id="vcTableBody"></tbody>
+        </table>
+       
+        <div id="vcSignatureBlock" class="mt-4"></div>
+       
+      </div>
+      <div class="text-center mt-4">
+        <button id="btnDownloadCard" class="btn btn-dark btn-lg shadow fw-bold" onclick="downloadVillageCard()">📥 डायरेक्ट PDF डाउनलोड करा</button>
+      </div>
+    </div>
+
+
+  </div>
+</div>
+
+
+<div class="modal fade no-print" id="newSourceModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title">नवीन स्त्रोत नोंदणी</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label text-primary fw-bold">उपकेंद्र</label>
+          <select id="nsSubcenter" class="form-select border-primary" onchange="nsLoadVillages()">
+            <option value="">-- उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label text-primary fw-bold">गाव</label>
+          <select id="nsVillage" class="form-select border-primary" onchange="nsAutoFillGP()" disabled>
+            <option value="">-- आधी उपकेंद्र निवडा --</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label text-primary fw-bold">ग्रामपंचायत</label>
+          <input type="text" id="nsGP" class="form-control" readonly style="background-color: #e9ecef;">
+        </div>
+        <div class="mb-3">
+          <label class="form-label text-success fw-bold">स्त्रोताचा प्रकार</label>
+          <select id="nsSourceType" class="form-select border-success" onchange="nsAutoFormType()">
+            <option value="">-- प्रकार निवडा --</option>
+            <option value="नळ योजना">नळ योजना</option>
+            <option value="हातपंप">हातपंप</option>
+            <option value="विद्युत पंप">विद्युत पंप</option>
+            <option value="विहीर">विहीर</option>
+            <option value="आड">आड</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label text-danger fw-bold">प्रपत्र (ऑटोमॅटिक)</label>
+          <input type="text" id="nsFormType" class="form-control fw-bold text-danger border-danger" readonly style="background-color: #f8d7da;">
+        </div>
+        <div class="mb-3">
+          <label class="form-label text-info fw-bold">स्त्रोताचे नाव / स्थळ वर्णन</label>
+          <input type="text" id="nsSourceName" class="form-control border-info" placeholder="उदा. जि.प. शाळेजवळ">
+        </div>
+        <div class="mb-3">
+          <label class="form-label text-warning fw-bold" style="color: #d39e00 !important;">स्त्रोत सुरू झाल्याचा महिना व वर्ष</label>
+          <input type="month" id="nsStartDate" class="form-control border-warning">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">रद्द करा</button>
+        <button type="button" class="btn btn-primary fw-bold" id="btnSaveNewSource" onclick="saveNewSource()">स्त्रोत जतन करा</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<?!= include('JavaScript'); ?>
+
+
+</body>
+</html>
+________________
+
+
+CSS.html as
+<style>
+  body { background-color: #f4f7f6; padding: 20px; font-family: 'Arial', sans-serif; }
+  .card { border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin-bottom: 20px;}
+  .header-section { background: #007bff; color: white; padding: 15px; border-radius: 10px; margin-bottom: 20px; text-align: center; }
+  .risk-badge { font-weight: bold; padding: 10px; border-radius: 5px; display: inline-block; margin-top: 10px; font-size: 1.2em;}
+  th { text-align: center; vertical-align: middle; }
+  td:nth-child(4), td:nth-child(5) { text-align: center; vertical-align: middle; }
+  #loader, #reportLoader { display: none; color: #007bff; font-weight: bold; text-align: center; margin-bottom: 15px; }
+  .auto-filled { background-color: #e8f5e9 !important; border-color: #4caf50 !important; }
+ 
+  .nav-tabs-custom { display: flex; gap: 10px; margin-bottom: 20px; justify-content: center; flex-wrap: wrap; }
+  .nav-btn { padding: 10px 20px; font-weight: bold; font-size: 16px; border-radius: 5px; cursor: pointer; border: none; }
+  .nav-btn.active { background-color: #007bff; color: white; }
+  .nav-btn.inactive { background-color: #e9ecef; color: #495057; }
+
+
+  /* ========================================================= */
+  /* 🖨️ PDF साठी नवीन A4 डिझाईन (डायरेक्ट PDF डाउनलोडसाठी) */
+  /* ========================================================= */
+ 
+  /* मुख्य PDF कागदाचा आकार */
+  .pdf-container {
+    background: white;
+    color: black;
+    padding: 40px;
+    margin: 0 auto;
+    width: 100%;
+    max-width: 210mm; /* A4 Width */
+    min-height: 297mm; /* A4 Height */
+    border: 4px double #000;
+    box-sizing: border-box;
+  }
+ 
+  /* प्रमाणपत्राचे हेडिंग */
+  .pdf-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 15px; margin-bottom: 25px; }
+  .pdf-header h2 { font-size: 26px; font-weight: bold; margin: 0; }
+  .pdf-header h4 { font-size: 18px; margin: 10px 0 0 0; color: #444; }
+ 
+  /* PDF मधील टेबलची डिझाईन */
+  .pdf-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 20px; }
+  .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 8px; text-align: center; vertical-align: middle; }
+  .pdf-table th { background-color: #e9ecef; font-weight: bold; }
+  .pdf-table td:nth-child(2), .pdf-table td:nth-child(4) { text-align: left; } /* गावाची आणि स्त्रोताची नावे डावीकडे */
+ 
+  /* घोषणापत्र आणि स्वाक्षरी */
+  .pdf-declaration { border: 1px dashed #000; padding: 15px; margin-top: 25px; background-color: #fcfcfc; font-style: italic; }
+  .pdf-signature { margin-top: 60px; display: flex; justify-content: space-between; font-size: 16px; }
+ 
+  /* ========================================================= */
+  /* 🏷️ गाव निहाय कार्ड (Green/Yellow/Red) चे डिझाईन */
+  /* ========================================================= */
+ 
+  .gr-text { text-align: center; font-size: 14px; font-weight: bold; margin-bottom: 20px; }
+  .card-title-box { text-align: center; padding: 10px; font-size: 20px; font-weight: bold; margin-bottom: 20px; color: #000; border: 2px solid #000; }
+  .letter-body { font-size: 16px; line-height: 1.6; margin-top: 20px; text-align: justify; }
+
+
+  /* कार्डचे रंग (PDF मध्ये अचूक रंगासाठी) */
+  .bg-green { background-color: #28a745 !important; color: #fff !important; }
+  .bg-yellow { background-color: #ffc107 !important; color: #000 !important; }
+  .bg-red { background-color: #dc3545 !important; color: #fff !important; }
+ 
+  /* प्रिंट किंवा PDF बनवताना बटणे आणि मेनू लपवण्यासाठी */
+  @media print {
+    .no-print { display: none !important; }
+  }
+</style>
+________________
+
+
+Javascript.html as
+<script>
+// =========================================================================
+// कॉलम्स सेटिंग्स (A=0, B=1, C=2...)
+// =========================================================================
+const COL_SUBCENTER = 0; const COL_GP = 1; const COL_VILLAGE = 2; const COL_SOURCE_ID = 3;
+const COL_SOURCE_TYPE = 4; const COL_SOURCE = 5; const COL_FORM_TYPE = 6;
+const POP_COL_VIL = 1; const POP_COL_COUNT = 2;
+
+
+let masterData = []; let populationData = []; let surveyDataAll = [];
+let surveyedSet = new Set(); let uniqueSubcenters = [];
+
+
+document.addEventListener("DOMContentLoaded", function() {
+  document.getElementById("loader").style.display = "block";
+  setupDynamicPeriods();
+  google.script.run.withSuccessHandler(processInitialData).getInitialData();
+});
+
+
+function setupDynamicPeriods() {
+  const baseYear = 2024;
+  const today = new Date();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth() + 1;
+
+
+  const marathiDigits = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'];
+  function toMarathiYear(y) {
+    return y.toString().split('').map(d => marathiDigits[parseInt(d)]).join('');
+  }
+
+
+  let validPeriods = [];
+  for (let y = baseYear; y <= currentYear; y++) {
+    let mYear = toMarathiYear(y);
+    if (y < currentYear || (y === currentYear && currentMonth >= 3)) validPeriods.push("एप्रिल " + mYear);
+    if (y < currentYear || (y === currentYear && currentMonth >= 9)) validPeriods.push("ऑक्टोबर " + mYear);
+  }
+
+
+  let selects = [
+    { id: "surveyPeriod", addEmpty: true },
+    { id: "reportPeriod", addEmpty: false },
+    { id: "excelPeriod", addEmpty: false },
+    { id: "cardPeriod", addEmpty: false }
+  ];
+
+
+  let latestPeriod = validPeriods.length > 0 ? validPeriods[validPeriods.length - 1] : "";
+
+
+  selects.forEach(item => {
+    let el = document.getElementById(item.id);
+    if (el) {
+      el.innerHTML = "";
+      if (item.addEmpty) el.appendChild(new Option("-- कालावधी निवडा --", ""));
+      validPeriods.forEach(p => el.appendChild(new Option(p, p)));
+      if (latestPeriod && !item.addEmpty) el.value = latestPeriod;
+    }
+  });
+}
+
+
+function getEndDate(periodStr) {
+  if (!periodStr) return "";
+  if (periodStr.includes("एप्रिल")) return "३० " + periodStr;
+  if (periodStr.includes("ऑक्टोबर")) return "३१ " + periodStr;
+  return periodStr;
+}
+
+
+function switchTab(tabName) {
+  if(tabName === 'survey') {
+    document.getElementById('btnSurvey').className = "nav-btn active";
+    document.getElementById('btnReport').className = "nav-btn inactive";
+    document.getElementById('surveyView').style.display = "block";
+    document.getElementById('reportView').style.display = "none";
+  } else {
+    document.getElementById('btnSurvey').className = "nav-btn inactive";
+    document.getElementById('btnReport').className = "nav-btn active";
+    document.getElementById('surveyView').style.display = "none";
+    document.getElementById('reportView').style.display = "block";
+  }
+}
+
+
+function processInitialData(data) {
+  document.getElementById("loader").style.display = "none";
+  if(!data.sources || data.sources.length === 0) { alert("SourceMaster शीटमध्ये डेटा आढळला नाही."); return; }
+
+
+  masterData = data.sources.slice(1);
+  populationData = data.population && data.population.length > 0 ? data.population.slice(1) : [];
+  surveyDataAll = data.surveyed ? data.surveyed : [];
+
+
+  if(surveyDataAll.length > 1) {
+    let surveyRows = surveyDataAll.slice(1);
+    surveyRows.forEach(row => {
+      // ✅ FIX: formType (row[2]) ॲड केला जेणेकरून एकाच नावाचे २ स्त्रोत फॉर्मवरून वेगळे ओळखता येतील.
+      if(row[1] && row[2] && row[5] && row[6]) {
+        let uniqueKey = row[1].trim() + "|" + row[5].trim() + "|" + row[2].trim() + "|" + row[6].trim();
+        surveyedSet.add(uniqueKey);
+      }
+    });
+  }
+
+
+  uniqueSubcenters = [...new Set(masterData.map(row => row[COL_SUBCENTER]))].filter(val => val && val.trim() !== "");
+  let subSelect = document.getElementById("subcenter");
+  let reportSubSelect = document.getElementById("reportSubcenter");
+  let cardSubSelect = document.getElementById("cardSubcenter");
+  let listSubSelect = document.getElementById("listSubcenter");
+
+
+  uniqueSubcenters.forEach(sc => {
+    if(subSelect) subSelect.appendChild(new Option(sc.trim(), sc.trim()));
+    if(reportSubSelect) reportSubSelect.appendChild(new Option(sc.trim(), sc.trim()));
+    if(cardSubSelect) cardSubSelect.appendChild(new Option(sc.trim(), sc.trim()));
+    if(listSubSelect) listSubSelect.appendChild(new Option(sc.trim(), sc.trim()));
+  });
+  if(subSelect) subSelect.disabled = false;
+}
+
+
+// ==========================================
+// 📥 DIRECT PDF DOWNLOAD LOGIC
+// ==========================================
+function downloadPDF(elementId, fileName, btnId) {
+  let element = document.getElementById(elementId);
+  let btn = document.getElementById(btnId);
+  let oldText = btn.innerText;
+  btn.innerText = "PDF तयार होत आहे...";
+  btn.disabled = true;
+  window.scrollTo(0, 0);
+
+
+  let originalBorder = element.style.border;
+  element.style.setProperty('border', 'none', 'important');
+
+
+  let opt = {
+    margin: 15,
+    filename: fileName,
+    pagebreak: { avoid: ['tr', '.pdf-signature', '.pdf-declaration'] },
+    image: { type: 'jpeg', quality: 1 },
+    html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+  };
+
+
+  setTimeout(() => {
+    html2pdf().set(opt).from(element).toPdf().get('pdf').then(function(pdf) {
+      var totalPages = pdf.internal.getNumberOfPages();
+      for (var i = 1; i <= totalPages; i++) {
+        pdf.setPage(i);
+        pdf.setDrawColor(0, 0, 0);
+        pdf.setLineWidth(0.5);
+        pdf.rect(10, 10, 190, 277);
+        pdf.rect(11.5, 11.5, 187, 274);
+      }
+    }).save().then(() => {
+      btn.innerText = oldText; btn.disabled = false;
+      element.style.border = originalBorder;
+    }).catch(err => {
+      alert("त्रुटी आली.");
+      btn.innerText = oldText; btn.disabled = false;
+      element.style.border = originalBorder;
+    });
+  }, 500);
+}
+
+
+function downloadVillageCard() {
+  let villageName = document.getElementById("cardVillage").value.trim();
+  let cardType = document.getElementById("vcCardName").innerText.trim();
+  let fileName = "प्रमाणपत्र_" + villageName + "_" + cardType + ".pdf";
+  downloadPDF('pdfContentCard', fileName, 'btnDownloadCard');
+}
+
+
+// ==========================================
+// 📜 प्रलंबित अहवाल
+// ==========================================
+function generateReport() {
+  let period = document.getElementById("reportPeriod").value;
+  let sc = document.getElementById("reportSubcenter").value;
+
+
+  if(!period || !sc) { alert("कृपया सर्वेक्षण कालावधी आणि उपकेंद्र निवडा."); return; }
+
+
+  let pendingSources = [];
+  masterData.forEach(row => {
+    if(row[COL_SUBCENTER] && row[COL_SUBCENTER].trim() === sc) {
+      let gp = row[COL_GP] ? row[COL_GP].trim() : "";
+      let vil = row[COL_VILLAGE] ? row[COL_VILLAGE].trim() : "";
+      let srcType = row[COL_SOURCE_TYPE] ? row[COL_SOURCE_TYPE].trim() : "";
+      let src = row[COL_SOURCE] ? row[COL_SOURCE].trim() : "";
+      let form = row[COL_FORM_TYPE] ? row[COL_FORM_TYPE].trim() : "-";
+     
+      // ✅ FIX: formType ॲड केला
+      let keyToCheck = period + "|" + vil + "|" + form + "|" + src;
+     
+      if(!surveyedSet.has(keyToCheck)) {
+        pendingSources.push({ gp: gp, village: vil, sourceType: srcType, source: src, formType: form });
+      }
+    }
+  });
+
+
+  pendingSources.sort((a, b) => {
+    let gpCmp = a.gp.localeCompare(b.gp, 'mr');
+    if (gpCmp !== 0) return gpCmp;
+    return a.village.localeCompare(b.village, 'mr');
+  });
+
+
+  let tbody = document.getElementById("reportTableBody"); tbody.innerHTML = "";
+
+
+  if(pendingSources.length === 0) {
+    alert("अभिनंदन! या उपकेंद्रातील सर्व स्त्रोतांचे सर्वेक्षण पूर्ण झाले आहे.");
+    document.getElementById("certContainer").style.display = "none"; return;
+  }
+
+
+  let pA = 0, pB = 0, pC = 0;
+
+
+  pendingSources.forEach((item, index) => {
+    let fType = item.formType.toUpperCase();
+    if(fType === "A") pA++; else if(fType === "B") pB++; else if(fType === "C") pC++;
+
+
+    let tr = document.createElement('tr');
+    tr.innerHTML = `<td class="text-center">${index + 1}</td><td class="fw-bold">${item.gp}</td><td>${item.village}</td><td class="text-center">${item.sourceType}</td><td>${item.source}</td><td class="text-center fw-bold">${item.formType}</td>`;
+    tbody.appendChild(tr);
+  });
+
+
+  document.getElementById("certSummary").innerText = `एकूण प्रलंबित स्त्रोत: ${pendingSources.length} (प्रपत्र 'A': ${pA} | प्रपत्र 'B': ${pB} | प्रपत्र 'C': ${pC})`;
+
+
+  document.getElementById("certPeriod").innerText = period;
+  document.getElementById("certSubcenter").innerText = sc;
+  document.getElementById("signSubcenter").innerText = sc;
+  document.getElementById("certDate").innerText = getEndDate(period);
+  document.getElementById("certPlace").innerText = sc;
+
+
+  document.getElementById("certContainer").style.display = "block";
+  if(document.getElementById("cardContainer")) document.getElementById("cardContainer").style.display = "none";
+}
+
+
+// ==========================================
+// 📋 उपकेंद्र निहाय स्त्रोत यादी
+// ==========================================
+function viewSourceList() {
+  let sc = document.getElementById("listSubcenter").value.trim();
+  if(!sc) { alert("कृपया उपकेंद्र निवडा."); return; }
+
+
+  let filteredData = masterData.filter(row => row[COL_SUBCENTER] && row[COL_SUBCENTER].trim() === sc);
+
+
+  filteredData.sort((a, b) => {
+    let gpA = (a[COL_GP] || "").toString().trim();
+    let gpB = (b[COL_GP] || "").toString().trim();
+    let gpCmp = gpA.localeCompare(gpB, 'mr');
+    if (gpCmp !== 0) return gpCmp;
+    let vilA = (a[COL_VILLAGE] || "").toString().trim();
+    let vilB = (b[COL_VILLAGE] || "").toString().trim();
+    return vilA.localeCompare(vilB, 'mr');
+  });
+
+
+  let tbody = document.getElementById("sourceListBody");
+  tbody.innerHTML = "";
+
+
+  if(filteredData.length === 0) {
+    tbody.innerHTML = "<tr><td colspan='6' class='text-center text-danger fw-bold'>स्त्रोत आढळले नाहीत.</td></tr>";
+    document.getElementById("slSummaryUI").style.display = "none";
+  } else {
+    let sA = 0, sB = 0, sC = 0;
+    filteredData.forEach((row, index) => {
+      let fType = (row[COL_FORM_TYPE] || "").toString().trim().toUpperCase();
+      if(fType === "A") sA++; else if(fType === "B") sB++; else if(fType === "C") sC++;
+
+
+      let tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="text-center">${index + 1}</td>
+        <td class="fw-bold text-primary">${row[COL_GP] || ""}</td>
+        <td>${row[COL_VILLAGE] || ""}</td>
+        <td class="text-center">${row[COL_SOURCE_TYPE] || ""}</td>
+        <td>${row[COL_SOURCE] || ""}</td>
+        <td class="text-center fw-bold">${row[COL_FORM_TYPE] || ""}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+
+    let sumDiv = document.getElementById("slSummaryUI");
+    sumDiv.innerText = `एकूण मंजूर स्त्रोत: ${filteredData.length} (प्रपत्र 'A': ${sA} | प्रपत्र 'B': ${sB} | प्रपत्र 'C': ${sC})`;
+    sumDiv.style.display = "block";
+  }
+  document.getElementById("sourceListContainer").style.display = "block";
+}
+
+
+function downloadSourceListPDF() {
+  let sc = document.getElementById("listSubcenter").value.trim();
+  if(!sc) { alert("कृपया PDF डाउनलोड करण्यासाठी उपकेंद्र निवडा."); return; }
+
+
+  let filteredData = masterData.filter(row => row[COL_SUBCENTER] && row[COL_SUBCENTER].trim() === sc);
+  if(filteredData.length === 0) { alert("या उपकेंद्राचा डेटा उपलब्ध नाही."); return; }
+
+
+  filteredData.sort((a, b) => {
+    let gpA = (a[COL_GP] || "").toString().trim();
+    let gpB = (b[COL_GP] || "").toString().trim();
+    let gpCmp = gpA.localeCompare(gpB, 'mr');
+    if (gpCmp !== 0) return gpCmp;
+    let vilA = (a[COL_VILLAGE] || "").toString().trim();
+    let vilB = (b[COL_VILLAGE] || "").toString().trim();
+    return vilA.localeCompare(vilB, 'mr');
+  });
+
+
+  document.getElementById("slPdfSubcenter").innerText = sc;
+
+
+  let today = new Date();
+  let formattedDate = today.getDate() + "/" + (today.getMonth() + 1) + "/" + today.getFullYear();
+  document.getElementById("slPdfDate").innerText = formattedDate;
+
+
+  let tbody = document.getElementById("slPdfTableBody");
+  tbody.innerHTML = "";
+
+
+  let sA = 0, sB = 0, sC = 0;
+  filteredData.forEach((row, index) => {
+    let fType = (row[COL_FORM_TYPE] || "").toString().trim().toUpperCase();
+    if(fType === "A") sA++; else if(fType === "B") sB++; else if(fType === "C") sC++;
+
+
+    let tr = document.createElement('tr');
+    let bgContent = index % 2 === 0 ? 'background-color: #f8f9fa;' : 'background-color: #ffffff;';
+    tr.style = bgContent;
+
+
+    tr.innerHTML = `
+      <td class="text-center" style="padding: 8px; border: 1px solid #000;">${index + 1}</td>
+      <td style="padding: 8px; border: 1px solid #000; font-weight: bold;">${row[COL_GP] || ""}</td>
+      <td style="padding: 8px; border: 1px solid #000;">${row[COL_VILLAGE] || ""}</td>
+      <td class="text-center" style="padding: 8px; border: 1px solid #000; color: #d32f2f;">${row[COL_SOURCE_TYPE] || ""}</td>
+      <td style="padding: 8px; border: 1px solid #000;">${row[COL_SOURCE] || ""}</td>
+      <td class="text-center fw-bold" style="padding: 8px; border: 1px solid #000;">${row[COL_FORM_TYPE] || ""}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+
+  document.getElementById("slSummaryPDF").innerText = `एकूण मंजूर स्त्रोत: ${filteredData.length} (प्रपत्र 'A': ${sA} | प्रपत्र 'B': ${sB} | प्रपत्र 'C': ${sC})`;
+
+
+  let container = document.getElementById("sourceListPdfContainer");
+  container.style.display = "block";
+
+
+  let element = document.getElementById('pdfContentSourceList');
+  let btn = document.getElementById("btnDownloadSourceList");
+  let oldText = btn.innerText;
+  btn.innerText = "PDF तयार होत आहे...";
+  btn.disabled = true;
+  window.scrollTo(0, 0);
+
+
+  let originalBorder = element.style.border;
+  element.style.setProperty('border', 'none', 'important');
+
+
+  let opt = {
+    margin: 15, filename: "स्त्रोत_यादी_" + sc + ".pdf",
+    pagebreak: { avoid: 'tr' },
+    image: { type: 'jpeg', quality: 1 },
+    html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+  };
+
+
+  setTimeout(() => {
+    html2pdf().set(opt).from(element).toPdf().get('pdf').then(function(pdf) {
+      var totalPages = pdf.internal.getNumberOfPages();
+      for (var i = 1; i <= totalPages; i++) {
+        pdf.setPage(i);
+        pdf.setDrawColor(23, 162, 184);
+        pdf.setLineWidth(1);
+        pdf.rect(10, 10, 190, 277);
+      }
+    }).save().then(() => {
+      btn.innerText = oldText; btn.disabled = false;
+      element.style.border = originalBorder;
+      container.style.display = "none";
+    }).catch(err => {
+      alert("त्रुटी आली.");
+      btn.innerText = oldText; btn.disabled = false;
+      element.style.border = originalBorder;
+      container.style.display = "none";
+    });
+  }, 500);
+}
+
+
+// ==========================================
+// 🏷️ गाव निहाय कार्ड
+// ==========================================
+function loadCardVillages() {
+  let sc = document.getElementById("cardSubcenter").value.trim();
+  let vilSelect = document.getElementById("cardVillage");
+  vilSelect.innerHTML = '<option value="">-- गाव निवडा --</option>';
+
+
+  if(!sc) { vilSelect.disabled = true; return; }
+
+
+  let villages = [...new Set(masterData.filter(row => row[COL_SUBCENTER] && row[COL_SUBCENTER].trim() === sc).map(row => row[COL_VILLAGE]))].filter(val => val && val.trim() !== "");
+  villages.forEach(v => { vilSelect.appendChild(new Option(v.trim(), v.trim())); });
+  vilSelect.disabled = false;
+}
+
+
+function generateVillageCard() {
+  let period = document.getElementById("cardPeriod").value;
+  let sc = document.getElementById("cardSubcenter").value;
+  let vil = document.getElementById("cardVillage").value;
+
+
+  if(!period || !sc || !vil) { alert("कृपया कार्ड तयार करण्यासाठी सर्वेक्षण कालावधी, उपकेंद्र आणि गाव निवडा."); return; }
+
+
+  let villageSources = []; let popGreen = 0, popYellow = 0, popRed = 0, totalPop = 0;
+
+
+  for (let j = 1; j < surveyDataAll.length; j++) {
+    let row = surveyDataAll[j];
+    if (row[1] && row[1].trim() === period && row[5] && row[5].trim() === vil) {
+      let src = row[6] ? row[6].trim() : "";
+      let dPop = parseInt(row[9]) || 0;
+      let tScore = row[10] || ""; let risk = (row[11] || "").toString();
+      let match = masterData.find(m => m[COL_VILLAGE].trim() === vil && m[COL_SOURCE].trim() === src);
+      let srcType = match ? match[COL_SOURCE_TYPE] : "";
+
+
+      villageSources.push({ source: src, type: srcType, pop: dPop, score: tScore, risk: risk });
+
+
+      totalPop += dPop;
+      if (risk.indexOf("सौम्य") > -1) popGreen += dPop;
+      else if (risk.indexOf("मध्यम") > -1) popYellow += dPop;
+      else if (risk.indexOf("तीव्र") > -1) popRed += dPop;
+    }
+  }
+
+
+  if(villageSources.length === 0) { alert("या गावाचा कोणताही डेटा '" + period + "' या कालावधीसाठी भरलेला नाही."); return; }
+
+
+  let pGreen = (popGreen / totalPop) * 100; let pYellow = (popYellow / totalPop) * 100;
+  let pRed = (popRed / totalPop) * 100;
+  let cardColor = "Green";
+  if (pGreen >= 70) cardColor = "Green"; else if (pYellow >= 70) cardColor = "Yellow";
+  else if (pRed >= 70) cardColor = "Red";
+  else {
+    let maxP = Math.max(pGreen, pYellow, pRed);
+    if (maxP === pRed) cardColor = "Red"; else if (maxP === pYellow) cardColor = "Yellow"; else cardColor = "Green";
+  }
+
+
+  let gpName = vil; let gpMatch = masterData.find(m => m[COL_VILLAGE].trim() === vil); if(gpMatch) gpName = gpMatch[COL_GP];
+
+
+  let cardNameMarathi = (cardColor === "Green") ? "हिरवे कार्ड" : (cardColor === "Yellow") ?
+    "पिवळे कार्ड" : "लाल कार्ड";
+
+
+  document.getElementById("vcGrampanchayat").innerText = "कार्यालय " + gpName + " गाव " + vil + " (" + cardNameMarathi + ")";
+  document.getElementById("vcDate").innerText = getEndDate(period);
+
+
+  let headerCardType = document.getElementById("vcHeaderCardType");
+  let subText = document.getElementById("vcSubject");
+  let nameText = document.getElementById("vcCardName");
+  let bodyText = document.getElementById("vcBodyText");
+  let signatureBlock = document.getElementById("vcSignatureBlock");
+  let pdfContentCard = document.getElementById("pdfContentCard");
+
+
+  if (cardColor === "Green") {
+    pdfContentCard.style.borderColor = "#28a745";
+    headerCardType.innerText = "कमी जोखीम प्रमाणपत्र : हिरवे कार्ड"; headerCardType.style.color = "#28a745";
+    subText.innerText = "अल्प जोखीम"; nameText.innerText = "हिरवे कार्ड";
+
+
+    bodyText.innerHTML = `उपरोक्त संदर्भात अनुसरून खाली नमूद केलेल्या चौकटीमध्ये नमुद केल्याप्रमाणे पाणी स्त्रोतांचे सर्वेक्षण <strong> ${period} </strong> या कालावधीमध्ये करण्यात आले आहे.<br><br>या सर्वेक्षणात आपल्या ग्रामपंचायतीमधील <strong>७० टक्केपेक्षा जास्त लोकसंख्या कमी जोखमीच्या</strong> स्त्रोतांवर अवलंबून असल्याचे निदर्शनास आल्याने आपणास हे <strong>कमी जोखीम हिरवे कार्ड</strong> देण्यात येत आहे.<br><br>आपणास याद्वारे सुचित करण्यात येते की, सर्वेक्षण कालावधीमध्ये आपल्या ग्रामपंचायतीस दिलेल्या जोखमीबाबत सर्व ती प्रतिबंधात्मक उपाययोजना तात्काळ करून १ महिन्याच्या आत पाणी पुरवठा जोखीम पुर्णपणे कमी करावी व तसे केलेबाबतचा अहवाल वैद्यकीय अधिकारी यांचेमार्फत गट विकास अधिकारी यांना सादर करावा.`;
+
+
+    signatureBlock.innerHTML = `
+      <div style="display: flex; justify-content: flex-end; text-align: center; margin-top: 60px; font-size: 16px;">
+      <div><br><br><br><strong>मा. वैद्यकीय अधिकारी</strong><br>प्राथमिक आरोग्य केंद्र, भादा</div>
+      </div>
+    `;
+
+
+  } else if (cardColor === "Yellow") {
+    pdfContentCard.style.borderColor = "#ffc107";
+    headerCardType.innerText = "मध्य जोखीम प्रमाणपत्र : पिवळे कार्ड"; headerCardType.style.color = "#d39e00";
+    subText.innerText = "मध्यम जोखीम"; nameText.innerText = "पिवळे कार्ड";
+
+
+    bodyText.innerHTML = `उपरोक्त संदर्भात अनुसरून खाली नमूद केलेल्या चौकटीमध्ये नमुद केल्याप्रमाणे पाणी स्त्रोतांचे सर्वेक्षण <strong> ${period} </strong> या कालावधीमध्ये करण्यात आले आहे.<br><br>या सर्वेक्षणात आपल्या ग्रामपंचायतीमधील <strong>७० टक्केपेक्षा जास्त लोकसंख्या मध्यम जोखमीच्या</strong> स्त्रोंतावर अवलंबून असल्याचे निदर्शनास आल्याने आपणास हे <strong>मध्यम जोखीम पिवळे कार्ड</strong> देण्यात येत आहे.<br><br><strong>ही बाब अत्यंत गंभीर स्वरुपाची आहे.</strong><br><br>आपणास याद्वारे सुचित करण्यात येते की, सर्वेक्षण कालावधीमध्ये आपल्या ग्रामपंचायतीस दिलेल्या तीव्र व मध्यम जोखमीबाबत सर्व ती प्रतिबंधात्मक उपाययोजना तात्काळ करुन ०१ महिन्याच्या आत पाणी पुरवठा जोखीम पुर्णपणे कमी करुन पिवळे कार्ड चे रुपांतर हिरव्या कार्डमध्ये केलेबाबतचा अहवाल वैद्यकीय अधिकारी यांचेमार्फत गट विकास अधिकारी यांना सादर करावा.
+    विहित वेळेत पुर्तता न झाल्यास शासन निर्णयातील तरतुदीनुसार पूढील कारवाई करण्यात येईल.`;
+
+
+    signatureBlock.innerHTML = `
+      <div style="display: flex; justify-content: space-between; text-align: center; margin-top: 60px; font-size: 16px;">
+      <div><br><br><br><strong>वैद्यकीय अधिकारी</strong><br>प्राथमिक आरोग्य केंद्र, भादा</div>
+      <div><br><br><br><strong>तालुका आरोग्य अधिकारी</strong><br>कार्यालय, औसा</div>
+      <div><br><br><br><strong>गटविकास अधिकारी</strong><br>पंचायत समिती, औसा</div>
+      </div>
+    `;
+
+
+  } else {
+    pdfContentCard.style.borderColor = "#dc3545";
+    headerCardType.innerText = "तीव्र जोखीम प्रमाणपत्र : लाल कार्ड"; headerCardType.style.color = "#dc3545";
+    subText.innerText = "तीव्र जोखीम"; nameText.innerText = "लाल कार्ड";
+
+
+    bodyText.innerHTML = `उपरोक्त संदर्भात अनुसरून खाली नमूद केलेल्या चौकटीमध्ये नमुद केल्याप्रमाणे पाणी स्त्रोतांचे सर्वेक्षण <strong> ${period} </strong> या कालावधीमध्ये करण्यात आले आहे.<br><br>या सर्वेक्षणात आपल्या ग्रामपंचायतीमधील <strong>७० टक्केपेक्षा जास्त लोकसंख्या तीव्र जोखमीच्या</strong> स्त्रोतांवर अवलंबून असल्याचे निदर्शनास आल्याने आपणास हे <strong>तीव्र जोखीम लाल कार्ड</strong> देण्यात येत आहे.<br><br><strong>ही बाब अत्यंत गंभीर व आरोग्यास घातक स्वरुपाची आहे.</strong><br><br>आपणास याद्वारे सुचित करण्यात येते की, सर्वेक्षण कालावधीमध्ये आपल्या ग्रामपंचायतीस दिलेल्या तीव्र जोखमीबाबत सर्व ती प्रतिबंधात्मक उपाययोजना तात्काळ करुन ०१ महिन्याच्या आत पाणी पुरवठा जोखीम पुर्णपणे कमी करुन लाल कार्ड चे रुपांतर हिरव्या कार्डमध्ये केलेबाबतचा अहवाल सादर करावा.
+    विहित वेळेत पुर्तता न झाल्यास शासन निर्णयातील तरतुदीनुसार पूढील कारवाई करण्यात येईल.`;
+
+
+    signatureBlock.innerHTML = `
+      <div style="display: flex; justify-content: space-between; text-align: center; margin-top: 60px; font-size: 16px;">
+      <div><br><br><br><strong>मा. जिल्हा आरोग्य अधिकारी</strong><br>जिल्हा परिषद, लातूर</div>
+      <div><br><br><br><strong>उपमुख्य कार्यकारी अधिकारी (पंचायत)</strong><br>जिल्हा परिषद, लातूर</div>
+      </div>
+    `;
+  }
+
+
+  let tbody = document.getElementById("vcTableBody"); tbody.innerHTML = "";
+  villageSources.forEach((item, index) => {
+    let tr = document.createElement('tr');
+    tr.innerHTML = `<td class="text-center">${index + 1}</td><td>${item.source}</td><td class="text-center">${item.type}</td><td class="text-center">${item.pop}</td><td class="text-center fw-bold">${item.score}</td><td class="text-center fw-bold" style="white-space: nowrap;">${item.risk}</td>`;
+    tbody.appendChild(tr);
+  });
+
+
+  document.getElementById("cardContainer").style.display = "block";
+  if(document.getElementById("certContainer")) document.getElementById("certContainer").style.display = "none";
+}
+
+
+// ==========================================
+// 📊 अंतिम एक्सेल
+// ==========================================
+function sortExcelRowsByGPAndVillage(rows) {
+  let headers = rows.slice(0, 2);
+  let data = rows.slice(2);
+  data.sort((a, b) => {
+    let gpA = (a[4] || "").toString().trim();
+    let gpB = (b[4] || "").toString().trim();
+    let cmp = gpA.localeCompare(gpB, 'mr');
+    if (cmp !== 0) return cmp;
+    let vilA = (a[5] || "").toString().trim();
+    let vilB = (b[5] || "").toString().trim();
+    return vilA.localeCompare(vilB, 'mr');
+  });
+  data.forEach((r, idx) => r[0] = idx + 1);
+  return [...headers, ...data];
+}
+
+
+function generateFinalExcel() {
+  let period = document.getElementById("excelPeriod").value;
+  let btn = document.getElementById("btnGenerateExcel");
+  let loader = document.getElementById("reportLoader");
+  if (!period) { alert("कृपया कालावधी निवडा."); return; }
+
+
+  btn.disabled = true; loader.style.display = "block";
+
+
+  setTimeout(() => {
+    try {
+      let masterMap = {};
+      // ✅ FIX: masterMap मध्ये formType ॲड केला, ज्यामुळे "ग्रामपंचायत जवळील" असे दोन स्त्रोत फॉर्मनुसार वेगळे ओळखले जातील आणि एक्सेल जनरेट करताना एरर येणार नाही.
+      masterData.forEach(row => {
+        let vil = (row[COL_VILLAGE] || "").toString().trim();
+        let srcName = (row[COL_SOURCE] || "").toString().trim();
+        let fType = (row[COL_FORM_TYPE] || "").toString().trim();
+        let gp = (row[COL_GP] || "").toString().trim();
+        let sId = (row[COL_SOURCE_ID] || "").toString().trim();
+        let sType = (row[COL_SOURCE_TYPE] || "").toString().trim();
+        masterMap[vil + "|" + fType + "|" + srcName] = { gp: gp, id: sId, type: sType };
+      });
+
+
+      let questionsA = [
+        "स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?",
+        "स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?",
+        "टाकीतून गावाला पाणी पुरवठा करणाऱ्या पाईप लाईनला व्हॉल्व/गळती आहे का?",
+        "पाण्याची साठवण टाकीस गळती आहे काय? तोटी विना नळ आहेत का?",
+        "टाकी तीन महिन्यातून एकदा स्वच्छ करुन टाकीवरती ऑइल पेंटने तारीख लिहली नाही काय?",
+        "स्रोतापासून ते टाकी पर्यंतची पाईपलाईन गटारीखालून गेली आहे काय?",
+        "टाकीतून गावाला पाणीपुरवठा करणारा पाईप लाईन गटाराजवळून अथवा गटारातून गेली आहे काय?",
+        "ग्रामपंचायतीकडील टि.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जात नाही काय?",
+        "मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?",
+        "मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?",
+        "ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)"
+      ];
+
+
+      let questionsB = [
+        "स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?",
+        "स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?",
+        "स्रोतापासून १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?",
+        "स्रोताभोवतालची सिमेंटची फरशी १ मीटर पेक्षा कमी रुंदीची आहे का?",
+        "कुपनलिका/हातपंप/ट्युबवेल सहा महिन्यातून एकदा नमुना दुषित आले नंतर शुद्धीकरण केले जात नाही काय?",
+        "कुपनलिका/हातपंप/ट्युबवेल च्या पानाची जोडणी सैल होऊन फरशीतून (प्लॅटफॉर्म) पाणी आत जात आहे काय?",
+        "मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?",
+        "ग्रामपंचायतीकडील टी.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जातात काय?",
+        "मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?",
+        "ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)"
+      ];
+
+
+      let questionsC = [
+        "स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?",
+        "स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?",
+        "स्रोतापासून १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?",
+        "विहिरीवर झाकण/जाळी नाही काय?",
+        "विहिरीच्या भिंती १ मीटर वरपर्यंत संरक्षक भिंती व्यवस्थित बांधून रहाट बसविण्यात आले नाहीत काय?",
+        "विहिरीत कपडे, जनावरे, वाहने, धुणे, अंघोळ करणे, इत्यादी प्रकार केले जातात काय?",
+        "मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?",
+        "मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?",
+        "ग्रामपंचायतीकडील टी.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जातात काय?",
+        "ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)"
+      ];
+
+
+      let commonHeaderStart = ["अ.क्र", "तालुका", "प्रा.आ.केंद्र", "उपकेंद्र", "ग्रामपंचायत", "गाव", "लोकसंख्या", "जनगनना कोड", "स्त्रोत (प्रकार)", "स्त्रोत स्थळ वर्णन", "स्त्रोताचा संकेतांक", "अवलंबुन कुटूंब", "अवलंबुन लोकसंख्या"];
+      let commonHeaderEnd = ["एकुण गुण", "जोखीम स्तर"];
+
+
+      let titleA = "पिण्याचे पाणी योजना स्वच्छता सर्वेक्षण माहिती प्रपत्र - अ (" + period + ")";
+      let titleB = "पिण्याचे पाणी योजना स्वच्छता सर्वेक्षण माहिती प्रपत्र - ब (" + period + ")";
+      let titleC = "पिण्याचे पाणी योजना स्वच्छता सर्वेक्षण माहिती प्रपत्र - क (" + period + ")";
+
+
+      let rowsA = [[titleA], [...commonHeaderStart, ...questionsA, ...commonHeaderEnd]];
+      let rowsB = [[titleB], [...commonHeaderStart, ...questionsB, ...commonHeaderEnd]];
+      let rowsC = [[titleC], [...commonHeaderStart, ...questionsC, ...commonHeaderEnd]];
+
+
+      let countA = 1, countB = 1, countC = 1;
+      let summaryData = {}; let phcName = "";
+
+
+      for (let j = 1; j < surveyDataAll.length; j++) {
+        let row = surveyDataAll[j];
+        let rowPeriod = row[1] ? row[1].toString().trim() : "";
+        if (rowPeriod !== period) continue;
+
+
+        let fType = row[2] ? row[2].toString().trim() : "";
+        let phc = row[3] ? row[3].toString().trim() : "";
+        if (phc && phcName === "") phcName = phc;
+
+
+        let subc = row[4] ? row[4].toString().trim() : "";
+        let vil = row[5] ? row[5].toString().trim() : "";
+        let src = row[6] ? row[6].toString().trim() : "";
+        let vPop = row[7] || ""; let dHouse = row[8] || "";
+        let dPop = parseInt(row[9]) || 0;
+        let tScore = row[10] || "";
+        let risk = (row[11] || "").toString();
+
+
+        let gp = "", sId = "", sType = "";
+        let mapKey = vil + "|" + fType + "|" + src;
+        if (masterMap[mapKey]) {
+          gp = masterMap[mapKey].gp || "";
+          sId = masterMap[mapKey].id || "";
+          sType = masterMap[mapKey].type || "";
+        }
+
+
+        let commonData = ["औसा", phc, subc, gp, vil, vPop, "", sType, src, sId, dHouse, dPop];
+
+
+        if (fType === "A") rowsA.push([countA++, ...commonData, row[12], row[13], row[14], row[15], row[16], row[17], row[18], row[19], row[20], row[21], row[22], tScore, risk]);
+        else if (fType === "B") rowsB.push([countB++, ...commonData, row[12], row[13], row[14], row[15], row[16], row[17], row[18], row[19], row[20], row[21], tScore, risk]);
+        else if (fType === "C") rowsC.push([countC++, ...commonData, row[12], row[13], row[14], row[15], row[16], row[17], row[18], row[19], row[20], row[21], tScore, risk]);
+
+
+        let summaryKey = subc + "|" + gp + "|" + vil;
+        if (!summaryData[summaryKey]) {
+          summaryData[summaryKey] = { subc: subc, gp: gp, vil: vil, popGreen: 0, popYellow: 0, popRed: 0, totalPop: 0 };
+        }
+        summaryData[summaryKey].totalPop += dPop;
+        if (risk.indexOf("सौम्य") > -1) summaryData[summaryKey].popGreen += dPop;
+        else if (risk.indexOf("मध्यम") > -1) summaryData[summaryKey].popYellow += dPop;
+        else if (risk.indexOf("तीव्र") > -1) summaryData[summaryKey].popRed += dPop;
+      }
+
+
+      rowsA = sortExcelRowsByGPAndVillage(rowsA);
+      rowsB = sortExcelRowsByGPAndVillage(rowsB);
+      rowsC = sortExcelRowsByGPAndVillage(rowsC);
+
+
+      const BORDER_STYLE = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
+      const TITLE_STYLE = { font: { bold: true, sz: 14, color: {rgb: "FFFFFF"} }, fill: { fgColor: {rgb: "2F75B5"} }, alignment: { horizontal: "center", vertical: "center" } };
+      const HEADER_STYLE = { font: { bold: true }, fill: { fgColor: {rgb: "DDEBF7"} }, alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: BORDER_STYLE };
+      const DATA_STYLE = { alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: BORDER_STYLE };
+
+
+      function createStyledSheet(rowsData, headerLen) {
+        let ws = XLSX.utils.aoa_to_sheet(rowsData);
+        ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headerLen - 1 } }];
+        let cols = [];
+        for(let i=0; i<headerLen; i++) cols.push({wch: (i > 12 && i < headerLen - 2) ? 15 : 12});
+        cols[8] = {wch: 15}; cols[9] = {wch: 25}; ws['!cols'] = cols;
+        for (let R = 0; R < rowsData.length; R++) {
+          for (let C = 0; C < headerLen; C++) {
+            let cell = XLSX.utils.encode_cell({r: R, c: C});
+            if (!ws[cell]) ws[cell] = { t: 's', v: '' };
+            if (R === 0) ws[cell].s = TITLE_STYLE;
+            else if (R === 1) ws[cell].s = HEADER_STYLE;
+            else ws[cell].s = DATA_STYLE;
+          }
+        }
+        return ws;
+      }
+
+
+      let wsA = createStyledSheet(rowsA, rowsA[1].length);
+      let wsB = createStyledSheet(rowsB, rowsB[1].length);
+      let wsC = createStyledSheet(rowsC, rowsC[1].length);
+
+
+      let rowsSummary = [];
+      rowsSummary.push(["पाणी गुणवत्ता सर्वेक्षण - " + period, "", "", "", "", "", ""]);
+      rowsSummary.push(["प्राथमिक आरोग्य केंद्र: " + (phcName || "भादा"), "", "", "", "", "", ""]);
+      rowsSummary.push(["अ.क्र.", "उपकेंद्र", "ग्रामपंचायत", "गाव", "दिलेले कार्ड", "", ""]);
+      rowsSummary.push(["", "", "", "", "हिरवे", "पिवळे", "लाल"]);
+
+
+      let summaryArray = [];
+      for (let key in summaryData) { summaryArray.push(summaryData[key]); }
+     
+      // ✅ FIX: undefined properties मुळे क्रॅश होऊ नये म्हणून सुरक्षित sorting
+      summaryArray.sort((a, b) => {
+        let gpA = (a.gp || "").toString();
+        let gpB = (b.gp || "").toString();
+        let cmp = gpA.localeCompare(gpB, 'mr');
+        if (cmp !== 0) return cmp;
+        let vilA = (a.vil || "").toString();
+        let vilB = (b.vil || "").toString();
+        return vilA.localeCompare(vilB, 'mr');
+      });
+
+
+      let sumCount = 1;
+      summaryArray.forEach(s => {
+        let gCard = "--", yCard = "--", rCard = "--";
+        if (s.totalPop > 0) {
+          let pGreen = (s.popGreen / s.totalPop) * 100;
+          let pYellow = (s.popYellow / s.totalPop) * 100;
+          let pRed = (s.popRed / s.totalPop) * 100;
+          if (pGreen >= 70) gCard = "✔"; else if (pYellow >= 70) yCard = "✔";
+          else if (pRed >= 70) rCard = "✔";
+          else {
+            let maxP = Math.max(pGreen, pYellow, pRed);
+            if (maxP === pRed) rCard = "✔"; else if (maxP === pYellow) yCard = "✔";
+            else gCard = "✔";
+          }
+        }
+        rowsSummary.push([sumCount++, s.subc, s.gp, s.vil, gCard, yCard, rCard]);
+      });
+
+
+      let wsSum = XLSX.utils.aoa_to_sheet(rowsSummary);
+      wsSum["!merges"] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } },
+        { s: { r: 2, c: 0 }, e: { r: 3, c: 0 } }, { s: { r: 2, c: 1 }, e: { r: 3, c: 1 } },
+        { s: { r: 2, c: 2 }, e: { r: 3, c: 2 } }, { s: { r: 2, c: 3 }, e: { r: 3, c: 3 } },
+        { s: { r: 2, c: 4 }, e: { r: 2, c: 6 } }
+      ];
+
+
+      const SUM_TITLE_STYLE = { font: { bold: true, sz: 14, color: {rgb: "FFFFFF"} }, fill: { fgColor: {rgb: "00B050"} }, alignment: { horizontal: "center", vertical: "center" } };
+      const SUM_HEADER_STYLE = { font: { bold: true }, fill: { fgColor: {rgb: "E2EFDA"} }, alignment: { horizontal: "center", vertical: "center" }, border: BORDER_STYLE };
+
+
+      for (let R = 0; R < rowsSummary.length; R++) {
+        for (let C = 0; C < 7; C++) {
+          let cell = XLSX.utils.encode_cell({r: R, c: C});
+          if (!wsSum[cell]) wsSum[cell] = { t: 's', v: '' };
+          if (R === 0 || R === 1) wsSum[cell].s = SUM_TITLE_STYLE;
+          else if (R === 2 || R === 3) {
+            wsSum[cell].s = SUM_HEADER_STYLE;
+            if (R === 3 && C === 4) wsSum[cell].s = {...SUM_HEADER_STYLE, fill: {fgColor:{rgb:"C6E0B4"}}};
+            if (R === 3 && C === 5) wsSum[cell].s = {...SUM_HEADER_STYLE, fill: {fgColor:{rgb:"FFE699"}}};
+            if (R === 3 && C === 6) wsSum[cell].s = {...SUM_HEADER_STYLE, fill: {fgColor:{rgb:"F4B084"}}};
+          } else {
+            wsSum[cell].s = DATA_STYLE;
+            if(C === 4 && wsSum[cell].v === "✔") wsSum[cell].s = {...DATA_STYLE, font:{color:{rgb:"00B050"}, bold:true}, fill:{fgColor:{rgb:"E2EFDA"}}};
+            if(C === 5 && wsSum[cell].v === "✔") wsSum[cell].s = {...DATA_STYLE, font:{color:{rgb:"C65911"}, bold:true}, fill:{fgColor:{rgb:"FFF2CC"}}};
+            if(C === 6 && wsSum[cell].v === "✔") wsSum[cell].s = {...DATA_STYLE, font:{color:{rgb:"C00000"}, bold:true}, fill:{fgColor:{rgb:"FCE4D6"}}};
+          }
+        }
+      }
+      wsSum['!cols'] = [{wch:6}, {wch:15}, {wch:15}, {wch:15}, {wch:10}, {wch:10}, {wch:10}];
+
+
+      let wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, wsA, "Format A");
+      XLSX.utils.book_append_sheet(wb, wsB, "Format B");
+      XLSX.utils.book_append_sheet(wb, wsC, "Format C");
+      XLSX.utils.book_append_sheet(wb, wsSum, "Summary");
+      XLSX.writeFile(wb, "पाणी_गुणवत्ता_अहवाल_" + period + ".xlsx");
+
+
+      btn.disabled = false; loader.style.display = "none";
+      alert("अहवाल यशस्वीरित्या डाउनलोड झाला!");
+    } catch (error) {
+      alert("अहवाल डाउनलोड करताना त्रुटी आली.\nकारण: " + (error.message || "Unknown Error"));
+      btn.disabled = false; loader.style.display = "none";
+    }
+  }, 500);
+}
+
+
+// ==========================================
+// 📝 फॉर्म भरण्याचे फंक्शन्स
+// ==========================================
+function resetForm() {
+  document.getElementById("subcenter").value = "";
+  document.getElementById("village").innerHTML = '<option value="">-- आधी उपकेंद्र निवडा --</option>';
+  document.getElementById("village").disabled = true;
+  onVillageChange();
+}
+
+
+function loadVillages() {
+  let selectedSc = document.getElementById("subcenter").value.trim();
+  let vilSelect = document.getElementById("village");
+  vilSelect.innerHTML = '<option value="">-- गाव निवडा --</option>';
+  onVillageChange();
+  if(!selectedSc) { vilSelect.disabled = true; return; }
+
+
+  let villages = [...new Set(masterData.filter(row => row[COL_SUBCENTER] && row[COL_SUBCENTER].trim() === selectedSc).map(row => row[COL_VILLAGE]))].filter(val => val && val.trim() !== "");
+  villages.forEach(v => { vilSelect.appendChild(new Option(v.trim(), v.trim())); });
+  vilSelect.disabled = false;
+}
+
+
+function onVillageChange() {
+  let selectedVil = document.getElementById("village").value.trim();
+  let formSelect = document.getElementById("formType");
+  let srcSelect = document.getElementById("sourceName");
+  let popInput = document.getElementById("villagePop");
+
+
+  formSelect.value = "";
+  srcSelect.innerHTML = '<option value="">-- आधी प्रपत्र निवडा --</option>';
+  srcSelect.disabled = true;
+  document.getElementById("surveySection").style.display = 'none';
+  popInput.value = ""; popInput.classList.remove("auto-filled"); document.getElementById("popStatus").innerText = "";
+
+
+  if(!selectedVil) { formSelect.disabled = true; return; }
+  formSelect.disabled = false;
+
+
+  let villagePopRecord = populationData.find(row => row[POP_COL_VIL] && row[POP_COL_VIL].trim() === selectedVil);
+  if(villagePopRecord && villagePopRecord[POP_COL_COUNT]) {
+    popInput.value = villagePopRecord[POP_COL_COUNT].trim(); popInput.classList.add("auto-filled"); document.getElementById("popStatus").innerText = "(ऑटो-सिंक झाले)";
+  }
+}
+
+
+function loadSourcesAndQuestions() {
+  let selectedVil = document.getElementById("village").value.trim();
+  let selectedForm = document.getElementById("formType").value.trim();
+  let currentPeriod = document.getElementById("surveyPeriod").value.trim();
+  let srcSelect = document.getElementById("sourceName");
+
+
+  if(!currentPeriod) { alert("कृपया सर्वात आधी 'सर्वेक्षण कालावधी' निवडा."); document.getElementById("formType").value = ""; return; }
+  srcSelect.innerHTML = '<option value="">-- स्त्रोत निवडा --</option>';
+  if(!selectedForm) { srcSelect.disabled = true; document.getElementById("surveySection").style.display = 'none'; return; }
+
+
+  let matchingSources = masterData.filter(row => {
+    return (row[COL_VILLAGE] && row[COL_VILLAGE].trim() === selectedVil) && (row[COL_FORM_TYPE] && row[COL_FORM_TYPE].trim().toUpperCase() === selectedForm);
+  });
+
+
+  let remainingSources = matchingSources.map(row => row[COL_SOURCE]).filter(srcName => {
+    if(!srcName) return false;
+    // ✅ FIX: formType ॲड केला
+    let keyToCheck = currentPeriod + "|" + selectedVil + "|" + selectedForm + "|" + srcName.trim();
+    return !surveyedSet.has(keyToCheck);
+  });
+
+
+  let uniqueRemainingSources = [...new Set(remainingSources)];
+
+
+  if(uniqueRemainingSources.length === 0) {
+    srcSelect.innerHTML = '<option value="">-- सर्व स्त्रोत भरून पूर्ण झाले आहेत --</option>';
+    srcSelect.disabled = true; document.getElementById("surveySection").style.display = 'none';
+    alert("या प्रपत्राचे सर्व स्त्रोत या कालावधीसाठी भरून पूर्ण झाले आहेत."); return;
+  }
+
+
+  uniqueRemainingSources.forEach(s => { srcSelect.appendChild(new Option(s.trim(), s.trim())); });
+  srcSelect.disabled = false;
+
+
+  loadQuestions(selectedForm);
+}
+
+
+const questionsData = {
+  "A": [
+    {q: "स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?", marks: 15},
+    {q: "स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?", marks: 5},
+    {q: "टाकीतून गावाला पाणी पुरवठा करणाऱ्या पाईप लाईनला व्हॉल्व/गळती आहे का?", marks: 20},
+    {q: "पाण्याची साठवण टाकीस गळती आहे काय? तोटी विना नळ आहेत का?", marks: 5},
+    {q: "टाकी तीन महिन्यातून एकदा स्वच्छ करुन टाकीवरती ऑइल पेंटने तारीख लिहली नाही काय?", marks: 5},
+    {q: "स्रोतापासून ते टाकी पर्यंतची पाईपलाईन गटारीखालून गेली आहे काय?", marks: 5},
+    {q: "टाकीतून गावाला पाणीपुरवठा करणारा पाईप लाईन गटाराजवळून अथवा गटारातून गेली आहे काय?", marks: 10},
+    {q: "ग्रामपंचायतीकडील टि.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जात नाही काय?", marks: 5},
+    {q: "मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?", marks: 5},
+    {q: "मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?", marks: 5},
+    {q: "ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)", marks: 20}
+  ],
+  "B": [
+    {q: "स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?", marks: 15},
+    {q: "स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?", marks: 5},
+    {q: "स्रोतापासून १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?", marks: 10},
+    {q: "स्रोताभोवतालची सिमेंटची फरशी १ मीटर पेक्षा कमी रुंदीची आहे का?", marks: 5},
+    {q: "कुपनलिका/हातपंप/ट्युबवेल सहा महिन्यातून एकदा नमुना दुषित आले नंतर शुद्धीकरण केले जात नाही काय?", marks: 10},
+    {q: "कुपनलिका/हातपंप/ट्युबवेल च्या पानाची जोडणी सैल होऊन फरशीतून (प्लॅटफॉर्म) पाणी आत जात অংশে आहे काय?", marks: 20},
+    {q: "मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?", marks: 5},
+    {q: "ग्रामपंचायतीकडील टी.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जातात काय?", marks: 5},
+    {q: "मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?", marks: 5},
+    {q: "ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)", marks: 20}
+  ],
+  "C": [
+    {q: "स्रोताभोवतालचा परिसर अस्वच्छ, १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?", marks: 15},
+    {q: "स्रोताच्या सर्वात जवळील शौचालय/गाईगुरांचा गोठा स्रोतापासून १५ मीटर अंतरात उंचावर आहे का?", marks: 5},
+    {q: "स्रोतापासून १५ मीटर अंतरापर्यंत सांडपाणी साचून राहते का?", marks: 20},
+    {q: "विहिरीवर झाकण/जाळी नाही काय?", marks: 5},
+    {q: "विहिरीच्या भिंती १ मीटर वरपर्यंत संरक्षक भिंती व्यवस्थित बांधून रहाट बसविण्यात आले नाहीत काय?", marks: 10},
+    {q: "विहिरीत कपडे, जनावरे, वाहने, धुणे, अंघोळ करणे, इत्यादी प्रकार केले जातात काय?", marks: 10},
+    {q: "मागील तीन महिन्यातील पाणी नमुना पिण्यास अयोग्य आहे काय? / नमुना घेतला नाही काय?", marks: 5},
+    {q: "मागील टी.सी.एल. नमुन्यामधील क्लोरिनचे प्रमाण २० टक्के पेक्षा कमी / नमुना घेतला नाही काय?", marks: 5},
+    {q: "ग्रामपंचायतीकडील टी.सी.एल. साठा नोंदवही व ओ.टी.टेस्ट च्या नोंदी अनियमित घेतल्या जातात काय?", marks: 5},
+    {q: "ग्रामपंचायतीची मागील ६ महिन्याची टी.सी.एल. गरज व वापर यामध्ये तफावत आहे काय? (२०% तफावत ग्राह्य धरावी)", marks: 20}
+  ]
+};
+
+
+let currentQuestionsCount = 0;
+
+
+function loadQuestions(formType) {
+  const tbody = document.getElementById('questionsBody');
+  const surveySection = document.getElementById('surveySection');
+  const formTitle = document.getElementById('formTitle');
+
+
+  tbody.innerHTML = ''; document.getElementById('totalDisplay').innerText = '0'; calculateScore();
+  surveySection.style.display = 'block'; formTitle.innerText = "स्वच्छता सर्वेक्षण संबंधी माहिती - प्रपत्र " + formType;
+
+
+  const questions = questionsData[formType]; currentQuestionsCount = questions.length;
+
+
+  questions.forEach((item, index) => {
+    let tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${index + 1}</td>
+      <td>${item.q}</td>
+      <td>${item.marks}</td>
+      <td><input type="radio" name="q${index}" value="${item.marks}" style="transform: scale(1.5);" onchange="calculateScore()"></td>
+      <td><input type="radio" name="q${index}" value="0" style="transform: scale(1.5);" onchange="calculateScore()"></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+
+function calculateScore() {
+  let score = 0;
+  document.querySelectorAll('input[type="radio"]:checked').forEach(input => score += parseInt(input.value));
+  document.getElementById('totalDisplay').innerText = score;
+  let riskDiv = document.getElementById('riskLevel');
+
+
+  let inputs = document.querySelectorAll('input[type="radio"]:checked');
+  if (inputs.length === 0) { riskDiv.innerText = "जोखीम स्तर: माहिती अपूर्ण"; riskDiv.style.background = "#e9ecef"; riskDiv.style.color = "black"; return;
+  }
+
+
+  if(score >= 70) { riskDiv.innerText = "तीव्र जोखीम (High Risk)"; riskDiv.style.background = "#f8d7da"; riskDiv.style.color = "#721c24"; }
+  else if(score >= 30) { riskDiv.innerText = "मध्यम जोखीम (Medium Risk)"; riskDiv.style.background = "#fff3cd"; riskDiv.style.color = "#856404"; }
+  else { riskDiv.innerText = "सौम्य जोखीम (Low Risk)"; riskDiv.style.background = "#d4edda"; riskDiv.style.color = "#155724"; }
+}
+
+
+// ✅ FIX: formType पॅरामीटर ॲड केला
+function clearFormAfterSubmit(period, vil, formType, src) {
+  let uniqueKey = period + "|" + vil + "|" + formType + "|" + src;
+  surveyedSet.add(uniqueKey);
+
+
+  document.getElementById("formType").value = "";
+  document.getElementById("sourceName").innerHTML = '<option value="">-- आधी प्रपत्र निवडा --</option>';
+  document.getElementById("sourceName").disabled = true;
+
+
+  document.getElementById("surveySection").style.display = 'none';
+  document.getElementById("questionsBody").innerHTML = '';
+  document.getElementById("totalDisplay").innerText = '0';
+
+
+  let riskDiv = document.getElementById("riskLevel");
+  riskDiv.innerText = "जोखीम स्तर: माहिती अपूर्ण";
+  riskDiv.style.background = "#e9ecef";
+  riskDiv.style.color = "black";
+
+
+  let btn = document.getElementById("submitBtn");
+  btn.innerText = "सर्वेक्षण जतन करा";
+  btn.disabled = false;
+}
+
+
+function submitData() {
+  let period = document.getElementById('surveyPeriod').value.trim();
+  let sc = document.getElementById('subcenter').value.trim();
+  let vil = document.getElementById('village').value.trim();
+  let formType = document.getElementById('formType').value.trim();
+  let src = document.getElementById('sourceName').value.trim();
+
+
+  let vPop = document.getElementById('villagePop').value.trim();
+  let dHouses = document.getElementById('depHouses').value.trim();
+  let dPop = document.getElementById('depPop').value.trim();
+
+
+  let missingFields = [];
+  if(!period) missingFields.push("सर्वेक्षण कालावधी"); if(!sc) missingFields.push("उपकेंद्र"); if(!vil) missingFields.push("गाव");
+  if(!formType) missingFields.push("प्रपत्र"); if(!src) missingFields.push("स्त्रोताचे नाव");
+  if(missingFields.length > 0) { alert("कृपया खालील माहिती भरा / निवडा:\n\n👉 " + missingFields.join("\n👉 ")); return; }
+
+
+  if(!vPop || !dHouses || !dPop) { alert("कृपया लोकसंख्या आणि कुटुंबांची माहिती पूर्ण भरा."); return; }
+  if (parseInt(dPop) > parseInt(vPop)) { alert("त्रुटी: स्त्रोतावर अवलंबून असणारी लोकसंख्या गावाच्या एकूण लोकसंख्येपेक्षा जास्त असू शकत नाही!"); document.getElementById('depPop').focus();
+    return; }
+
+
+  let inputsChecked = document.querySelectorAll('input[type="radio"]:checked');
+  if(inputsChecked.length < currentQuestionsCount) { alert("कृपया सर्व प्रश्नांची उत्तरे (होय/नाही) निवडा."); return; }
+
+
+  let qScores = []; inputsChecked.forEach(input => qScores.push(input.value));
+
+
+  let data = {
+    surveyPeriod: period, formType: formType, phc: document.getElementById('phc').value.trim(), subcenter: sc, village: vil,
+    sourceName: src, villagePopulation: vPop, dependentHouses: dHouses, dependentPopulation: dPop,
+    totalScore: document.getElementById('totalDisplay').innerText, riskLevel: document.getElementById('riskLevel').innerText.split(" (")[0], questionScores: qScores
+  };
+
+
+  let newRow = [
+    new Date().toLocaleString(), period, formType, data.phc, sc, vil, src, vPop, dHouses, dPop, data.totalScore, data.riskLevel, ...qScores
+  ];
+  surveyDataAll.push(newRow);
+
+
+  document.getElementById('submitBtn').innerText = 'जतन होत आहे...'; document.getElementById('submitBtn').disabled = true;
+
+
+  google.script.run.withSuccessHandler(msg => {
+    alert(msg);
+    // ✅ FIX: formType पास केला
+    clearFormAfterSubmit(period, vil, formType, src);
+  }).submitSurvey(data);
+}
+
+
+// =========================================================================
+// ➕ नवीन स्त्रोत नोंदणी फॉर्म (New Source Form) चे फंक्शन्स
+// =========================================================================
+
+
+function showNewSourceModal() {
+  let nsSubSelect = document.getElementById("nsSubcenter");
+  if (nsSubSelect.options.length <= 1 && uniqueSubcenters.length > 0) {
+    uniqueSubcenters.forEach(sc => {
+      nsSubSelect.appendChild(new Option(sc.trim(), sc.trim()));
+    });
+  }
+
+
+  document.getElementById("nsSubcenter").value = "";
+  document.getElementById("nsVillage").innerHTML = '<option value="">-- आधी उपकेंद्र निवडा --</option>';
+  document.getElementById("nsVillage").disabled = true;
+  document.getElementById("nsGP").value = "";
+  document.getElementById("nsSourceType").value = "";
+  document.getElementById("nsFormType").value = "";
+  document.getElementById("nsSourceName").value = "";
+  document.getElementById("nsStartDate").value = "";
+
+
+  var myModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('newSourceModal'));
+  myModal.show();
+}
+
+
+function nsLoadVillages() {
+  let sc = document.getElementById("nsSubcenter").value;
+  let vilSelect = document.getElementById("nsVillage");
+  vilSelect.innerHTML = '<option value="">-- गाव निवडा --</option>';
+  document.getElementById("nsGP").value = "";
+
+
+  if (!sc) { vilSelect.disabled = true; return; }
+
+
+  let villages = [...new Set(masterData.filter(row => row[COL_SUBCENTER] && row[COL_SUBCENTER].trim() === sc).map(row => row[COL_VILLAGE]))].filter(val => val && val.trim() !== "");
+  villages.forEach(v => { vilSelect.appendChild(new Option(v.trim(), v.trim())); });
+  vilSelect.disabled = false;
+}
+
+
+function nsAutoFillGP() {
+  let vil = document.getElementById("nsVillage").value;
+  let gpInput = document.getElementById("nsGP");
+  if (!vil) { gpInput.value = ""; return; }
+
+
+  let match = masterData.find(m => m[COL_VILLAGE] && m[COL_VILLAGE].trim() === vil);
+  if (match) {
+    gpInput.value = match[COL_GP] || "";
+  } else {
+    gpInput.value = "";
+  }
+}
+
+
+function nsAutoFormType() {
+  let sType = document.getElementById("nsSourceType").value;
+  let fType = document.getElementById("nsFormType");
+
+
+  if (sType === "नळ योजना") fType.value = "A";
+  else if (sType === "हातपंप" || sType === "विद्युत पंप") fType.value = "B";
+  else if (sType === "विहीर" || sType === "आड") fType.value = "C";
+  else fType.value = "";
+}
+
+
+function saveNewSource() {
+  let data = {
+    subcenter: document.getElementById("nsSubcenter").value.trim(),
+    village: document.getElementById("nsVillage").value.trim(),
+    gp: document.getElementById("nsGP").value.trim(),
+    sourceType: document.getElementById("nsSourceType").value.trim(),
+    formType: document.getElementById("nsFormType").value.trim(),
+    sourceName: document.getElementById("nsSourceName").value.trim(),
+    startDate: document.getElementById("nsStartDate").value.trim()
+  };
+
+
+  if (!data.subcenter || !data.village || !data.gp || !data.sourceType || !data.sourceName || !data.startDate) {
+    alert("कृपया स्त्रोत जतन करण्यासाठी सर्व माहिती (महिना व वर्षासह) पूर्ण भरा!");
+    return;
+  }
+
+
+  let btn = document.getElementById("btnSaveNewSource");
+  btn.innerText = "जतन होत आहे...";
+  btn.disabled = true;
+
+
+  google.script.run.withSuccessHandler(response => {
+    if(response.success) {
+      alert(response.message);
+
+
+      masterData.push(response.newRowData);
+
+
+      let currentVil = document.getElementById("village").value;
+      let currentForm = document.getElementById("formType").value;
+      if(currentVil === data.village && currentForm === data.formType) {
+        loadSourcesAndQuestions();
+      }
+
+
+      var myModal = bootstrap.Modal.getInstance(document.getElementById('newSourceModal'));
+      if(myModal) {
+        myModal.hide();
+      }
+    } else {
+      alert(response.message);
+    }
+    btn.innerText = "स्त्रोत जतन करा";
+    btn.disabled = false;
+  }).withFailureHandler(err => {
+    alert("त्रुटी आली: " + err.message);
+    btn.innerText = "स्त्रोत जतन करा";
+    btn.disabled = false;
+  }).addNewSource(data);
+}
+</script>
