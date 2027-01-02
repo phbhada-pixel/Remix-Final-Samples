@@ -3490,34 +3490,81 @@
     }
 
     if (pathname === '/api/export/nwbdcp-samples.xlsx' || pathname === '/api/export/nwbdcp-samples.csv') {
-      const samples = filterDispatchedSamples(state.sampleDispatches || [], query);
-      const groups = groupNwbdcpSamplesByBatchDate(samples);
+      const rawType = String(query.testType || '').trim().toUpperCase();
+      const isBp = rawType === 'BP' || rawType === 'BLEACHING';
+      const isChem = !isBp && rawType === 'CHEM';
+      const mode = isBp ? 'BP' : (isChem ? 'CHEM' : 'BIO');
+      const samples = filterDispatchedSamples(state.sampleDispatches || [], { ...query, testType: mode });
+      const groups = groupNwbdcpSamplesByBatchDate(samples, mode);
       const orderedRows = [];
       groups.forEach(g => {
         g.samples.forEach((s, idx) => {
-          orderedRows.push([
-            g.batchCode || '',
-            s.dispatchDate || '',
-            s.dispatchSrNo || (idx + 1),
-            s.sampleId || '',
-            s.collectionDate || '',
-            s.subcenter || '',
-            s.village || '',
-            s.sourceName || '',
-            s.sourceCode || s.sourceId || '',
-            s.sourceType || '',
-            s.ownership || '',
-            s.labName || '',
-            s.labRefNo || '',
-            s.reportReceivedDate || '',
-            s.result || '',
-            s.status || '',
-            s.reportFileName || '',
-            isSafeReportUrl(s.reportFileUrl) ? s.reportFileUrl : '',
-            s.labRemarks || s.remarks || ''
-          ]);
+          if (isBp) {
+            const bd = s.bleachingData || {};
+            orderedRows.push([
+              g.batchCode || '',
+              s.dispatchSrNo || (idx + 1),
+              s.sampleId || '',
+              s.subcenter || bd.subcenter || '',
+              s.gramPanchayat || bd.gramPanchayat || s.village || '',
+              s.collectionDate || '',
+              s.dispatchDate || '',
+              bd.companyName || '',
+              bd.brandName || '',
+              bd.batchNo || s.sourceCode || '',
+              bd.mfdDate || '',
+              bd.expDate || '',
+              s.labName || '',
+              s.reportReceivedDate || '',
+              s.labRefNo || '',
+              bd.chlorinePercent !== null && bd.chlorinePercent !== undefined ? bd.chlorinePercent : '',
+              s.result || '',
+              s.status || '',
+              s.reportFileName || '',
+              isSafeReportUrl(s.reportFileUrl) ? s.reportFileUrl : '',
+              s.labRemarks || s.remarks || ''
+            ]);
+          } else {
+            orderedRows.push([
+              g.batchCode || '',
+              s.dispatchDate || '',
+              s.dispatchSrNo || (idx + 1),
+              s.sampleId || '',
+              s.collectionDate || '',
+              s.subcenter || '',
+              s.village || '',
+              s.sourceName || '',
+              s.sourceCode || s.sourceId || '',
+              s.sourceType || '',
+              s.ownership || '',
+              s.labName || '',
+              s.labRefNo || '',
+              s.reportReceivedDate || '',
+              s.result || '',
+              s.status || '',
+              s.reportFileName || '',
+              isSafeReportUrl(s.reportFileUrl) ? s.reportFileUrl : '',
+              s.labRemarks || s.remarks || ''
+            ]);
+          }
         });
       });
+      if (isBp) {
+        return {
+          filename: `phc_bhada_bleaching_powder_samples_${new Date().toISOString().slice(0, 10)}`,
+          sheetName: 'Bleaching_Powder_Register',
+          headers: [
+            'बॅच कोड (Batch Code)', 'अ.क्र. (Sr No)', 'नमुना आयडी (Sample ID)', 'उपकेंद्र (Subcenter)',
+            'ग्रामपंचायत (Grampanchayat)', 'संकलन दिनांक (Date of Collection)', 'पाठवणी दिनांक (Date of Sent)',
+            'कंपनीचे नाव (Company Name)', 'ब्रँडचे नाव (Brand Name)', 'बॅच क्र. (Batch No.)', 'MFD', 'EXP',
+            'प्रयोगशाळा (Lab Name)', 'अहवाल दिनांक (Report Date)', 'प्रयोगशाळा जा.क्र. (Lab Ref No)',
+            '% क्लोरीन आढळले (% Chlorine Found)', 'निकाल (योग्य / अयोग्य)', 'स्थिती (Status)',
+            'अपलोड अहवाल फाईल (Report File)', 'अपलोड अहवाल लिंक (Report URL)', 'शेरा (Remarks)'
+          ],
+          rows: orderedRows,
+          format
+        };
+      }
       return {
         filename: `phc_bhada_nwbdcp_samples_${new Date().toISOString().slice(0, 10)}`,
         sheetName: 'Sample_Register',
@@ -3528,6 +3575,15 @@
           'अपलोड अहवाल फाईल', 'अपलोड अहवाल लिंक (URL)', 'शेरा'
         ],
         rows: orderedRows,
+        format
+      };
+    }
+
+    if (pathname === '/api/export/nwbdcp-consolidated-monthly.xlsx' || pathname === '/api/export/nwbdcp-consolidated-monthly.csv') {
+      const report = generateNwbdcpConsolidatedMonthlyReport(state, query);
+      const excel = buildNwbdcpConsolidatedMonthlyExcelPayload(report);
+      return {
+        ...excel,
         format
       };
     }
@@ -4331,6 +4387,226 @@
     };
   }
 
+  function normalizeIsoDateForReport(rawDate) {
+    const clean = String(rawDate || '').trim();
+    if (!clean) return '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(clean)) return clean.slice(0, 10);
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(clean)) {
+      const [dd, mm, yyyy] = clean.split('/');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    return '';
+  }
+
+  function createConsolidatedBucket() {
+    return { sent: 0, fit: 0, unfit: 0, pending: 0, received: 0, fitPct: 0, unfitPct: 0 };
+  }
+
+  function finalizeConsolidatedBucket(b) {
+    b.fitPct = b.received > 0 ? Number(((b.fit / b.received) * 100).toFixed(1)) : 0;
+    b.unfitPct = b.received > 0 ? Number(((b.unfit / b.received) * 100).toFixed(1)) : 0;
+    return b;
+  }
+
+  function addSampleToBucket(b, resultStr) {
+    const resText = String(resultStr || '').trim();
+    const isFit = resText.includes('योग्य') && !resText.includes('अयोग्य');
+    const isUnfit = resText.includes('अयोग्य');
+    b.sent++;
+    if (isFit) {
+      b.fit++;
+      b.received++;
+    } else if (isUnfit) {
+      b.unfit++;
+      b.received++;
+    } else {
+      b.pending++;
+    }
+  }
+
+  function generateNwbdcpConsolidatedMonthlyReport(state = {}, filters = {}) {
+    const {
+      month: rawMonth = '',
+      year: rawYear = '',
+      progressiveMode: rawProgMode = 'FY',
+      subcenter = 'ALL'
+    } = filters || {};
+
+    const now = new Date();
+    let targetMonthStr = String(rawMonth || '').trim();
+    if (!/^\d{4}-\d{2}$/.test(targetMonthStr)) {
+      if (rawYear && /^\d{4}$/.test(String(rawYear).trim()) && /^\d{1,2}$/.test(targetMonthStr)) {
+        targetMonthStr = `${String(rawYear).trim()}-${targetMonthStr.padStart(2, '0')}`;
+      } else {
+        targetMonthStr = now.toISOString().slice(0, 7);
+      }
+    }
+
+    const [yPart, mPart] = targetMonthStr.split('-');
+    const yearNum = Number(yPart) || now.getFullYear();
+    let monthNum = Number(mPart) || (now.getMonth() + 1);
+    if (monthNum < 1 || monthNum > 12) monthNum = 1;
+    const paddedMonth = String(monthNum).padStart(2, '0');
+    const normalizedMonth = `${yearNum}-${paddedMonth}`;
+
+    const lastDay = new Date(Date.UTC(yearNum, monthNum, 0)).getUTCDate();
+    const monthlyStart = `${normalizedMonth}-01`;
+    const monthlyEnd = `${normalizedMonth}-${String(lastDay).padStart(2, '0')}`;
+
+    const progMode = String(rawProgMode || 'FY').trim().toUpperCase() === 'CY' ? 'CY' : 'FY';
+    const MR_MONTHS = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'];
+    const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthCode = `${EN_MONTHS[monthNum - 1]}-${yearNum}`;
+    const monthLabelMarathi = `${MR_MONTHS[monthNum - 1]} ${yearNum} (${monthCode})`;
+
+    let progressiveStart = `${yearNum}-01-01`;
+    let progressiveLabel = `कॅलेंडर वर्ष ${yearNum} संचयी (Jan-${yearNum} ते ${monthCode})`;
+    if (progMode === 'FY') {
+      const fyStartYear = monthNum >= 4 ? yearNum : yearNum - 1;
+      const fyEndShort = String(fyStartYear + 1).slice(-2);
+      progressiveStart = `${fyStartYear}-04-01`;
+      progressiveLabel = `आर्थिक वर्ष ${fyStartYear}-${fyEndShort} संचयी (एप्रिल ${fyStartYear} ते ${MR_MONTHS[monthNum - 1]} ${yearNum})`;
+    }
+    const progressiveEnd = monthlyEnd;
+
+    const scFilter = String(subcenter || 'ALL').trim() || 'ALL';
+    const sourceList = Array.isArray(state.sampleDispatches) ? state.sampleDispatches : [];
+    const masterScNames = Array.isArray(state.subcenters)
+      ? state.subcenters.map(s => (typeof s === 'string' ? s : (s && s.name ? s.name : ''))).filter(Boolean)
+      : [];
+
+    const subcenterOrder = [];
+    const subcenterMap = {};
+    const ensureSubcenterRow = (scName) => {
+      const key = String(scName || 'इतर').trim() || 'इतर';
+      if (!subcenterMap[key]) {
+        subcenterOrder.push(key);
+        subcenterMap[key] = {
+          subcenter: key,
+          BIO: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+          CHEM: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+          BP: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+          ALL: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() }
+        };
+      }
+      return subcenterMap[key];
+    };
+
+    if (scFilter !== 'ALL') {
+      ensureSubcenterRow(scFilter);
+    } else {
+      masterScNames.forEach(name => ensureSubcenterRow(name));
+    }
+
+    const totals = {
+      BIO: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+      CHEM: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+      BP: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+      ALL: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() }
+    };
+
+    sourceList.forEach(s => {
+      if (!s) return;
+      const scName = String(s.subcenter || (s.bleachingData && s.bleachingData.subcenter) || 'इतर').trim() || 'इतर';
+      if (scFilter !== 'ALL' && scName !== scFilter) return;
+
+      const dIso = normalizeIsoDateForReport(s.dispatchDate || s.collectionDate);
+      if (!dIso) return;
+      const inMonthly = dIso >= monthlyStart && dIso <= monthlyEnd;
+      const inProgressive = dIso >= progressiveStart && dIso <= progressiveEnd;
+      if (!inMonthly && !inProgressive) return;
+
+      const tType = getSampleTestType(s);
+      const streamKey = (tType === 'CHEM' || tType === 'BP') ? tType : 'BIO';
+      const scRow = ensureSubcenterRow(scName);
+
+      if (inMonthly) {
+        addSampleToBucket(totals[streamKey].monthly, s.result);
+        addSampleToBucket(totals.ALL.monthly, s.result);
+        addSampleToBucket(scRow[streamKey].monthly, s.result);
+        addSampleToBucket(scRow.ALL.monthly, s.result);
+      }
+      if (inProgressive) {
+        addSampleToBucket(totals[streamKey].progressive, s.result);
+        addSampleToBucket(totals.ALL.progressive, s.result);
+        addSampleToBucket(scRow[streamKey].progressive, s.result);
+        addSampleToBucket(scRow.ALL.progressive, s.result);
+      }
+    });
+
+    ['BIO', 'CHEM', 'BP', 'ALL'].forEach(k => {
+      finalizeConsolidatedBucket(totals[k].monthly);
+      finalizeConsolidatedBucket(totals[k].progressive);
+    });
+
+    const subcenterRows = subcenterOrder.map(name => {
+      const row = subcenterMap[name];
+      ['BIO', 'CHEM', 'BP', 'ALL'].forEach(k => {
+        finalizeConsolidatedBucket(row[k].monthly);
+        finalizeConsolidatedBucket(row[k].progressive);
+      });
+      return row;
+    });
+
+    const programRows = [
+      { key: 'BIO', label: 'अणुजीव पाणी तपासणी (Anujiv)', shortLabel: 'अणुजीव (BIO)', monthly: totals.BIO.monthly, progressive: totals.BIO.progressive },
+      { key: 'CHEM', label: 'रासायनिक पाणी तपासणी (Rasaynik)', shortLabel: 'रासायनिक (CHEM)', monthly: totals.CHEM.monthly, progressive: totals.CHEM.progressive },
+      { key: 'BP', label: 'ब्लीचिंग पावडर तपासणी (Bleaching)', shortLabel: 'ब्लीचिंग (BP)', monthly: totals.BP.monthly, progressive: totals.BP.progressive }
+    ];
+
+    return {
+      success: true,
+      month: normalizedMonth,
+      monthCode,
+      monthLabelMarathi,
+      progressiveMode: progMode,
+      progressiveLabel,
+      subcenterFilter: scFilter,
+      monthlyRange: { start: monthlyStart, end: monthlyEnd },
+      progressiveRange: { start: progressiveStart, end: progressiveEnd },
+      programRows,
+      totals,
+      subcenterRows,
+      generatedAt: new Date().toISOString()
+    };
+  }
+
+  function buildNwbdcpConsolidatedMonthlyExcelPayload(report) {
+    const rep = report || generateNwbdcpConsolidatedMonthlyReport({});
+    const headers = [
+      'अ.क्र. (Sr No)',
+      'उपकेंद्र (Subcenter)',
+      'अणुजीव मासिक पाठवलेले', 'अणुजीव मासिक योग्य', 'अणुजीव मासिक अयोग्य', 'अणुजीव मासिक प्रलंबित',
+      'अणुजीव प्रोग्रेसिव्ह पाठवलेले', 'अणुजीव प्रोग्रेसिव्ह योग्य', 'अणुजीव प्रोग्रेसिव्ह अयोग्य', 'अणुजीव प्रोग्रेसिव्ह प्रलंबित',
+      'रासायनिक मासिक पाठवलेले', 'रासायनिक मासिक योग्य', 'रासायनिक मासिक अयोग्य', 'रासायनिक मासिक प्रलंबित',
+      'रासायनिक प्रोग्रेसिव्ह पाठवलेले', 'रासायनिक प्रोग्रेसिव्ह योग्य', 'रासायनिक प्रोग्रेसिव्ह अयोग्य', 'रासायनिक प्रोग्रेसिव्ह प्रलंबित',
+      'ब्लीचिंग मासिक पाठवलेले', 'ब्लीचिंग मासिक योग्य', 'ब्लीचिंग मासिक अयोग्य', 'ब्लीचिंग मासिक प्रलंबित',
+      'ब्लीचिंग प्रोग्रेसिव्ह पाठवलेले', 'ब्लीचिंग प्रोग्रेसिव्ह योग्य', 'ब्लीचिंग प्रोग्रेसिव्ह अयोग्य', 'ब्लीचिंग प्रोग्रेसिव्ह प्रलंबित',
+      'एकूण मासिक पाठवलेले', 'एकूण मासिक योग्य', 'एकूण मासिक अयोग्य',
+      'एकूण प्रोग्रेसिव्ह पाठवलेले', 'एकूण प्रोग्रेसिव्ह योग्य', 'एकूण प्रोग्रेसिव्ह अयोग्य'
+    ];
+    const rowToArr = (srNo, label, item) => [
+      srNo,
+      label,
+      item.BIO.monthly.sent, item.BIO.monthly.fit, item.BIO.monthly.unfit, item.BIO.monthly.pending,
+      item.BIO.progressive.sent, item.BIO.progressive.fit, item.BIO.progressive.unfit, item.BIO.progressive.pending,
+      item.CHEM.monthly.sent, item.CHEM.monthly.fit, item.CHEM.monthly.unfit, item.CHEM.monthly.pending,
+      item.CHEM.progressive.sent, item.CHEM.progressive.fit, item.CHEM.progressive.unfit, item.CHEM.progressive.pending,
+      item.BP.monthly.sent, item.BP.monthly.fit, item.BP.monthly.unfit, item.BP.monthly.pending,
+      item.BP.progressive.sent, item.BP.progressive.fit, item.BP.progressive.unfit, item.BP.progressive.pending,
+      item.ALL.monthly.sent, item.ALL.monthly.fit, item.ALL.monthly.unfit,
+      item.ALL.progressive.sent, item.ALL.progressive.fit, item.ALL.progressive.unfit
+    ];
+    const rows = (rep.subcenterRows || []).map((r, idx) => rowToArr(idx + 1, r.subcenter, r));
+    rows.push(rowToArr('', 'एकूण प्रा.आ.केंद्र (PHC Total)', rep.totals));
+    return {
+      filename: `NWBDCP_Consolidated_Masik_Ahval_${rep.monthCode || rep.month}`,
+      sheetName: `Masik_${rep.month || 'Report'}`.slice(0, 31),
+      headers,
+      rows
+    };
+  }
+
   function importHistoricalWaterSamples({ waterSources, sampleDispatches, auditLogs }, samples, user = 'Web User') {
     if (!Array.isArray(samples) || samples.length === 0) {
       return { success: false, message: 'इम्पोर्ट करण्यासाठी डेटा रिकामा आहे.' };
@@ -4744,109 +5020,171 @@
 
   function dispatchBleachingPowderSamples(state, payload, user = 'Web User') {
     const dispatches = Array.isArray(state?.sampleDispatches) ? state.sampleDispatches : [];
-    const subcenter = String(payload?.subcenter || '').trim();
-    const gramPanchayat = String(payload?.gramPanchayat || '').trim();
-    const collectionDate = String(payload?.collectionDate || '').trim().slice(0, 10);
-    const dispatchDate = String(payload?.dispatchDate || payload?.sentDate || '').trim().slice(0, 10);
-    const companyName = String(payload?.companyName || '').trim();
-    const brandName = String(payload?.brandName || '').trim();
-    const batchNo = String(payload?.batchNo || '').trim();
-    const mfdDate = String(payload?.mfdDate || payload?.mfd || '').trim();
-    const expDate = String(payload?.expDate || payload?.exp || '').trim();
-    const labName = String(payload?.labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर').trim();
-    const dispatchedBy = String(payload?.dispatchedBy || 'वैद्यकीय अधिकारी, प्रा.आ.केंद्र भादा').trim();
-    const remarks = String(payload?.remarks || '').trim();
+    const rawPayload = payload && typeof payload === 'object' ? payload : {};
+    const hasArraySamples = Array.isArray(rawPayload.samples) && rawPayload.samples.length > 0;
+    const items = hasArraySamples ? rawPayload.samples : [rawPayload];
+    const sharedDefaults = hasArraySamples ? {
+      subcenter: rawPayload.subcenter,
+      collectionDate: rawPayload.collectionDate,
+      dispatchDate: rawPayload.dispatchDate || rawPayload.sentDate,
+      companyName: rawPayload.companyName,
+      brandName: rawPayload.brandName,
+      batchNo: rawPayload.batchNo,
+      mfdDate: rawPayload.mfdDate || rawPayload.mfd,
+      expDate: rawPayload.expDate || rawPayload.exp,
+      labName: rawPayload.labName,
+      dispatchedBy: rawPayload.dispatchedBy,
+      remarks: rawPayload.remarks
+    } : {};
 
-    if (!subcenter) return { success: false, message: '⚠️ कृपया उपकेंद्र (Subcenter) निवडा.' };
-    if (!gramPanchayat) return { success: false, message: '⚠️ कृपया ग्रामपंचायत (Grampanchayat) प्रविष्ट करा.' };
-    if (!collectionDate) return { success: false, message: '⚠️ कृपया नमुना संकलन दिनांक निवडा.' };
-    if (!dispatchDate) return { success: false, message: '⚠️ कृपया पाठवणी दिनांक निवडा.' };
-    if (dispatchDate < collectionDate) return { success: false, message: '⚠️ पाठवणी दिनांक संकलन दिनांकापेक्षा आधीचा असू शकत नाही.' };
-    if (!companyName) return { success: false, message: '⚠️ कृपया कंपनीचे नाव प्रविष्ट करा.' };
-    if (!brandName) return { success: false, message: '⚠️ कृपया ब्रँडचे नाव प्रविष्ट करा.' };
-    if (!batchNo) return { success: false, message: '⚠️ कृपया बॅच क्रमांक प्रविष्ट करा.' };
-    if (mfdDate && expDate && expDate < mfdDate) return { success: false, message: '⚠️ EXP दिनांक MFD दिनांकापेक्षा आधीचा असू शकत नाही.' };
+    const pickNonEmpty = (base, override) => {
+      const out = { ...(base || {}) };
+      Object.entries(override || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && String(v).trim() !== '') {
+          out[k] = v;
+        }
+      });
+      return out;
+    };
 
     const norm = v => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    const dup = dispatches.find(d => {
-      const sId = String(d.sampleId || '').toUpperCase();
-      if (d.testType !== 'BP' && !sId.startsWith('BP-')) return false;
-      if (String(d.dispatchDate || '').slice(0, 10) !== dispatchDate) return false;
-      const bd = d.bleachingData || {};
-      return norm(d.subcenter) === norm(subcenter) &&
-        norm(d.gramPanchayat || bd.gramPanchayat) === norm(gramPanchayat) &&
-        norm(bd.batchNo || d.sourceCode) === norm(batchNo);
-    });
-    if (dup) {
-      return { success: false, skippedCount: 1, message: '⚠️ या ग्रामपंचायत व बॅच क्रमांकाचा ब्लीचिंग पावडर नमुना या तारखेला आधीच नोंदवला आहे.' };
+    const buildBpSourceId = (sc, gp, batch) => {
+      const key = `${norm(sc)}|${norm(gp)}|${norm(batch)}`;
+      let hash = 2166136261;
+      for (let i = 0; i < key.length; i++) {
+        hash ^= key.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      const hex = (hash >>> 0).toString(16).padStart(8, '0');
+      const slug = String(batch || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 28) || 'BATCH';
+      return `BP_${slug}_${hex}`;
+    };
+    const createdRecords = [];
+    const skippedDuplicates = [];
+
+    for (const rawItem of items) {
+      const item = hasArraySamples ? pickNonEmpty(sharedDefaults, rawItem) : rawItem;
+      const subcenter = String(item?.subcenter || '').trim();
+      const gramPanchayat = String(item?.gramPanchayat || '').trim();
+      const collectionDate = String(item?.collectionDate || '').trim().slice(0, 10);
+      const dispatchDate = String(item?.dispatchDate || item?.sentDate || '').trim().slice(0, 10);
+      const companyName = String(item?.companyName || '').trim();
+      const brandName = String(item?.brandName || '').trim();
+      const batchNo = String(item?.batchNo || '').trim();
+      const mfdDate = String(item?.mfdDate || item?.mfd || '').trim();
+      const expDate = String(item?.expDate || item?.exp || '').trim();
+      const labName = String(item?.labName || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर').trim();
+      const dispatchedBy = String(item?.dispatchedBy || 'वैद्यकीय अधिकारी, प्रा.आ.केंद्र भादा').trim();
+      const remarks = String(item?.remarks || '').trim();
+
+      if (!subcenter) return { success: false, message: '⚠️ कृपया उपकेंद्र (Subcenter) निवडा.' };
+      if (!gramPanchayat) return { success: false, message: '⚠️ कृपया ग्रामपंचायत (Grampanchayat) प्रविष्ट करा.' };
+      if (!collectionDate) return { success: false, message: '⚠️ कृपया नमुना संकलन दिनांक निवडा.' };
+      if (!dispatchDate) return { success: false, message: '⚠️ कृपया पाठवणी दिनांक निवडा.' };
+      if (dispatchDate < collectionDate) return { success: false, message: '⚠️ पाठवणी दिनांक संकलन दिनांकापेक्षा आधीचा असू शकत नाही.' };
+      if (!companyName) return { success: false, message: '⚠️ कृपया कंपनीचे नाव प्रविष्ट करा.' };
+      if (!brandName) return { success: false, message: '⚠️ कृपया ब्रँडचे नाव प्रविष्ट करा.' };
+      if (!batchNo) return { success: false, message: '⚠️ कृपया बॅच क्रमांक प्रविष्ट करा.' };
+      if (mfdDate && expDate && expDate < mfdDate) return { success: false, message: '⚠️ EXP दिनांक MFD दिनांकापेक्षा आधीचा असू शकत नाही.' };
+
+      const dup = dispatches.find(d => {
+        const sId = String(d.sampleId || '').toUpperCase();
+        if (d.testType !== 'BP' && !sId.startsWith('BP-')) return false;
+        if (String(d.dispatchDate || '').slice(0, 10) !== dispatchDate) return false;
+        const bd = d.bleachingData || {};
+        return norm(d.subcenter) === norm(subcenter) &&
+          norm(d.gramPanchayat || bd.gramPanchayat) === norm(gramPanchayat) &&
+          norm(bd.batchNo || d.sourceCode) === norm(batchNo);
+      });
+      if (dup) {
+        skippedDuplicates.push({ subcenter, gramPanchayat, batchNo, existingSampleId: dup.sampleId || '' });
+        continue;
+      }
+
+      const compactDate = dispatchDate.replace(/-/g, '');
+      let maxSeq = 0;
+      let maxSr = 0;
+      dispatches.forEach(d => {
+        const sId = String(d.sampleId || '');
+        const m = sId.match(new RegExp(`^BP-${compactDate}-(\\d+)$`));
+        if (m) maxSeq = Math.max(maxSeq, parseInt(m[1], 10) || 0);
+        if (String(d.dispatchDate || '').slice(0, 10) === dispatchDate && (d.testType === 'BP' || sId.toUpperCase().startsWith('BP-'))) {
+          maxSr = Math.max(maxSr, parseInt(d.dispatchSrNo, 10) || 0);
+        }
+      });
+      const nextSrNo = maxSr + 1;
+      const sampleId = `BP-${compactDate}-${String(maxSeq + 1).padStart(4, '0')}`;
+      const bleachingData = {
+        subcenter,
+        gramPanchayat,
+        companyName,
+        brandName,
+        batchNo,
+        mfdDate,
+        expDate,
+        chlorinePercent: null,
+        result: 'अहवाल अप्राप्त'
+      };
+      const record = {
+        sampleId,
+        testType: 'BP',
+        dispatchSrNo: nextSrNo,
+        sourceId: buildBpSourceId(subcenter, gramPanchayat, batchNo),
+        sourceCode: batchNo,
+        subcenter,
+        gramPanchayat,
+        village: gramPanchayat,
+        sourceName: `${companyName} — ${brandName}`,
+        sourceType: 'ब्लीचिंग पावडर (TCL)',
+        ownership: 'शासकीय',
+        location: `बॅच: ${batchNo}`,
+        collectionDate,
+        dispatchDate,
+        labName,
+        dispatchedBy,
+        remarks,
+        status: 'पाठविलेले',
+        result: 'अहवाल अप्राप्त',
+        reportReceivedDate: '',
+        labRefNo: '',
+        labRemarks: '',
+        bleachingData,
+        createdDate: new Date().toISOString(),
+        createdBy: user,
+        history: [{
+          action: 'BP_DISPATCHED',
+          testType: 'BP',
+          dispatchSrNo: nextSrNo,
+          status: 'पाठविलेले',
+          date: dispatchDate,
+          by: user,
+          bleachingData: { ...bleachingData },
+          notes: `ब्लीचिंग पावडर नमुना नोंदवला: ${companyName} / ${brandName} (Batch: ${batchNo})`
+        }]
+      };
+      if (Array.isArray(state?.sampleDispatches)) state.sampleDispatches.unshift(record);
+      createdRecords.push(record);
     }
 
-    const compactDate = dispatchDate.replace(/-/g, '');
-    let maxSeq = 0;
-    let maxSr = 0;
-    dispatches.forEach(d => {
-      const sId = String(d.sampleId || '');
-      const m = sId.match(new RegExp(`^BP-${compactDate}-(\\d+)$`));
-      if (m) maxSeq = Math.max(maxSeq, parseInt(m[1], 10) || 0);
-      if (String(d.dispatchDate || '').slice(0, 10) === dispatchDate && (d.testType === 'BP' || sId.toUpperCase().startsWith('BP-'))) {
-        maxSr = Math.max(maxSr, parseInt(d.dispatchSrNo, 10) || 0);
-      }
-    });
-    const sampleId = `BP-${compactDate}-${String(maxSeq + 1).padStart(4, '0')}`;
-    const bleachingData = {
-      subcenter,
-      gramPanchayat,
-      companyName,
-      brandName,
-      batchNo,
-      mfdDate,
-      expDate,
-      chlorinePercent: null,
-      result: 'अहवाल अप्राप्त'
-    };
-    const record = {
-      sampleId,
-      testType: 'BP',
-      dispatchSrNo: maxSr + 1,
-      sourceId: `BP_${batchNo.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)}`,
-      sourceCode: batchNo,
-      subcenter,
-      gramPanchayat,
-      village: gramPanchayat,
-      sourceName: `${companyName} — ${brandName}`,
-      sourceType: 'ब्लीचिंग पावडर (TCL)',
-      ownership: 'शासकीय',
-      location: `बॅच: ${batchNo}`,
-      collectionDate,
-      dispatchDate,
-      labName,
-      dispatchedBy,
-      remarks,
-      status: 'पाठविलेले',
-      result: 'अहवाल अप्राप्त',
-      reportReceivedDate: '',
-      labRefNo: '',
-      labRemarks: '',
-      bleachingData,
-      createdDate: new Date().toISOString(),
-      createdBy: user,
-      history: [{
-        action: 'BP_DISPATCHED',
-        testType: 'BP',
-        status: 'पाठविलेले',
-        date: dispatchDate,
-        by: user,
-        bleachingData: { ...bleachingData },
-        notes: `ब्लीचिंग पावडर नमुना नोंदवला: ${companyName} / ${brandName} (Batch: ${batchNo})`
-      }]
-    };
-    if (Array.isArray(state?.sampleDispatches)) state.sampleDispatches.unshift(record);
+    if (createdRecords.length === 0) {
+      return {
+        success: false,
+        skippedCount: skippedDuplicates.length,
+        skippedDuplicates,
+        message: '⚠️ या ग्रामपंचायत व बॅच क्रमांकाचा ब्लीचिंग पावडर नमुना या तारखेला आधीच नोंदवला आहे.'
+      };
+    }
+
+    const noun = createdRecords.length === 1 ? 'नमुना' : 'नमुने';
     return {
       success: true,
-      message: '✅ 1 ब्लीचिंग पावडर नमुना यशस्वीरित्या जतन झाला!',
-      samples: [record],
-      dispatchedCount: 1,
-      skippedCount: 0
+      message: skippedDuplicates.length > 0
+        ? `✅ ${createdRecords.length} ब्लीचिंग पावडर ${noun} नोंदवले (${skippedDuplicates.length} दुबार टाळले).`
+        : `✅ ${createdRecords.length} ब्लीचिंग पावडर ${noun} यशस्वीरित्या जतन झाले!`,
+      samples: createdRecords,
+      dispatchedCount: createdRecords.length,
+      skippedCount: skippedDuplicates.length,
+      skippedDuplicates
     };
   }
 
@@ -5524,6 +5862,8 @@
     createRetestForSample,
     updateRetestResult,
     generateNwbdcpReports,
+    generateNwbdcpConsolidatedMonthlyReport,
+    buildNwbdcpConsolidatedMonthlyExcelPayload,
     importHistoricalWaterSamples,
     makeVillageDetailKey,
     mapBsRowToDb,

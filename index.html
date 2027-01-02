@@ -6651,6 +6651,9 @@
         <button id="nwbdcpBtnTabReports" class="subtab-btn" onclick="switchNwbdcpSubtab('reports')">
           📑 पाणी अहवाल
         </button>
+        <button id="nwbdcpBtnTabConsolidated" class="subtab-btn" onclick="openNwbdcpConsolidatedMonthlyView()">
+          📊 एकत्रित मासिक अहवाल
+        </button>
         <button id="nwbdcpBtnTabImport" class="subtab-btn" onclick="switchNwbdcpSubtab('import')">
           📥 जुने नमुने लोड करा
         </button>
@@ -6675,6 +6678,9 @@
             </button>
             <button type="button" id="bpTabBtnSummary" class="subtab-btn" onclick="switchBpTab('summary')">
               📊 गोषवारा व अहवाल
+            </button>
+            <button type="button" id="bpTabBtnConsolidated" class="subtab-btn" onclick="openNwbdcpConsolidatedMonthlyView('BP')">
+              📊 एकत्रित मासिक अहवाल
             </button>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -6708,80 +6714,124 @@
 
         <!-- BP TAB 1: NEW SAMPLE ENTRY / DISPATCH -->
         <div id="bpPaneEntry" class="bp-subpane" style="display:block;">
-          <div style="background:#ffffff; border:1px solid #99f6e4; border-radius:14px; padding:22px; box-shadow:0 2px 10px rgba(15,118,110,0.06);">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:16px; border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
+          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:14px; border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
               <div>
-                <h2 style="margin:0; font-size:18px; font-weight:800; color:#115e59;">🧪 नवीन ब्लीचिंग पावडर (TCL) नमुना नोंद व पाठवणी</h2>
-                <div style="font-size:12.5px; color:#64748b; margin-top:3px;">स्वतंत्र Sample ID: <b>BP-YYYYMMDD-0001</b> · अणुजीव व रासायनिक नमुन्यांपासून पूर्णपणे स्वतंत्र नोंदवही</div>
+                <h2 style="margin:0; font-size:17.5px; font-weight:800; color:#115e59;">🧪 नवीन ब्लीचिंग पावडर (TCL) नमुने पाठवणी (गट / क्रमवारीनुसार)</h2>
+                <div style="font-size:12.5px; color:#475569; margin-top:3px;">एक किंवा एकापेक्षा जास्त ग्रामपंचायतींचे नमुने निवडलेल्या क्रमाने पाठवा · स्वतंत्र Sample ID: <b style="font-family:monospace;">BP-YYYYMMDD-0001</b></div>
               </div>
-              <button type="button" onclick="resetBpEntryForm()" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:7px 14px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">↺ फॉर्म रिकामा करा</button>
+              <button type="button" onclick="resetBpEntryForm()" style="background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:7px 14px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">↺ फॉर्म रिकामा करा</button>
             </div>
 
             <form id="bpEntryForm" onsubmit="submitBleachingSampleDispatch(event)" style="display:flex; flex-direction:column; gap:16px;">
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
+              <!-- Shared Dates & Lab Details -->
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
                 <div>
-                  <label for="bpInSubcenter" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">उपकेंद्र (Subcenter) <span style="color:#dc2626;">*</span></label>
-                  <select id="bpInSubcenter" required onchange="onBpSubcenterChange(this.value)" class="filter-select" style="width:100%; height:40px; font-weight:700;">
-                    <option value="">-- उपकेंद्र निवडा --</option>
-                  </select>
+                  <label for="bpInCollectionDate" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">संकलन दिनांक (Date of Collection) <span style="color:#dc2626;">*</span></label>
+                  <input type="date" id="bpInCollectionDate" required class="mui-form-control" style="height:38px; font-weight:700; font-variant-numeric:tabular-nums;">
                 </div>
                 <div>
-                  <label for="bpInGrampanchayat" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">ग्रामपंचायत (Grampanchayat) <span style="color:#dc2626;">*</span></label>
-                  <input type="text" id="bpInGrampanchayat" list="bpGpDatalist" required placeholder="उदा. भादा / आलमला" class="mui-form-control" style="height:40px; font-weight:600;">
-                  <datalist id="bpGpDatalist"></datalist>
+                  <label for="bpInSentDate" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">पाठवणी दिनांक (Date of Sent) <span style="color:#dc2626;">*</span></label>
+                  <input type="date" id="bpInSentDate" required onchange="onBpCommonBatchChange()" class="mui-form-control" style="height:38px; font-weight:700; font-variant-numeric:tabular-nums;">
                 </div>
                 <div>
-                  <label for="bpInCollectionDate" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">संकलन दिनांक (Date of Collection) <span style="color:#dc2626;">*</span></label>
-                  <input type="date" id="bpInCollectionDate" required class="mui-form-control" style="height:40px; font-weight:700;">
+                  <label for="bpInLabName" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">प्रयोगशाळेचे नाव (Lab Name)</label>
+                  <input type="text" id="bpInLabName" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर" class="mui-form-control" style="height:38px;">
                 </div>
                 <div>
-                  <label for="bpInSentDate" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">पाठवणी दिनांक (Date of Sent) <span style="color:#dc2626;">*</span></label>
-                  <input type="date" id="bpInSentDate" required class="mui-form-control" style="height:40px; font-weight:700;">
+                  <label for="bpInRemarks" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">शेरा (Remarks)</label>
+                  <input type="text" id="bpInRemarks" placeholder="पिशवीची स्थिती / सामायिक माहिती..." class="mui-form-control" style="height:38px;">
                 </div>
               </div>
 
-              <div style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:12px; padding:16px;">
-                <div style="font-size:13px; font-weight:800; color:#115e59; margin-bottom:12px;">📦 ब्लीचिंग पावडर उत्पादन तपशील</div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:14px;">
+              <!-- Shared Product / Batch Details (Optional defaults when same across GPs) -->
+              <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                  <div style="font-size:13px; font-weight:800; color:#0f172a;">📦 सामायिक ब्लीचिंग पावडर उत्पादन तपशील (ऐच्छिक डिफॉल्ट)</div>
+                  <div style="font-size:11.5px; color:#475569;">एकाच बॅच/कंपनीचे उत्पादन अनेक ग्रामपंचायतींकडे असल्यास येथे भरा; किंवा प्रत्येक ग्रामपंचायतीसाठी खाली स्वतंत्र कंपनी, ब्रँड व बॅच क्र. भरा</div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
                   <div>
-                    <label for="bpInCompany" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">कंपनीचे नाव (Company Name) <span style="color:#dc2626;">*</span></label>
-                    <input type="text" id="bpInCompany" required placeholder="उदा. Grasim / GACL / Aditya Birla" class="mui-form-control" style="height:40px;">
+                    <label for="bpInCompany" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">कंपनीचे नाव (डिफॉल्ट Company)</label>
+                    <input type="text" id="bpInCompany" oninput="onBpCommonBatchChange()" placeholder="उदा. Grasim / GACL" class="mui-form-control" style="height:38px; background:#ffffff;">
                   </div>
                   <div>
-                    <label for="bpInBrand" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">ब्रँडचे नाव (Brand Name) <span style="color:#dc2626;">*</span></label>
-                    <input type="text" id="bpInBrand" required placeholder="उदा. Shakti / Stable Bleaching Powder" class="mui-form-control" style="height:40px;">
+                    <label for="bpInBrand" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">ब्रँडचे नाव (डिफॉल्ट Brand)</label>
+                    <input type="text" id="bpInBrand" oninput="onBpCommonBatchChange()" placeholder="उदा. Shakti TCL" class="mui-form-control" style="height:38px; background:#ffffff;">
                   </div>
                   <div>
-                    <label for="bpInBatchNo" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">बॅच क्रमांक (Batch No.) <span style="color:#dc2626;">*</span></label>
-                    <input type="text" id="bpInBatchNo" required placeholder="उदा. BP-2026-A12" class="mui-form-control" style="height:40px; font-weight:700;">
+                    <label for="bpInBatchNo" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">बॅच क्रमांक (डिफॉल्ट Batch No.)</label>
+                    <input type="text" id="bpInBatchNo" oninput="onBpCommonBatchChange()" placeholder="उदा. BP-2026-A12" class="mui-form-control" style="height:38px; font-weight:700; background:#ffffff;">
                   </div>
                   <div>
-                    <label for="bpInMfd" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">MFD (उत्पादन महिना/दिनांक)</label>
-                    <input type="date" id="bpInMfd" class="mui-form-control" style="height:40px;">
+                    <label for="bpInMfd" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">MFD दिनांक</label>
+                    <input type="date" id="bpInMfd" onchange="onBpCommonBatchChange()" class="mui-form-control" style="height:38px; background:#ffffff;">
                   </div>
                   <div>
-                    <label for="bpInExp" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">EXP (अंतिम मुदत दिनांक)</label>
-                    <input type="date" id="bpInExp" class="mui-form-control" style="height:40px;">
+                    <label for="bpInExp" style="display:block; font-size:12px; font-weight:700; color:#1e293b; margin-bottom:4px;">EXP दिनांक</label>
+                    <input type="date" id="bpInExp" onchange="onBpCommonBatchChange()" class="mui-form-control" style="height:38px; background:#ffffff;">
                   </div>
                 </div>
               </div>
 
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px;">
-                <div>
-                  <label for="bpInLabName" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">प्रयोगशाळेचे नाव (Lab Name)</label>
-                  <input type="text" id="bpInLabName" value="जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर" class="mui-form-control" style="height:40px;">
+              <!-- Split Selector & Ordered Dispatch Queue -->
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap:14px; align-items:start;">
+                <!-- Left: Multi-Gram Panchayat Picker -->
+                <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:14px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                    <div style="font-size:13.5px; font-weight:800; color:#0f172a;">१. ग्रामपंचायती निवडा (क्लिक क्रमाने)</div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" onclick="selectAllVisibleBpGps()" style="background:#f0fdfa; color:#0f766e; border:1px solid #99f6e4; padding:4px 9px; border-radius:6px; font-size:11.5px; font-weight:700; cursor:pointer;">सर्व उपलब्ध निवडा</button>
+                      <button type="button" onclick="clearBpDispatchQueue()" style="background:#f8fafc; color:#475569; border:1px solid #cbd5e1; padding:4px 9px; border-radius:6px; font-size:11.5px; font-weight:700; cursor:pointer;">निवड रिकामा करा</button>
+                    </div>
+                  </div>
+
+                  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:10px;">
+                    <select id="bpInSubcenter" onchange="onBpSubcenterChange(this.value)" class="filter-select" style="width:100%; height:36px; font-weight:700; font-size:12.5px;">
+                      <option value="ALL">-- सर्व उपकेंद्रे --</option>
+                    </select>
+                    <input type="text" id="bpPickerSearch" oninput="renderBpGpPicker()" placeholder="ग्रामपंचायत / उपकेंद्र शोधा..." class="mui-form-control" style="height:36px; font-size:12.5px;">
+                  </div>
+
+                  <div id="bpGpChecklistContainer" style="border:1px solid #e2e8f0; border-radius:8px; max-height:285px; overflow-y:auto; background:#ffffff;">
+                    <div style="padding:20px; text-align:center; color:#64748b; font-size:12.5px;">ग्रामपंचायत यादी लोड होत आहे...</div>
+                  </div>
+
+                  <!-- Quick Custom GP Add -->
+                  <div style="margin-top:10px; padding-top:10px; border-top:1px solid #e2e8f0;">
+                    <div style="font-size:11.5px; font-weight:700; color:#475569; margin-bottom:6px;">+ यादीबाहेरील / नवीन ग्रामपंचायत क्रमात जोडा:</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                      <select id="bpCustomSubcenter" class="filter-select" style="flex:1 1 130px; min-width:120px; height:36px; font-size:12px; font-weight:700;">
+                        <option value="">-- उपकेंद्र --</option>
+                      </select>
+                      <input type="text" id="bpCustomGpName" list="bpGpDatalist" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomBpGpToQueue();}" placeholder="ग्रामपंचायत नाव लिहा..." class="mui-form-control" style="flex:2 1 150px; min-width:140px; height:36px; font-size:12.5px;">
+                      <datalist id="bpGpDatalist"></datalist>
+                      <button type="button" onclick="addCustomBpGpToQueue()" style="background:#0f766e; color:#ffffff; border:none; padding:0 12px; height:36px; border-radius:7px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;">+ क्रमात जोडा</button>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label for="bpInRemarks" style="display:block; font-size:12.5px; font-weight:700; color:#1e293b; margin-bottom:5px;">शेरा (Remarks)</label>
-                  <input type="text" id="bpInRemarks" placeholder="पिशवीची स्थिती / अतिरिक्त माहिती..." class="mui-form-control" style="height:40px;">
+
+                <!-- Right: Ordered Dispatch Queue -->
+                <div id="bpDispatchQueueBox" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:14px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                    <div style="font-size:13.5px; font-weight:800; color:#0f172a;">
+                      २. निवडलेला पाठवणी क्रम · <span id="bpQueueCountLabel" style="font-variant-numeric:tabular-nums; color:#0f766e;">0 ग्रामपंचायती</span>
+                    </div>
+                    <div id="bpQueueExistingNote" style="font-size:11.5px; color:#475569;">याच क्रमाने #1, #2, #3... दिले जातील</div>
+                  </div>
+                  <div id="bpDispatchQueueList" style="display:flex; flex-direction:column; gap:6px; max-height:365px; overflow-y:auto;">
+                    <div style="background:#ffffff; border:1px dashed #cbd5e1; border-radius:8px; padding:24px 14px; text-align:center; color:#64748b; font-size:12.5px; line-height:1.5;">
+                      डावीकडील यादीतून १ किंवा एकापेक्षा जास्त ग्रामपंचायती निवडा.<br>ज्या क्रमाने निवडाल त्याच क्रमाने अ.क्र. व नमुना आयडी तयार होतील.
+                    </div>
+                  </div>
                 </div>
               </div>
 
               <div id="bpEntryStatusMsg" style="display:none; padding:10px 14px; border-radius:9px; font-size:13px; font-weight:700;"></div>
 
-              <div style="display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; padding-top:4px;">
-                <button type="submit" id="bpSubmitBtn" style="background:linear-gradient(135deg,#0f766e,#0d9488); color:#fff; border:none; padding:11px 24px; border-radius:10px; font-size:14px; font-weight:800; cursor:pointer; box-shadow:0 4px 12px rgba(15,118,110,0.25);">
-                  💾 नमुना जतन करा व पाठवणी नोंदवा
+              <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; flex-wrap:wrap; padding-top:4px;">
+                <button type="submit" id="bpSubmitBtn" style="background:#0f766e; color:#fff; border:none; padding:11px 24px; border-radius:10px; font-size:14px; font-weight:800; cursor:pointer;">
+                  💾 निवडलेले नमुने जतन करा व पाठवा
                 </button>
               </div>
             </form>
@@ -6790,7 +6840,7 @@
 
         <!-- BP TAB 2: REGISTER -->
         <div id="bpPaneRegister" class="bp-subpane" style="display:none;">
-          <div style="background:#ffffff; border:1px solid #99f6e4; border-radius:14px; padding:18px; margin-bottom:14px;">
+          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:18px; margin-bottom:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
               <div>
                 <div style="font-size:11.5px; font-weight:700; color:#0f766e;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग · ब्लीचिंग पावडर (TCL) तपासणी</div>
@@ -6804,52 +6854,35 @@
               </div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+              <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#0f172a; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:7px 11px; cursor:pointer;">
+                <input type="checkbox" id="bpCheckAll" onchange="toggleBpCheckAll(this.checked)">
+                सर्व निवडा
+              </label>
               <select id="bpFilterSubcenter" onchange="renderBpTables()" class="filter-select" style="width:auto; min-width:170px; font-weight:700;">
                 <option value="ALL">-- सर्व उपकेंद्रे --</option>
               </select>
               <select id="bpFilterResult" onchange="renderBpTables()" class="filter-select" style="width:auto; min-width:170px; font-weight:700;">
                 <option value="ALL">-- सर्व निकाल --</option>
                 <option value="अहवाल अप्राप्त">⏳ अहवाल अप्राप्त</option>
-                <option value="योग्य">🟢 योग्य</option>
-                <option value="अयोग्य">🔴 अयोग्य</option>
+                <option value="योग्य">योग्य</option>
+                <option value="अयोग्य">अयोग्य</option>
               </select>
               <input type="text" id="bpSearchInput" oninput="renderBpTables()" placeholder="आयडी, ग्रामपंचायत, कंपनी, ब्रँड, बॅच क्र. शोधा..." class="mui-form-control" style="width:280px; max-width:100%; flex:0 1 280px; height:38px; font-size:12.5px;">
+              <span id="bpRegSelectionInfo" style="font-size:12px; font-weight:700; color:#0f766e;"></span>
             </div>
           </div>
 
-          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.04);">
-            <div style="overflow-x:auto;">
-              <table class="table-modern" style="margin:0; min-width:1080px;">
-                <thead>
-                  <tr style="background:#f0fdfa;">
-                    <th style="width:36px; text-align:center;"><input type="checkbox" id="bpCheckAll" onchange="toggleBpCheckAll(this.checked)"></th>
-                    <th style="white-space:nowrap;">अ.क्र.</th>
-                    <th>नमुना आयडी</th>
-                    <th>उपकेंद्र / ग्रामपंचायत</th>
-                    <th>संकलन / पाठवणी दि.</th>
-                    <th>कंपनी / ब्रँड</th>
-                    <th style="white-space:nowrap;">बॅच क्र.</th>
-                    <th>MFD / EXP</th>
-                    <th>% क्लोरीन</th>
-                    <th>योग्य / अयोग्य</th>
-                    <th>अहवाल प्रत</th>
-                    <th>कृती</th>
-                  </tr>
-                </thead>
-                <tbody id="bpRegisterTableBody">
-                  <tr><td colspan="12" style="text-align:center; padding:26px; color:#64748b;">लोड होत आहे...</td></tr>
-                </tbody>
-              </table>
-            </div>
+          <div id="bpRegisterBatchesContainer">
+            <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; text-align:center; padding:30px; color:#64748b;">लोड होत आहे...</div>
           </div>
         </div>
 
         <!-- BP TAB 3: RESULT UPDATE -->
         <div id="bpPaneResults" class="bp-subpane" style="display:none;">
-          <div style="background:#ffffff; border:1px solid #99f6e4; border-radius:14px; padding:18px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:18px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
               <h2 style="margin:0; font-size:17px; font-weight:800; color:#115e59;">🧪 ब्लीचिंग पावडर स्वतंत्र निकाल अपडेट (% of Chlorine Found & योग्य / अयोग्य)</h2>
-              <div style="font-size:12px; color:#64748b; margin-top:2px;">प्रत्येक नमुन्याचा निकाल स्वतंत्रपणे भरा. IS 1065 नुसार साधारणतः <b>≥ 30% क्लोरीन</b> योग्य मानले जाते (गरजेनुसार तुम्ही बदलू शकता).</div>
+              <div style="font-size:12px; color:#64748b; margin-top:2px;">प्रत्येक नमुन्याचा निकाल पाठवणी बॅच व क्रमांकानुसार (#1, #2, #3...) स्वतंत्रपणे भरा. IS 1065 नुसार साधारणतः <b>≥ 30% क्लोरीन</b> योग्य मानले जाते.</div>
             </div>
             <select id="bpResultFilterMode" onchange="renderBpTables()" class="filter-select" style="width:auto; min-width:190px; font-weight:700;">
               <option value="PENDING">⏳ प्रलंबित नमुने (Pending)</option>
@@ -6857,11 +6890,12 @@
             </select>
           </div>
 
-          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.04);">
+          <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; overflow:hidden;">
             <div style="overflow-x:auto;">
-              <table class="table-modern" style="margin:0; min-width:960px;">
+              <table class="table-modern" style="margin:0; min-width:980px;">
                 <thead>
                   <tr style="background:#f0fdfa;">
+                    <th style="width:52px; text-align:center; white-space:nowrap;">अ.क्र.</th>
                     <th>नमुना आयडी</th>
                     <th>उपकेंद्र / ग्रामपंचायत</th>
                     <th>पाठवणी दि.</th>
@@ -6874,7 +6908,7 @@
                   </tr>
                 </thead>
                 <tbody id="bpResultsTableBody">
-                  <tr><td colspan="9" style="text-align:center; padding:26px; color:#64748b;">लोड होत आहे...</td></tr>
+                  <tr><td colspan="10" style="text-align:center; padding:26px; color:#64748b;">लोड होत आहे...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -6930,6 +6964,7 @@
             <button type="button" onclick="selectProgram('nwbdcp', 'BIO')" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">💧 अणुजीव</button>
             <button type="button" onclick="selectProgram('nwbdcp', 'CHEM')" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">🧪 रासायनिक</button>
             <button type="button" onclick="selectProgram('nwbdcp', 'BP')" style="background:#ccfbf1; color:#115e59; border:1px solid #5eead4; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">🧪 ब्लीचिंग</button>
+            <button type="button" onclick="openNwbdcpConsolidatedMonthlyView('WQS')" style="background:#f0f9ff; color:#0369a1; border:1px solid #7dd3fc; padding:5px 10px; border-radius:7px; font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap;">📊 एकत्रित मासिक अहवाल</button>
           </div>
         </div>
       </div>
@@ -7861,6 +7896,7 @@
               <label style="font-weight:800; font-size:12px; color:#0369a1; margin-bottom:4px; display:block;">अहवाल प्रकार (Report Type):</label>
               <select id="nwbdcpReportTypeSelect" onchange="renderNwbdcpReportData()" class="filter-select" style="width:100%; font-weight:800; color:#0369a1;">
                 <option value="REGISTER" selected>📋 पाणी नमुना नोंदवही (Water Sample Register)</option>
+                <option value="CONSOLIDATED_MONTHLY">📊 एकत्रित मासिक अहवाल (Anujiv + Rasaynik + Bleaching)</option>
                 <option value="MONTHLY">K. मासिक पाणी नमुना अहवाल (Monthly Report)</option>
                 <option value="PROGRESSIVE">L. प्रगतीपथावरील अहवाल (Progressive Cumulative)</option>
                 <option value="DAILY">A. दैनिक नमुना पाठवणी अहवाल (Daily Dispatch)</option>
@@ -7927,6 +7963,67 @@
           <!-- Rendered dynamically -->
         </div>
 
+      </div>
+
+      <!-- ========================================================================= -->
+      <!-- SUBPANE 6B: CONSOLIDATED MONTHLY & PROGRESSIVE REPORT (BIO + CHEM + BP)   -->
+      <!-- ========================================================================= -->
+      <div id="nwbdcpPaneConsolidatedReport" class="nwbdcp-subpane" style="display:none; font-variant-numeric:tabular-nums;">
+        <div id="nwbdcpConsBackBar" style="display:none; margin-bottom:12px;">
+          <button type="button" onclick="closeNwbdcpConsolidatedFromSubWorkspace()" style="background:#0f172a; color:#ffffff; border:none; padding:8px 14px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">
+            ← मागे परत जा
+          </button>
+        </div>
+
+        <div style="background:#ffffff; border:1px solid #bae6fd; border-radius:14px; padding:20px 24px; margin-bottom:18px; box-shadow:0 2px 8px rgba(0,0,0,0.04);">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; margin-bottom:16px;">
+            <div>
+              <h3 style="margin:0; font-size:18.5px; font-weight:800; color:#0f172a;">
+                📊 NWBDCP एकत्रित मासिक व प्रगतीशील अहवाल (Consolidated Masik Ahval)
+              </h3>
+              <p id="nwbdcpConsPeriodSubtitle" style="margin:4px 0 0 0; font-size:12.5px; color:#475569; font-weight:600;">
+                अणुजीव (BIO) + रासायनिक (CHEM) + ब्लीचिंग पावडर (BP) · पाठवलेले, योग्य, अयोग्य व प्रलंबित अहवाल
+              </p>
+            </div>
+            <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
+              <button type="button" id="nwbdcpConsPrintBtn" onclick="printNwbdcpConsolidatedMonthlyReport()" style="background:#0f172a; color:#ffffff; border:none; padding:9px 15px; border-radius:8px; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                🖨️ A4 अहवाल प्रिंट
+              </button>
+              <a id="nwbdcpConsExportLink" href="/api/export/nwbdcp-consolidated-monthly.xlsx" target="_blank" download style="background:#15803d; color:#ffffff; text-decoration:none; padding:9px 15px; border-radius:8px; font-size:12.5px; font-weight:800; display:inline-flex; align-items:center; white-space:nowrap;">
+                📥 Excel (.xlsx)
+              </a>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; background:#f8fafc; padding:14px 16px; border-radius:10px; border:1px solid #cbd5e1; align-items:end;">
+            <div>
+              <label for="nwbdcpConsMonthInput" style="font-weight:800; font-size:12px; color:#0f172a; margin-bottom:4px; display:block;">महिना व वर्ष निवडा (उदा. Jan-2027):</label>
+              <input type="month" id="nwbdcpConsMonthInput" onchange="loadNwbdcpConsolidatedMonthlyReport()" class="mui-form-control" style="height:42px; line-height:1.4; font-weight:800; background:#ffffff;">
+            </div>
+            <div>
+              <label for="nwbdcpConsProgMode" style="font-weight:800; font-size:12px; color:#0f172a; margin-bottom:4px; display:block;">प्रोग्रेसिव्ह कालावधी (Progressive Basis):</label>
+              <select id="nwbdcpConsProgMode" onchange="loadNwbdcpConsolidatedMonthlyReport()" class="filter-select" style="width:100%; height:42px; line-height:1.4; padding:6px 10px; font-weight:700; background:#ffffff;">
+                <option value="FY" selected>आर्थिक वर्ष (एप्रिल ते निवडलेला महिना)</option>
+                <option value="CY">कॅलेंडर वर्ष (जानेवारी ते निवडलेला महिना)</option>
+              </select>
+            </div>
+            <div>
+              <label for="nwbdcpConsSubcenterFilter" style="font-weight:800; font-size:12px; color:#0f172a; margin-bottom:4px; display:block;">उपकेंद्र फिल्टर (Subcenter):</label>
+              <select id="nwbdcpConsSubcenterFilter" onchange="loadNwbdcpConsolidatedMonthlyReport()" class="filter-select" style="width:100%; height:42px; line-height:1.4; padding:6px 10px; font-weight:700; background:#ffffff;">
+                <option value="ALL">-- सर्व उपकेंद्रे (एकत्रित) --</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:flex-start;">
+              <button type="button" onclick="loadNwbdcpConsolidatedMonthlyReport()" style="background:#0369a1; color:#ffffff; border:none; height:42px; padding:0 16px; border-radius:8px; font-size:12.5px; font-weight:800; cursor:pointer; width:100%;">
+                🔄 अहवाल अपडेट करा
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="nwbdcpConsDisplayArea" style="background:#ffffff; border-radius:14px; border:1px solid #e2e8f0; padding:22px; box-shadow:0 2px 8px rgba(0,0,0,0.04);">
+          <div style="text-align:center; padding:32px; color:#64748b; font-size:13px;">एकत्रित मासिक अहवाल लोड होत आहे...</div>
+        </div>
       </div>
 
 
@@ -23417,36 +23514,39 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
     function applyNwbdcpModeFilter() {
       const mode = window.nwbdcpActiveMode === 'WQS' ? 'WQS' : (window.nwbdcpActiveMode === 'BP' ? 'BP' : (window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO'));
-      nwbdcpBleachingSamplesList = (nwbdcpAllDispatchedSamplesList || []).filter(s => getNwbdcpSampleMode(s) === 'BP');
+      const assignAndSort = (list) => {
+        const dateGroups = {};
+        (list || []).forEach(d => {
+          const dDate = String(d.dispatchDate || '2026-01-01').slice(0, 10);
+          if (!dateGroups[dDate]) dateGroups[dDate] = [];
+          dateGroups[dDate].push(d);
+        });
+        Object.values(dateGroups).forEach(group => {
+          group.sort((a, b) => {
+            const srA = extractNwbdcpSampleSeqFallback(a);
+            const srB = extractNwbdcpSampleSeqFallback(b);
+            if (srA && srB && srA !== srB) return srA - srB;
+            if (srA !== srB) return srA ? -1 : 1;
+            return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
+          });
+          let nextFreeSr = group.reduce((mx, item) => Math.max(mx, extractNwbdcpSampleSeqFallback(item)), 0);
+          group.forEach(d => {
+            const resolved = extractNwbdcpSampleSeqFallback(d);
+            if (resolved > 0) {
+              d.dispatchSrNo = resolved;
+            } else {
+              nextFreeSr += 1;
+              d.dispatchSrNo = nextFreeSr;
+            }
+          });
+        });
+        return sortNwbdcpSamplesByBatchAndOrder(list);
+      };
+
+      nwbdcpBleachingSamplesList = assignAndSort((nwbdcpAllDispatchedSamplesList || []).filter(s => getNwbdcpSampleMode(s) === 'BP'));
       const waterMode = mode === 'CHEM' ? 'CHEM' : 'BIO';
-      nwbdcpDispatchedSamplesList = (nwbdcpAllDispatchedSamplesList || []).filter(s => getNwbdcpSampleMode(s) === waterMode);
+      nwbdcpDispatchedSamplesList = assignAndSort((nwbdcpAllDispatchedSamplesList || []).filter(s => getNwbdcpSampleMode(s) === waterMode));
       nwbdcpRetestsList = (nwbdcpAllRetestsList || []).filter(r => getNwbdcpSampleMode(r) === waterMode);
-      const dateGroups = {};
-      nwbdcpDispatchedSamplesList.forEach(d => {
-        const dDate = String(d.dispatchDate || '2026-01-01').slice(0, 10);
-        if (!dateGroups[dDate]) dateGroups[dDate] = [];
-        dateGroups[dDate].push(d);
-      });
-      Object.values(dateGroups).forEach(group => {
-        group.sort((a, b) => {
-          const srA = extractNwbdcpSampleSeqFallback(a);
-          const srB = extractNwbdcpSampleSeqFallback(b);
-          if (srA && srB && srA !== srB) return srA - srB;
-          if (srA !== srB) return srA ? -1 : 1;
-          return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
-        });
-        let nextFreeSr = group.reduce((mx, item) => Math.max(mx, extractNwbdcpSampleSeqFallback(item)), 0);
-        group.forEach(d => {
-          const resolved = extractNwbdcpSampleSeqFallback(d);
-          if (resolved > 0) {
-            d.dispatchSrNo = resolved;
-          } else {
-            nextFreeSr += 1;
-            d.dispatchSrNo = nextFreeSr;
-          }
-        });
-      });
-      nwbdcpDispatchedSamplesList = sortNwbdcpSamplesByBatchAndOrder(nwbdcpDispatchedSamplesList);
     }
 
     function setNwbdcpMode(mode) {
@@ -23514,6 +23614,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       document.querySelectorAll('#programNWBDCP .nwbdcp-subpane').forEach(p => {
         if (isBp || isWqs) p.style.display = 'none';
       });
+      const consBackBar = document.getElementById('nwbdcpConsBackBar');
+      if (consBackBar) consBackBar.style.display = 'none';
       if (!isBp && !isWqs) {
         const activeBtn = document.querySelector('#nwbdcpWaterTabBar .subtab-btn.active');
         const mapId = {
@@ -23523,11 +23625,15 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           nwbdcpBtnTabLabResults: 'nwbdcpPaneLabResults',
           nwbdcpBtnTabRetests: 'nwbdcpPaneRetests',
           nwbdcpBtnTabReports: 'nwbdcpPaneReports',
+          nwbdcpBtnTabConsolidated: 'nwbdcpPaneConsolidatedReport',
           nwbdcpBtnTabImport: 'nwbdcpPaneImport'
         };
         const targetPaneId = (activeBtn && mapId[activeBtn.id]) || 'nwbdcpPaneSources';
         const targetPane = document.getElementById(targetPaneId);
         if (targetPane) targetPane.style.display = 'block';
+        if (targetPaneId === 'nwbdcpPaneConsolidatedReport' && typeof loadNwbdcpConsolidatedMonthlyReport === 'function') {
+          loadNwbdcpConsolidatedMonthlyReport();
+        }
       }
 
       if (regHeading) {
@@ -23568,10 +23674,39 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     // =========================================================================
-    // BLEACHING POWDER SAMPLES (BP) CLIENT CONTROLLER
+    // BLEACHING POWDER SAMPLES (BP) CLIENT CONTROLLER (MULTI-GP GROUP & ORDER)
     // =========================================================================
+    let bpDispatchQueue = []; // Ordered list: [{ key, subcenter, gramPanchayat, customBatchNo, customMfdDate, customExpDate }]
+
     function bpEscape(v) {
       return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+    }
+
+    function bpNorm(v) {
+      return String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function makeBpGpKey(subcenter, gp) {
+      return `${bpNorm(subcenter)}||${bpNorm(gp)}`;
+    }
+
+    function getBpMasterGrampanchayats() {
+      const seen = new Map();
+      const addPair = (subcenter, gp) => {
+        const sc = String(subcenter || '').trim();
+        const g = String(gp || '').trim();
+        if (!sc || !g) return;
+        const key = makeBpGpKey(sc, g);
+        if (!seen.has(key)) seen.set(key, { key, subcenter: sc, gramPanchayat: g });
+      };
+      (nwbdcpMasterData.villages || []).forEach(v => {
+        addPair(v.subcenter, v.gramPanchayat || v.villageName);
+      });
+      (nwbdcpBleachingSamplesList || []).forEach(s => {
+        const bd = s.bleachingData || {};
+        addPair(s.subcenter, s.gramPanchayat || bd.gramPanchayat || s.village);
+      });
+      return Array.from(seen.values());
     }
 
     function initBpDefaults() {
@@ -23585,12 +23720,19 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     function populateBpDropdowns() {
       const scList = nwbdcpMasterData.subcenters || [];
       const inSc = document.getElementById('bpInSubcenter');
+      const customSc = document.getElementById('bpCustomSubcenter');
       const fSc = document.getElementById('bpFilterSubcenter');
       if (inSc) {
         const prev = inSc.value;
-        inSc.innerHTML = '<option value="">-- उपकेंद्र निवडा --</option>' +
+        inSc.innerHTML = '<option value="ALL">-- सर्व उपकेंद्रे --</option>' +
           scList.map(s => `<option value="${bpEscape(s.name)}">${bpEscape(s.name)}</option>`).join('');
-        if (prev) inSc.value = prev;
+        if (prev && (prev === 'ALL' || scList.some(s => s.name === prev))) inSc.value = prev;
+      }
+      if (customSc) {
+        const prevC = customSc.value;
+        customSc.innerHTML = '<option value="">-- उपकेंद्र --</option>' +
+          scList.map(s => `<option value="${bpEscape(s.name)}">${bpEscape(s.name)}</option>`).join('');
+        if (prevC && scList.some(s => s.name === prevC)) customSc.value = prevC;
       }
       if (fSc) {
         const prevF = fSc.value;
@@ -23598,15 +23740,291 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           scList.map(s => `<option value="${bpEscape(s.name)}">${bpEscape(s.name)}</option>`).join('');
         if (prevF) fSc.value = prevF;
       }
-      onBpSubcenterChange(inSc ? inSc.value : '');
+      onBpSubcenterChange(inSc ? inSc.value : 'ALL');
     }
 
     function onBpSubcenterChange(scName) {
       const dl = document.getElementById('bpGpDatalist');
-      if (!dl) return;
-      const vList = (nwbdcpMasterData.villages || []).filter(v => !scName || v.subcenter === scName);
-      const names = Array.from(new Set(vList.map(v => v.villageName).filter(Boolean)));
-      dl.innerHTML = names.map(n => `<option value="${bpEscape(n)}">`).join('');
+      if (dl) {
+        const pairs = getBpMasterGrampanchayats().filter(p => !scName || scName === 'ALL' || p.subcenter === scName);
+        const names = Array.from(new Set(pairs.map(p => p.gramPanchayat).filter(Boolean)));
+        dl.innerHTML = names.map(n => `<option value="${bpEscape(n)}">`).join('');
+      }
+      const customSc = document.getElementById('bpCustomSubcenter');
+      if (customSc && scName && scName !== 'ALL') {
+        customSc.value = scName;
+      }
+      renderBpGpPicker();
+    }
+
+    function onBpCommonBatchChange() {
+      renderBpGpPicker();
+      renderBpDispatchQueue();
+    }
+
+    function getBpExistingForDateMaxSr(dispatchDate) {
+      const dStr = String(dispatchDate || '').trim().slice(0, 10);
+      return (nwbdcpBleachingSamplesList || []).filter(d =>
+        String(d.dispatchDate || '').trim().slice(0, 10) === dStr
+      ).reduce((mx, d) => Math.max(mx, extractNwbdcpSampleSeqFallback(d)), 0);
+    }
+
+    function findBpDuplicateSample(subcenter, gp, dispatchDate, batchNo) {
+      const dStr = String(dispatchDate || '').trim().slice(0, 10);
+      const bNorm = bpNorm(batchNo);
+      if (!dStr || !bNorm) return null;
+      return (nwbdcpBleachingSamplesList || []).find(d => {
+        if (String(d.dispatchDate || '').trim().slice(0, 10) !== dStr) return false;
+        const bd = d.bleachingData || {};
+        return bpNorm(d.subcenter) === bpNorm(subcenter) &&
+          bpNorm(d.gramPanchayat || bd.gramPanchayat) === bpNorm(gp) &&
+          bpNorm(bd.batchNo || d.sourceCode) === bNorm;
+      }) || null;
+    }
+
+    function getVisibleBpPickerItems() {
+      const scFilter = document.getElementById('bpInSubcenter')?.value || 'ALL';
+      const search = (document.getElementById('bpPickerSearch')?.value || '').trim().toLowerCase();
+      return getBpMasterGrampanchayats().filter(item => {
+        if (scFilter && scFilter !== 'ALL' && item.subcenter !== scFilter) return false;
+        if (search && !`${item.gramPanchayat} ${item.subcenter}`.toLowerCase().includes(search)) return false;
+        return true;
+      });
+    }
+
+    function renderBpGpPicker() {
+      const container = document.getElementById('bpGpChecklistContainer');
+      if (!container) return;
+      const items = getVisibleBpPickerItems();
+      const sentDate = document.getElementById('bpInSentDate')?.value || '';
+      const commonBatch = document.getElementById('bpInBatchNo')?.value.trim() || '';
+      const existingMax = getBpExistingForDateMaxSr(sentDate);
+      const queueIdxMap = new Map(bpDispatchQueue.map((q, idx) => [q.key, idx]));
+
+      if (items.length === 0) {
+        container.innerHTML = '<div style="padding:18px; text-align:center; color:#64748b; font-size:12.5px;">निवडलेल्या उपकेंद्र/शोधानुसार ग्रामपंचायत सापडली नाही. खाली "+ क्रमात जोडा" वापरा.</div>';
+        return;
+      }
+
+      container.innerHTML = items.map(item => {
+        const qIdx = queueIdxMap.has(item.key) ? queueIdxMap.get(item.key) : -1;
+        const isSelected = qIdx >= 0;
+        const dup = findBpDuplicateSample(item.subcenter, item.gramPanchayat, sentDate, commonBatch);
+        const safeKey = bpEscape(item.key);
+        const srBadge = isSelected
+          ? `<span style="font-family:monospace; font-variant-numeric:tabular-nums; font-weight:800; font-size:11.5px; color:#0f766e; min-width:28px;">#${existingMax + qIdx + 1}</span>`
+          : '';
+        const statusTxt = dup
+          ? `<span style="font-size:11px; font-weight:700; color:#b45309;">आधीच पाठवले (#${extractNwbdcpSampleSeqFallback(dup) || 1})</span>`
+          : (isSelected ? `<span style="font-size:11px; font-weight:700; color:#0f766e;">क्रमात निवडले</span>` : `<span style="font-size:11px; color:#64748b;">उपलब्ध</span>`);
+
+        return `
+          <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-bottom:1px solid #f1f5f9; cursor:pointer; background:${isSelected ? '#f0fdfa' : '#ffffff'};">
+            <span style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+              <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="toggleBpGpSelection('${safeKey}', this.checked)">
+              ${srBadge}
+              <span style="min-width:0;">
+                <span style="font-size:12.5px; font-weight:700; color:#0f172a; display:block; line-height:1.25;">${bpEscape(item.gramPanchayat)}</span>
+                <span style="font-size:11px; color:#64748b;">${bpEscape(item.subcenter)}</span>
+              </span>
+            </span>
+            <span style="white-space:nowrap;">${statusTxt}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleBpGpSelection(key, checked) {
+      const existingIdx = bpDispatchQueue.findIndex(q => q.key === key);
+      if (checked) {
+        if (existingIdx < 0) {
+          const master = getBpMasterGrampanchayats().find(p => p.key === key);
+          if (master) {
+            bpDispatchQueue.push({
+              key: master.key,
+              subcenter: master.subcenter,
+              gramPanchayat: master.gramPanchayat,
+              customCompanyName: '',
+              customBrandName: '',
+              customBatchNo: '',
+              customMfdDate: '',
+              customExpDate: ''
+            });
+          }
+        }
+      } else if (existingIdx >= 0) {
+        bpDispatchQueue.splice(existingIdx, 1);
+      }
+      renderBpGpPicker();
+      renderBpDispatchQueue();
+    }
+
+    function selectAllVisibleBpGps() {
+      const visible = getVisibleBpPickerItems();
+      const sentDate = document.getElementById('bpInSentDate')?.value || '';
+      const commonBatch = document.getElementById('bpInBatchNo')?.value.trim() || '';
+      const existingKeys = new Set(bpDispatchQueue.map(q => q.key));
+      visible.forEach(item => {
+        if (existingKeys.has(item.key)) return;
+        if (findBpDuplicateSample(item.subcenter, item.gramPanchayat, sentDate, commonBatch)) return;
+        bpDispatchQueue.push({
+          key: item.key,
+          subcenter: item.subcenter,
+          gramPanchayat: item.gramPanchayat,
+          customCompanyName: '',
+          customBrandName: '',
+          customBatchNo: '',
+          customMfdDate: '',
+          customExpDate: ''
+        });
+        existingKeys.add(item.key);
+      });
+      renderBpGpPicker();
+      renderBpDispatchQueue();
+    }
+
+    function addCustomBpGpToQueue() {
+      const subcenterSel = document.getElementById('bpCustomSubcenter');
+      const fallbackSc = document.getElementById('bpInSubcenter')?.value || '';
+      const sc = (subcenterSel?.value || (fallbackSc !== 'ALL' ? fallbackSc : '') || '').trim();
+      const gpInput = document.getElementById('bpCustomGpName');
+      const gp = (gpInput?.value || '').trim();
+      if (!sc) {
+        showBpStatusMsg('⚠️ कृपया नवीन ग्रामपंचायत जोडण्यापूर्वी उपकेंद्र निवडा.', 'error');
+        return;
+      }
+      if (!gp) {
+        showBpStatusMsg('⚠️ कृपया ग्रामपंचायतचे नाव प्रविष्ट करा.', 'error');
+        return;
+      }
+      const key = makeBpGpKey(sc, gp);
+      if (!bpDispatchQueue.some(q => q.key === key)) {
+        bpDispatchQueue.push({
+          key,
+          subcenter: sc,
+          gramPanchayat: gp,
+          customCompanyName: '',
+          customBrandName: '',
+          customBatchNo: '',
+          customMfdDate: '',
+          customExpDate: ''
+        });
+      }
+      if (gpInput) gpInput.value = '';
+      const msg = document.getElementById('bpEntryStatusMsg');
+      if (msg) msg.style.display = 'none';
+      renderBpGpPicker();
+      renderBpDispatchQueue();
+    }
+
+    function moveBpDispatchOrder(idx, delta) {
+      const target = idx + delta;
+      if (idx < 0 || target < 0 || idx >= bpDispatchQueue.length || target >= bpDispatchQueue.length) return;
+      const copy = [...bpDispatchQueue];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(target, 0, moved);
+      bpDispatchQueue = copy;
+      renderBpGpPicker();
+      renderBpDispatchQueue();
+    }
+
+    function removeBpDispatchItem(idx) {
+      if (idx < 0 || idx >= bpDispatchQueue.length) return;
+      bpDispatchQueue.splice(idx, 1);
+      renderBpGpPicker();
+      renderBpDispatchQueue();
+    }
+
+    function clearBpDispatchQueue() {
+      bpDispatchQueue = [];
+      renderBpGpPicker();
+      renderBpDispatchQueue();
+    }
+
+    function updateBpQueueItemField(idx, field, val) {
+      if (!bpDispatchQueue[idx]) return;
+      bpDispatchQueue[idx][field] = String(val || '').trim();
+    }
+
+    function renderBpDispatchQueue() {
+      const listEl = document.getElementById('bpDispatchQueueList');
+      const countEl = document.getElementById('bpQueueCountLabel');
+      const noteEl = document.getElementById('bpQueueExistingNote');
+      const submitBtn = document.getElementById('bpSubmitBtn');
+      const sentDate = document.getElementById('bpInSentDate')?.value || '';
+      const commonCompany = document.getElementById('bpInCompany')?.value.trim() || '';
+      const commonBrand = document.getElementById('bpInBrand')?.value.trim() || '';
+      const commonBatch = document.getElementById('bpInBatchNo')?.value.trim() || '';
+      const existingMax = getBpExistingForDateMaxSr(sentDate);
+      const count = bpDispatchQueue.length;
+
+      if (countEl) countEl.textContent = `${count} ग्रामपंचायती`;
+      if (noteEl) {
+        noteEl.textContent = existingMax > 0
+          ? `या दिनांकास आधीचे #1..#${existingMax} नोंदवले आहेत · पुढील #${existingMax + 1} पासून`
+          : 'याच क्रमाने #1, #2, #3... दिले जातील';
+      }
+      if (submitBtn) {
+        submitBtn.textContent = count > 0
+          ? `💾 निवडलेले ${count} नमुने जतन करा व पाठवा`
+          : '💾 निवडलेले नमुने जतन करा व पाठवा';
+      }
+      if (!listEl) return;
+
+      if (count === 0) {
+        listEl.innerHTML = `<div style="background:#ffffff; border:1px dashed #cbd5e1; border-radius:8px; padding:24px 14px; text-align:center; color:#64748b; font-size:12.5px; line-height:1.5;">
+          डावीकडील यादीतून १ किंवा एकापेक्षा जास्त ग्रामपंचायती निवडा.<br>ज्या क्रमाने निवडाल त्याच क्रमाने अ.क्र. व नमुना आयडी तयार होतील.
+        </div>`;
+        return;
+      }
+
+      listEl.innerHTML = bpDispatchQueue.map((item, idx) => {
+        const assignedNo = existingMax + idx + 1;
+        const isFirst = idx === 0;
+        const isLast = idx === count - 1;
+        const effectiveBatch = item.customBatchNo || commonBatch;
+        const dup = findBpDuplicateSample(item.subcenter, item.gramPanchayat, sentDate, effectiveBatch);
+        return `
+          <div style="background:#ffffff; border:1px solid ${dup ? '#fcd34d' : '#cbd5e1'}; border-radius:8px; padding:9px 10px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+                <span style="font-family:monospace; font-variant-numeric:tabular-nums; font-weight:800; font-size:12.5px; color:#0f766e; min-width:28px;">#${assignedNo}</span>
+                <div style="min-width:0;">
+                  <div style="font-size:12.5px; font-weight:800; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${bpEscape(item.gramPanchayat)}</div>
+                  <div style="font-size:11px; color:#64748b;">उपकेंद्र: ${bpEscape(item.subcenter)}${dup ? ' · <span style="color:#b45309; font-weight:700;">समान बॅच आधीच पाठवली</span>' : ''}</div>
+                </div>
+              </div>
+              <div style="display:inline-flex; align-items:center; gap:4px; shrink:0;">
+                <button type="button" onclick="moveBpDispatchOrder(${idx}, -1)" ${isFirst ? 'disabled' : ''} aria-label="${bpEscape(item.gramPanchayat)} वर न्या" title="वर न्या" style="padding:3px 7px; font-size:11px; font-weight:800; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; border-radius:4px; cursor:${isFirst ? 'not-allowed' : 'pointer'}; opacity:${isFirst ? '0.4' : '1'};">▲</button>
+                <button type="button" onclick="moveBpDispatchOrder(${idx}, 1)" ${isLast ? 'disabled' : ''} aria-label="${bpEscape(item.gramPanchayat)} खाली न्या" title="खाली न्या" style="padding:3px 7px; font-size:11px; font-weight:800; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; border-radius:4px; cursor:${isLast ? 'not-allowed' : 'pointer'}; opacity:${isLast ? '0.4' : '1'};">▼</button>
+                <button type="button" onclick="removeBpDispatchItem(${idx})" aria-label="${bpEscape(item.gramPanchayat)} काढा" title="काढा" style="padding:3px 7px; font-size:11px; font-weight:800; border:1px solid #fecaca; background:#fef2f2; color:#b91c1c; border-radius:4px; cursor:pointer;">✕</button>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:6px; margin-top:8px;">
+              <div>
+                <div style="font-size:10px; font-weight:700; color:#475569; margin-bottom:2px;">कंपनीचे नाव <span style="color:#dc2626;">*</span></div>
+                <input type="text" data-bp-field="companyName" data-bp-idx="${idx}" value="${bpEscape(item.customCompanyName || '')}" oninput="updateBpQueueItemField(${idx}, 'customCompanyName', this.value)" placeholder="${bpEscape(commonCompany ? 'सामायिक: ' + commonCompany : 'कंपनीचे नाव')}" class="mui-form-control" style="height:29px; font-size:11px; padding:3px 7px;">
+              </div>
+              <div>
+                <div style="font-size:10px; font-weight:700; color:#475569; margin-bottom:2px;">ब्रँडचे नाव <span style="color:#dc2626;">*</span></div>
+                <input type="text" data-bp-field="brandName" data-bp-idx="${idx}" value="${bpEscape(item.customBrandName || '')}" oninput="updateBpQueueItemField(${idx}, 'customBrandName', this.value)" placeholder="${bpEscape(commonBrand ? 'सामायिक: ' + commonBrand : 'ब्रँडचे नाव')}" class="mui-form-control" style="height:29px; font-size:11px; padding:3px 7px;">
+              </div>
+              <div>
+                <div style="font-size:10px; font-weight:700; color:#475569; margin-bottom:2px;">बॅच क्रमांक <span style="color:#dc2626;">*</span></div>
+                <input type="text" data-bp-field="batchNo" data-bp-idx="${idx}" value="${bpEscape(item.customBatchNo || '')}" oninput="updateBpQueueItemField(${idx}, 'customBatchNo', this.value)" placeholder="${bpEscape(commonBatch ? 'सामायिक: ' + commonBatch : 'बॅच क्र.')}" class="mui-form-control" style="height:29px; font-size:11px; padding:3px 7px; font-weight:700;">
+              </div>
+              <div>
+                <div style="font-size:10px; font-weight:700; color:#475569; margin-bottom:2px;">MFD दिनांक</div>
+                <input type="date" data-bp-field="mfdDate" data-bp-idx="${idx}" value="${bpEscape(item.customMfdDate || '')}" onchange="updateBpQueueItemField(${idx}, 'customMfdDate', this.value)" class="mui-form-control" style="height:29px; font-size:11px; padding:2px 5px;">
+              </div>
+              <div>
+                <div style="font-size:10px; font-weight:700; color:#475569; margin-bottom:2px;">EXP दिनांक</div>
+                <input type="date" data-bp-field="expDate" data-bp-idx="${idx}" value="${bpEscape(item.customExpDate || '')}" onchange="updateBpQueueItemField(${idx}, 'customExpDate', this.value)" class="mui-form-control" style="height:29px; font-size:11px; padding:2px 5px;">
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     function switchBpTab(tab) {
@@ -23635,11 +24053,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     function resetBpEntryForm() {
       const form = document.getElementById('bpEntryForm');
       if (form) form.reset();
+      bpDispatchQueue = [];
       initBpDefaults();
       const lab = document.getElementById('bpInLabName');
       if (lab && !lab.value) lab.value = 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर';
       const msg = document.getElementById('bpEntryStatusMsg');
       if (msg) msg.style.display = 'none';
+      renderBpGpPicker();
+      renderBpDispatchQueue();
     }
 
     function showBpStatusMsg(text, kind = 'success') {
@@ -23656,28 +24077,79 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
     async function submitBleachingSampleDispatch(ev) {
       if (ev) ev.preventDefault();
+      // Auto-include inline custom GP if queue is empty and user typed one
+      const typedCustomGp = document.getElementById('bpCustomGpName')?.value.trim() || '';
+      if (bpDispatchQueue.length === 0 && typedCustomGp) {
+        addCustomBpGpToQueue();
+      }
+
+      const collectionDate = document.getElementById('bpInCollectionDate')?.value || '';
+      const dispatchDate = document.getElementById('bpInSentDate')?.value || '';
+      const companyName = document.getElementById('bpInCompany')?.value.trim() || '';
+      const brandName = document.getElementById('bpInBrand')?.value.trim() || '';
+      const batchNo = document.getElementById('bpInBatchNo')?.value.trim() || '';
+      const mfdDate = document.getElementById('bpInMfd')?.value || '';
+      const expDate = document.getElementById('bpInExp')?.value || '';
+      const labName = document.getElementById('bpInLabName')?.value.trim() || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर';
+      const remarks = document.getElementById('bpInRemarks')?.value.trim() || '';
+
+      if (!collectionDate) return showBpStatusMsg('⚠️ कृपया नमुना संकलन दिनांक निवडा.', 'error');
+      if (!dispatchDate) return showBpStatusMsg('⚠️ कृपया पाठवणी दिनांक निवडा.', 'error');
+      if (dispatchDate < collectionDate) {
+        return showBpStatusMsg('⚠️ पाठवणी दिनांक संकलन दिनांकापेक्षा आधीचा असू शकत नाही.', 'error');
+      }
+      if (bpDispatchQueue.length === 0) {
+        return showBpStatusMsg('⚠️ कृपया किमान १ ग्रामपंचायत निवडा किंवा "+ क्रमात जोडा" वर क्लिक करा.', 'error');
+      }
+
+      const resolvedSamples = [];
+      for (const item of bpDispatchQueue) {
+        const effCompany = item.customCompanyName || companyName;
+        const effBrand = item.customBrandName || brandName;
+        const effBatch = item.customBatchNo || batchNo;
+        const effMfd = item.customMfdDate || mfdDate;
+        const effExp = item.customExpDate || expDate;
+        if (!effCompany) {
+          return showBpStatusMsg(`⚠️ कृपया ${item.gramPanchayat} साठी कंपनीचे नाव (Company Name) प्रविष्ट करा.`, 'error');
+        }
+        if (!effBrand) {
+          return showBpStatusMsg(`⚠️ कृपया ${item.gramPanchayat} साठी ब्रँडचे नाव (Brand Name) प्रविष्ट करा.`, 'error');
+        }
+        if (!effBatch) {
+          return showBpStatusMsg(`⚠️ कृपया ${item.gramPanchayat} साठी बॅच क्रमांक (Batch No.) प्रविष्ट करा.`, 'error');
+        }
+        if (effMfd && effExp && effExp < effMfd) {
+          return showBpStatusMsg(`⚠️ ${item.gramPanchayat}: EXP दिनांक MFD दिनांकापेक्षा आधीचा असू शकत नाही.`, 'error');
+        }
+        resolvedSamples.push({
+          subcenter: item.subcenter,
+          gramPanchayat: item.gramPanchayat,
+          collectionDate,
+          dispatchDate,
+          companyName: effCompany,
+          brandName: effBrand,
+          batchNo: effBatch,
+          mfdDate: effMfd,
+          expDate: effExp,
+          labName,
+          remarks
+        });
+      }
+
       const payload = {
-        subcenter: document.getElementById('bpInSubcenter')?.value || '',
-        gramPanchayat: document.getElementById('bpInGrampanchayat')?.value.trim() || '',
-        collectionDate: document.getElementById('bpInCollectionDate')?.value || '',
-        dispatchDate: document.getElementById('bpInSentDate')?.value || '',
-        companyName: document.getElementById('bpInCompany')?.value.trim() || '',
-        brandName: document.getElementById('bpInBrand')?.value.trim() || '',
-        batchNo: document.getElementById('bpInBatchNo')?.value.trim() || '',
-        mfdDate: document.getElementById('bpInMfd')?.value || '',
-        expDate: document.getElementById('bpInExp')?.value || '',
-        labName: document.getElementById('bpInLabName')?.value.trim() || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर',
-        remarks: document.getElementById('bpInRemarks')?.value.trim() || '',
+        collectionDate,
+        dispatchDate,
+        companyName,
+        brandName,
+        batchNo,
+        mfdDate,
+        expDate,
+        labName,
+        remarks,
+        samples: resolvedSamples,
         user: 'Web User'
       };
-      if (payload.dispatchDate < payload.collectionDate) {
-        showBpStatusMsg('⚠️ पाठवणी दिनांक संकलन दिनांकापेक्षा आधीचा असू शकत नाही.', 'error');
-        return;
-      }
-      if (payload.mfdDate && payload.expDate && payload.expDate < payload.mfdDate) {
-        showBpStatusMsg('⚠️ EXP दिनांक MFD दिनांकापेक्षा आधीचा असू शकत नाही.', 'error');
-        return;
-      }
+
       const btn = document.getElementById('bpSubmitBtn');
       if (btn) { btn.disabled = true; btn.textContent = '⏳ जतन होत आहे...'; }
       try {
@@ -23700,23 +24172,34 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           }
         );
         if (!data?.success) {
-          showBpStatusMsg(data?.message || data?.error || 'नमुना जतन करताना त्रुटी आली.', 'error');
+          showBpStatusMsg(data?.message || data?.error || 'नमुने जतन करताना त्रुटी आली.', 'error');
           return;
         }
-        showBpStatusMsg(`${data.message} (ID: ${data.samples?.[0]?.sampleId || ''})`, 'success');
+        const idsSummary = Array.isArray(data.samples) && data.samples.length > 1
+          ? `${data.samples[0].sampleId} .. ${data.samples[data.samples.length - 1].sampleId}`
+          : (data.samples?.[0]?.sampleId || '');
+        showBpStatusMsg(`${data.message}${idsSummary ? ` (${idsSummary})` : ''}`, 'success');
         if (typeof showToast === 'function') showToast(data.message, 'success');
         if (Array.isArray(data.samples)) {
           nwbdcpAllDispatchedSamplesList = [...data.samples, ...nwbdcpAllDispatchedSamplesList.filter(x => !data.samples.some(n => n.sampleId === x.sampleId))];
           applyNwbdcpModeFilter();
         }
-        document.getElementById('bpInBatchNo').value = '';
-        document.getElementById('bpInRemarks').value = '';
+        bpDispatchQueue = [];
+        const batchInput = document.getElementById('bpInBatchNo');
+        const remInput = document.getElementById('bpInRemarks');
+        if (batchInput) batchInput.value = '';
+        if (remInput) remInput.value = '';
+        renderBpGpPicker();
+        renderBpDispatchQueue();
         renderBpTables();
         switchBpTab('register');
       } catch (err) {
         showBpStatusMsg('⚠️ सर्व्हरशी संपर्क झाला नाही: ' + err.message, 'error');
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = '💾 नमुना जतन करा व पाठवणी नोंदवा'; }
+        if (btn) {
+          btn.disabled = false;
+          renderBpDispatchQueue();
+        }
       }
     }
 
@@ -23739,21 +24222,48 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         if (q) {
           list = list.filter(s => {
             const bd = s.bleachingData || {};
-            return `${s.sampleId} ${s.subcenter} ${s.gramPanchayat || bd.gramPanchayat} ${bd.companyName} ${bd.brandName} ${bd.batchNo || s.sourceCode}`.toLowerCase().includes(q);
+            return `${s.dispatchSrNo || ''} ${s.sampleId} ${s.subcenter} ${s.gramPanchayat || bd.gramPanchayat} ${bd.companyName} ${bd.brandName} ${bd.batchNo || s.sourceCode}`.toLowerCase().includes(q);
           });
         }
       }
-      return list.sort((a, b) => String(b.dispatchDate || '').localeCompare(String(a.dispatchDate || '')) || String(b.sampleId || '').localeCompare(String(a.sampleId || '')));
+      return sortNwbdcpSamplesByBatchAndOrder(list);
     }
 
     function renderBpResultBadge(s) {
       if (s.result === 'योग्य') {
-        return '<span style="background:#dcfce7; color:#166534; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:800;">🟢 योग्य</span>';
+        return '<span style="background:#dcfce7; color:#166534; padding:3px 9px; border-radius:6px; font-size:11.5px; font-weight:800;">योग्य</span>';
       }
       if (s.result === 'अयोग्य') {
-        return '<span style="background:#fee2e2; color:#991b1b; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:800;">🔴 अयोग्य</span>';
+        return '<span style="background:#fee2e2; color:#991b1b; padding:3px 9px; border-radius:6px; font-size:11.5px; font-weight:800;">अयोग्य</span>';
       }
-      return '<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:800;">⏳ अप्राप्त</span>';
+      return '<span style="background:#fef3c7; color:#92400e; padding:3px 9px; border-radius:6px; font-size:11.5px; font-weight:800;">⏳ अप्राप्त</span>';
+    }
+
+    function buildBpBatchGroups(samples) {
+      const byDate = {};
+      (Array.isArray(samples) ? samples : []).forEach(d => {
+        const dKey = String(d.dispatchDate || 'अज्ञात दिनांक').slice(0, 10) || 'अज्ञात दिनांक';
+        if (!byDate[dKey]) byDate[dKey] = [];
+        byDate[dKey].push(d);
+      });
+      const sortedDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+      return sortedDates.map((date, gIdx) => {
+        const batchSamples = sortNwbdcpSamplesByBatchAndOrder(byDate[date]);
+        const fit = batchSamples.filter(s => s.result === 'योग्य').length;
+        const unfit = batchSamples.filter(s => s.result === 'अयोग्य').length;
+        const awaited = batchSamples.length - fit - unfit;
+        return {
+          batchCode: `BP-${date.replace(/-/g, '')}`,
+          batchNumber: sortedDates.length - gIdx,
+          dispatchDate: date,
+          count: batchSamples.length,
+          fit,
+          unfit,
+          awaited,
+          labName: batchSamples[0]?.labName || '',
+          samples: batchSamples
+        };
+      });
     }
 
     function renderBpTables() {
@@ -23768,38 +24278,99 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       setTxt('bpKpiFit', fit);
       setTxt('bpKpiUnfit', unfit);
 
-      // Register table
-      const regBody = document.getElementById('bpRegisterTableBody');
-      if (regBody) {
+      // Register batches
+      const regContainer = document.getElementById('bpRegisterBatchesContainer');
+      const selInfo = document.getElementById('bpRegSelectionInfo');
+      const checkAllEl = document.getElementById('bpCheckAll');
+      if (regContainer) {
         const rows = getFilteredBpSamples(false);
+        const checkedInView = rows.filter(s => bpCheckedSampleIds.has(s.sampleId)).length;
+        if (checkAllEl) {
+          checkAllEl.checked = rows.length > 0 && checkedInView === rows.length;
+          checkAllEl.indeterminate = checkedInView > 0 && checkedInView < rows.length;
+        }
+        if (selInfo) {
+          selInfo.textContent = bpCheckedSampleIds.size > 0
+            ? `निवडलेले: ${bpCheckedSampleIds.size} नमुने`
+            : `${rows.length} नमुने`;
+        }
         if (rows.length === 0) {
-          regBody.innerHTML = '<tr><td colspan="12" style="text-align:center; padding:26px; color:#64748b;">सध्या कोणतेही ब्लीचिंग पावडर नमुने उपलब्ध नाहीत. "नवीन नमुना नोंद / पाठवणी" टॅबमधून नमुना जोडा.</td></tr>';
+          regContainer.innerHTML = '<div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; text-align:center; padding:30px; color:#64748b;">सध्या कोणतेही ब्लीचिंग पावडर नमुने उपलब्ध नाहीत. "नवीन नमुना नोंद / पाठवणी" टॅबमधून नमुने जोडा.</div>';
         } else {
-          regBody.innerHTML = rows.map((s, idx) => {
-            const bd = s.bleachingData || {};
-            const pctTxt = bd.chlorinePercent !== null && bd.chlorinePercent !== undefined && bd.chlorinePercent !== ''
-              ? `<b>${bpEscape(bd.chlorinePercent)}%</b>` : '<span style="color:#94a3b8;">--</span>';
-            const fileCell = s.reportFileUrl && isSafeNwbdcpUrl(s.reportFileUrl)
-              ? `<a href="${bpEscape(s.reportFileUrl)}" target="_blank" rel="noopener" style="color:#0f766e; font-weight:700; font-size:11.5px;">📄 पहा</a>`
-              : '<span style="color:#94a3b8; font-size:11px;">नाही</span>';
-            return `<tr>
-              <td style="text-align:center;"><input type="checkbox" ${bpCheckedSampleIds.has(s.sampleId) ? 'checked' : ''} onchange="toggleBpSampleCheck('${bpEscape(s.sampleId)}', this.checked)"></td>
-              <td>${idx + 1}</td>
-              <td style="font-weight:800; color:#0f766e; white-space:nowrap;">${bpEscape(s.sampleId)}</td>
-              <td><b>${bpEscape(s.subcenter)}</b><div style="font-size:11.5px; color:#475569;">${bpEscape(s.gramPanchayat || bd.gramPanchayat || s.village)}</div></td>
-              <td style="white-space:nowrap; font-size:12px;">संकलन: ${bpEscape(s.collectionDate)}<br>पाठवणी: <b>${bpEscape(s.dispatchDate)}</b></td>
-              <td><b>${bpEscape(bd.companyName || '--')}</b><div style="font-size:11.5px; color:#475569;">${bpEscape(bd.brandName || '--')}</div></td>
-              <td style="font-weight:700; white-space:nowrap;">${bpEscape(bd.batchNo || s.sourceCode || '--')}</td>
-              <td style="white-space:nowrap; font-size:11.5px;">MFD: ${bpEscape(bd.mfdDate || bd.mfd || '--')}<br>EXP: ${bpEscape(bd.expDate || bd.exp || '--')}</td>
-              <td style="text-align:center;">${pctTxt}</td>
-              <td>${renderBpResultBadge(s)}</td>
-              <td style="text-align:center;">${fileCell}</td>
-              <td style="white-space:nowrap;">
-                <button type="button" onclick="openBpResultModal('${bpEscape(s.sampleId)}')" style="background:#0f766e; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">🧪 निकाल</button>
-                <button type="button" onclick="printBpLetter('${bpEscape(s.sampleId)}')" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:4px 7px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">📄</button>
-                <button type="button" onclick="printBpStickers('${bpEscape(s.sampleId)}')" style="background:#ede9fe; color:#6d28d9; border:1px solid #c4b5fd; padding:4px 7px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">🏷️</button>
-              </td>
-            </tr>`;
+          const batches = buildBpBatchGroups(rows);
+          regContainer.innerHTML = batches.map(batch => {
+            const safeDate = bpEscape(batch.dispatchDate);
+            const dispDate = bpEscape(nwbdcpFormatDateForDisplay(batch.dispatchDate));
+            const rowsHtml = batch.samples.map((s, idx) => {
+              const bd = s.bleachingData || {};
+              const srNo = s.dispatchSrNo || (idx + 1);
+              const isChecked = bpCheckedSampleIds.has(s.sampleId);
+              const pctTxt = bd.chlorinePercent !== null && bd.chlorinePercent !== undefined && bd.chlorinePercent !== ''
+                ? `<b style="font-variant-numeric:tabular-nums;">${bpEscape(bd.chlorinePercent)}%</b>` : '<span style="color:#94a3b8;">--</span>';
+              const fileCell = s.reportFileUrl && isSafeNwbdcpUrl(s.reportFileUrl)
+                ? `<a href="${bpEscape(s.reportFileUrl)}" target="_blank" rel="noopener" style="color:#0f766e; font-weight:700; font-size:11.5px;">📄 पहा</a>`
+                : '<span style="color:#94a3b8; font-size:11px;">नाही</span>';
+              return `<tr style="${isChecked ? 'background:#f0fdfa;' : ''}">
+                <td style="text-align:center;"><input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleBpSampleCheck('${bpEscape(s.sampleId)}', this.checked)"></td>
+                <td style="text-align:center; font-weight:800; font-variant-numeric:tabular-nums; color:#0f172a; background:#f8fafc;">${srNo}</td>
+                <td style="font-family:monospace; font-weight:800; color:#0f766e; white-space:nowrap;">${bpEscape(s.sampleId)}</td>
+                <td><b>${bpEscape(s.gramPanchayat || bd.gramPanchayat || s.village)}</b><div style="font-size:11.5px; color:#475569;">${bpEscape(s.subcenter)}</div></td>
+                <td style="white-space:nowrap; font-size:12px; font-variant-numeric:tabular-nums;">${bpEscape(nwbdcpFormatDateForDisplay(s.collectionDate))}</td>
+                <td><b>${bpEscape(bd.companyName || '--')}</b><div style="font-size:11.5px; color:#475569;">${bpEscape(bd.brandName || '--')}</div></td>
+                <td style="font-weight:700; white-space:nowrap;">${bpEscape(bd.batchNo || s.sourceCode || '--')}</td>
+                <td style="white-space:nowrap; font-size:11.5px; font-variant-numeric:tabular-nums;">MFD: ${bpEscape(bd.mfdDate || bd.mfd || '--')}<br>EXP: ${bpEscape(bd.expDate || bd.exp || '--')}</td>
+                <td style="text-align:center;">${pctTxt}</td>
+                <td>${renderBpResultBadge(s)}</td>
+                <td style="text-align:center;">${fileCell}</td>
+                <td style="white-space:nowrap;">
+                  <button type="button" onclick="openBpResultModal('${bpEscape(s.sampleId)}')" style="background:#0f766e; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">🧪 निकाल</button>
+                  <button type="button" onclick="printBpLetter('${bpEscape(s.sampleId)}')" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; padding:4px 7px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">📄</button>
+                  <button type="button" onclick="printBpStickers('${bpEscape(s.sampleId)}')" style="background:#ede9fe; color:#6d28d9; border:1px solid #c4b5fd; padding:4px 7px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">🏷️</button>
+                </td>
+              </tr>`;
+            }).join('');
+
+            return `
+              <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; overflow:hidden; margin-bottom:14px;">
+                <div style="background:#f8fafc; border-bottom:1px solid #cbd5e1; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                  <div>
+                    <div style="font-size:14.5px; font-weight:800; color:#0f172a;">
+                      पाठवणी बॅच #${batch.batchNumber} · दिनांक: ${dispDate} <span style="font-family:monospace; font-size:12px; font-weight:700; color:#0f766e; margin-left:6px;">(${bpEscape(batch.batchCode)})</span>
+                    </div>
+                    <div style="font-size:12px; color:#475569; margin-top:3px; font-variant-numeric:tabular-nums;">
+                      एकूण: <b>${batch.count}</b> · योग्य: <b style="color:#15803d;">${batch.fit}</b> · अयोग्य: <b style="color:#b91c1c;">${batch.unfit}</b> · प्रलंबित: <b style="color:#b45309;">${batch.awaited}</b>
+                      ${batch.labName ? ` · प्रयोगशाळा: ${bpEscape(batch.labName)}` : ''}
+                    </div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <button type="button" onclick="printBpRegister('${safeDate}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:6px 11px; border-radius:7px; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap;">नोंदवही प्रिंट</button>
+                    <button type="button" onclick="printBpBatchLetter('${safeDate}')" style="background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:6px 11px; border-radius:7px; font-weight:700; font-size:12px; cursor:pointer; white-space:nowrap;">पाठवणी पत्र</button>
+                    <button type="button" onclick="printBpBatchStickers('${safeDate}')" style="background:#0f766e; color:#ffffff; border:none; padding:6px 12px; border-radius:7px; font-weight:800; font-size:12px; cursor:pointer; white-space:nowrap;">स्टिकर्स प्रिंट</button>
+                  </div>
+                </div>
+                <div style="overflow-x:auto;">
+                  <table class="table-modern" style="margin:0; min-width:1040px;">
+                    <thead>
+                      <tr style="background:#f0fdfa;">
+                        <th style="width:36px; text-align:center;"></th>
+                        <th style="width:48px; text-align:center; white-space:nowrap;">अ.क्र.</th>
+                        <th>नमुना आयडी</th>
+                        <th>ग्रामपंचायत / उपकेंद्र</th>
+                        <th style="white-space:nowrap;">संकलन दि.</th>
+                        <th>कंपनी / ब्रँड</th>
+                        <th style="white-space:nowrap;">बॅच क्र.</th>
+                        <th>MFD / EXP</th>
+                        <th>% क्लोरीन</th>
+                        <th>योग्य / अयोग्य</th>
+                        <th>अहवाल प्रत</th>
+                        <th>कृती</th>
+                      </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                  </table>
+                </div>
+              </div>
+            `;
           }).join('');
         }
       }
@@ -23809,21 +24380,23 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (resBody) {
         const rows = getFilteredBpSamples(true);
         if (rows.length === 0) {
-          resBody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:26px; color:#64748b;">सध्या प्रलंबित ब्लीचिंग पावडर नमुने नाहीत.</td></tr>';
+          resBody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:26px; color:#64748b;">सध्या प्रलंबित ब्लीचिंग पावडर नमुने नाहीत.</td></tr>';
         } else {
-          resBody.innerHTML = rows.map(s => {
+          resBody.innerHTML = rows.map((s, idx) => {
             const bd = s.bleachingData || {};
+            const srNo = s.dispatchSrNo || (idx + 1);
             const pctTxt = bd.chlorinePercent !== null && bd.chlorinePercent !== undefined && bd.chlorinePercent !== ''
-              ? `<b>${bpEscape(bd.chlorinePercent)}%</b>` : '<span style="color:#94a3b8;">--</span>';
+              ? `<b style="font-variant-numeric:tabular-nums;">${bpEscape(bd.chlorinePercent)}%</b>` : '<span style="color:#94a3b8;">--</span>';
             return `<tr>
-              <td style="font-weight:800; color:#0f766e;">${bpEscape(s.sampleId)}</td>
-              <td><b>${bpEscape(s.subcenter)}</b> / ${bpEscape(s.gramPanchayat || bd.gramPanchayat || s.village)}</td>
-              <td>${bpEscape(s.dispatchDate)}</td>
+              <td style="text-align:center; font-weight:800; font-variant-numeric:tabular-nums; color:#0f172a; background:#f8fafc;">${srNo}</td>
+              <td style="font-family:monospace; font-weight:800; color:#0f766e; white-space:nowrap;">${bpEscape(s.sampleId)}</td>
+              <td><b>${bpEscape(s.gramPanchayat || bd.gramPanchayat || s.village)}</b><div style="font-size:11.5px; color:#475569;">${bpEscape(s.subcenter)}</div></td>
+              <td style="white-space:nowrap; font-variant-numeric:tabular-nums;">${bpEscape(nwbdcpFormatDateForDisplay(s.dispatchDate))}</td>
               <td><b>${bpEscape(bd.companyName || '--')}</b><div style="font-size:11.5px; color:#475569;">${bpEscape(bd.brandName || '--')}</div></td>
               <td><b>${bpEscape(bd.batchNo || s.sourceCode || '--')}</b><div style="font-size:11px; color:#64748b;">${bpEscape(bd.mfdDate || bd.mfd || '--')} / ${bpEscape(bd.expDate || bd.exp || '--')}</div></td>
               <td style="text-align:center;">${pctTxt}</td>
               <td>${renderBpResultBadge(s)}</td>
-              <td>${bpEscape(s.reportReceivedDate || '--')}</td>
+              <td style="white-space:nowrap; font-variant-numeric:tabular-nums;">${bpEscape(s.reportReceivedDate || '--')}</td>
               <td><button type="button" onclick="openBpResultModal('${bpEscape(s.sampleId)}')" style="background:#0f766e; color:#fff; border:none; padding:6px 12px; border-radius:7px; font-size:12px; font-weight:800; cursor:pointer;">✏️ निकाल भरा / बदला</button></td>
             </tr>`;
           }).join('');
@@ -23870,6 +24443,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     function toggleBpSampleCheck(id, checked) {
       if (checked) bpCheckedSampleIds.add(id);
       else bpCheckedSampleIds.delete(id);
+      renderBpTables();
     }
 
     function toggleBpCheckAll(checked) {
@@ -23995,29 +24569,47 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
     }
 
-    function getBpSamplesForPrint(singleId) {
+    function getBpSamplesForPrint(singleId, batchDate) {
       if (singleId) {
         const one = (nwbdcpBleachingSamplesList || []).find(s => s.sampleId === singleId);
         return one ? [one] : [];
       }
+      if (batchDate) {
+        return sortNwbdcpSamplesByBatchAndOrder(
+          (nwbdcpBleachingSamplesList || []).filter(s => String(s.dispatchDate || '').slice(0, 10) === String(batchDate).slice(0, 10))
+        );
+      }
       if (bpCheckedSampleIds.size > 0) {
-        return (nwbdcpBleachingSamplesList || []).filter(s => bpCheckedSampleIds.has(s.sampleId));
+        return sortNwbdcpSamplesByBatchAndOrder(
+          (nwbdcpBleachingSamplesList || []).filter(s => bpCheckedSampleIds.has(s.sampleId))
+        );
       }
       return getFilteredBpSamples(false);
     }
 
-    function printBpLetter(singleId) {
-      const samples = getBpSamplesForPrint(singleId);
+    function printBpBatchLetter(batchDate) {
+      printBpLetter('', batchDate);
+    }
+
+    function printBpBatchStickers(batchDate) {
+      printBpStickers('', batchDate);
+    }
+
+    function printBpLetter(singleId, batchDate) {
+      const samples = getBpSamplesForPrint(singleId, batchDate);
       if (samples.length === 0) return;
-      const sendDate = samples[0].dispatchDate || new Date().toISOString().slice(0, 10);
+      const sendDate = batchDate || samples[0].dispatchDate || new Date().toISOString().slice(0, 10);
+      const multiDates = new Set(samples.map(s => String(s.dispatchDate || '').slice(0, 10))).size > 1;
       const rows = samples.map((s, i) => {
         const bd = s.bleachingData || {};
+        const srNo = s.dispatchSrNo || (i + 1);
         return `<tr>
-          <td>${i + 1}</td>
+          <td style="text-align:center; font-weight:800;">${srNo}</td>
           <td><b>${bpEscape(s.sampleId)}</b></td>
+          ${multiDates ? `<td>${bpEscape(nwbdcpFormatDateForDisplay(s.dispatchDate))}</td>` : ''}
           <td>${bpEscape(s.subcenter)}</td>
           <td>${bpEscape(s.gramPanchayat || bd.gramPanchayat)}</td>
-          <td>${bpEscape(s.collectionDate)}</td>
+          <td>${bpEscape(nwbdcpFormatDateForDisplay(s.collectionDate))}</td>
           <td>${bpEscape(bd.companyName)} / ${bpEscape(bd.brandName)}</td>
           <td><b>${bpEscape(bd.batchNo || s.sourceCode || '--')}</b></td>
           <td>${bpEscape(bd.mfdDate || bd.mfd || '--')} / ${bpEscape(bd.expDate || bd.exp || '--')}</td>
@@ -24028,13 +24620,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           <div style="text-align:center; border-bottom:2px solid #0f766e; padding-bottom:10px; margin-bottom:14px;">
             <div style="font-size:13px; font-weight:700;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग</div>
             <div style="font-size:20px; font-weight:900; color:#115e59;">प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर</div>
-            <div style="font-size:12.5px; margin-top:4px;">जा.क्र.: प्राआकेंभा/NWBDCP-BP/${bpEscape(sendDate.replace(/-/g,''))} &nbsp;|&nbsp; दिनांक: ${bpEscape(sendDate)}</div>
+            <div style="font-size:12.5px; margin-top:4px;">जा.क्र.: प्राआकेंभा/NWBDCP-BP/${bpEscape(sendDate.replace(/-/g,''))} &nbsp;|&nbsp; दिनांक: ${bpEscape(nwbdcpFormatDateForDisplay(sendDate))}</div>
           </div>
           <p><b>प्रति,</b> मा. जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर.</p>
           <p><b>विषय:</b> ब्लीचिंग पावडर (TCL) नमुने क्लोरीन टक्केवारी तपासणीसाठी पाठविण्याबाबत.</p>
           <p>महोदय, उपरोक्त विषयान्वये खालील तपशीलानुसार एकूण <b>${samples.length}</b> ब्लीचिंग पावडर नमुने तपासणीसाठी पाठविण्यात येत आहेत. कृपया क्लोरीन टक्केवारी (% Available Chlorine) व योग्य/अयोग्य अहवाल पाठवावा.</p>
           <table border="1" cellspacing="0" cellpadding="6" style="width:100%; border-collapse:collapse; font-size:11.5px; margin-top:10px;">
-            <thead><tr style="background:#f0fdfa;"><th>अ.क्र.</th><th>नमुना आयडी</th><th>उपकेंद्र</th><th>ग्रामपंचायत</th><th>संकलन दि.</th><th>कंपनी / ब्रँड</th><th>बॅच क्र.</th><th>MFD / EXP</th></tr></thead>
+            <thead><tr style="background:#f0fdfa;"><th>अ.क्र.</th><th>नमुना आयडी</th>${multiDates ? '<th>पाठवणी दि.</th>' : ''}<th>उपकेंद्र</th><th>ग्रामपंचायत</th><th>संकलन दि.</th><th>कंपनी / ब्रँड</th><th>बॅच क्र.</th><th>MFD / EXP</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
           <div style="text-align:right; margin-top:48px; font-weight:800;">वैद्यकीय अधिकारी<br>प्राथमिक आरोग्य केंद्र, भादा, ता. औसा, जि. लातूर</div>
@@ -24042,36 +24634,44 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       openPrintHtml(buildNwbdcpStandalonePrintDoc('ब्लीचिंग पावडर नमुना पाठवणी पत्र', html), 'ब्लीचिंग पावडर नमुना पाठवणी पत्र');
     }
 
-    function printBpStickers(singleId) {
-      const samples = getBpSamplesForPrint(singleId);
+    function printBpStickers(singleId, batchDate) {
+      const samples = getBpSamplesForPrint(singleId, batchDate);
       if (samples.length === 0) return;
-      const cards = samples.map(s => {
+      const cards = samples.map((s, i) => {
         const bd = s.bleachingData || {};
+        const srNo = s.dispatchSrNo || (i + 1);
         return `<div style="border:2px solid #0f766e; border-radius:8px; padding:10px; font-size:11.5px; page-break-inside:avoid; background:#fff;">
-          <div style="background:#0f766e; color:#fff; padding:4px 8px; border-radius:4px; font-weight:800; margin-bottom:6px;">🧪 ब्लीचिंग पावडर (TCL) — ${bpEscape(s.sampleId)}</div>
+          <div style="background:#0f766e; color:#fff; padding:4px 8px; border-radius:4px; font-weight:800; margin-bottom:6px; display:flex; justify-content:space-between; gap:8px;">
+            <span>🧪 ब्लीचिंग पावडर (TCL) — ${bpEscape(s.sampleId)}</span>
+            <span>अ.क्र. #${srNo}</span>
+          </div>
           <div><b>उपकेंद्र:</b> ${bpEscape(s.subcenter)} | <b>ग्रा.पं.:</b> ${bpEscape(s.gramPanchayat || bd.gramPanchayat)}</div>
           <div><b>कंपनी/ब्रँड:</b> ${bpEscape(bd.companyName)} / ${bpEscape(bd.brandName)}</div>
           <div><b>बॅच क्र.:</b> ${bpEscape(bd.batchNo || s.sourceCode || '--')}</div>
           <div><b>MFD:</b> ${bpEscape(bd.mfdDate || bd.mfd || '--')} | <b>EXP:</b> ${bpEscape(bd.expDate || bd.exp || '--')}</div>
-          <div><b>संकलन:</b> ${bpEscape(s.collectionDate)} | <b>पाठवणी:</b> ${bpEscape(s.dispatchDate)}</div>
+          <div><b>संकलन:</b> ${bpEscape(nwbdcpFormatDateForDisplay(s.collectionDate))} | <b>पाठवणी:</b> ${bpEscape(nwbdcpFormatDateForDisplay(s.dispatchDate))}</div>
         </div>`;
       }).join('');
       const html = `<div style="display:grid; grid-template-columns:repeat(2,1fr); gap:12px; padding:14px; font-family:'Noto Sans Devanagari',Arial,sans-serif;">${cards}</div>`;
       openPrintHtml(buildNwbdcpStandalonePrintDoc('ब्लीचिंग पावडर नमुना स्टिकर्स', html), 'ब्लीचिंग पावडर नमुना स्टिकर्स');
     }
 
-    function printBpRegister() {
-      const rowsData = getFilteredBpSamples(false);
+    function printBpRegister(batchDate) {
+      let rowsData = batchDate
+        ? getBpSamplesForPrint('', batchDate)
+        : getFilteredBpSamples(false);
+      rowsData = sortNwbdcpSamplesByBatchAndOrder(rowsData);
       const rows = rowsData.map((s, i) => {
         const bd = s.bleachingData || {};
+        const srNo = s.dispatchSrNo || (i + 1);
         const pct = bd.chlorinePercent !== null && bd.chlorinePercent !== undefined && bd.chlorinePercent !== '' ? `${bpEscape(bd.chlorinePercent)}%` : '--';
         return `<tr>
-          <td>${i + 1}</td>
+          <td style="text-align:center; font-weight:800;">${srNo}</td>
           <td>${bpEscape(s.sampleId)}</td>
           <td>${bpEscape(s.subcenter)}</td>
           <td>${bpEscape(s.gramPanchayat || bd.gramPanchayat)}</td>
-          <td>${bpEscape(s.collectionDate)}</td>
-          <td>${bpEscape(s.dispatchDate)}</td>
+          <td>${bpEscape(nwbdcpFormatDateForDisplay(s.collectionDate))}</td>
+          <td>${bpEscape(nwbdcpFormatDateForDisplay(s.dispatchDate))}</td>
           <td>${bpEscape(bd.companyName)}</td>
           <td>${bpEscape(bd.brandName)}</td>
           <td>${bpEscape(bd.batchNo || s.sourceCode || '--')}</td>
@@ -24086,7 +24686,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         <div style="font-family:'Noto Sans Devanagari',Arial,sans-serif; padding:14px;">
           <div style="text-align:center; margin-bottom:10px;">
             <div style="font-size:12px; font-weight:700;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग · प्रा.आ.केंद्र भादा, ता. औसा, जि. लातूर</div>
-            <div style="font-size:18px; font-weight:900; color:#115e59;">ब्लीचिंग पावडर (TCL) नमुना पाठवणी व तपासणी नोंदवही</div>
+            <div style="font-size:18px; font-weight:900; color:#115e59;">ब्लीचिंग पावडर (TCL) नमुना पाठवणी व तपासणी नोंदवही${batchDate ? ` · बॅच ${bpEscape(nwbdcpFormatDateForDisplay(batchDate))}` : ''}</div>
           </div>
           <table border="1" cellspacing="0" cellpadding="5" style="width:100%; border-collapse:collapse; font-size:10.5px;">
             <thead><tr style="background:#f0fdfa;"><th>अ.क्र.</th><th>नमुना आयडी</th><th>उपकेंद्र</th><th>ग्रामपंचायत</th><th>संकलन दि.</th><th>पाठवणी दि.</th><th>कंपनी</th><th>ब्रँड</th><th>बॅच क्र.</th><th>MFD</th><th>EXP</th><th>% क्लोरीन</th><th>योग्य/अयोग्य</th><th>शेरा</th></tr></thead>
@@ -25230,6 +25830,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         'labResults': 'nwbdcpPaneLabResults',
         'retests': 'nwbdcpPaneRetests',
         'reports': 'nwbdcpPaneReports',
+        'consolidated': 'nwbdcpPaneConsolidatedReport',
         'import': 'nwbdcpPaneImport'
       };
 
@@ -25240,8 +25841,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         'labResults': 'nwbdcpBtnTabLabResults',
         'retests': 'nwbdcpBtnTabRetests',
         'reports': 'nwbdcpBtnTabReports',
+        'consolidated': 'nwbdcpBtnTabConsolidated',
         'import': 'nwbdcpBtnTabImport'
       };
+
+      const consBackBar = document.getElementById('nwbdcpConsBackBar');
+      if (consBackBar) consBackBar.style.display = 'none';
 
       const targetPane = document.getElementById(targetPaneMap[tabKey]);
       const targetBtn = document.getElementById(btnMap[tabKey]);
@@ -25259,6 +25864,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         renderNwbdcpRetestsTable();
       } else if (tabKey === 'reports') {
         renderNwbdcpReportData();
+      } else if (tabKey === 'consolidated') {
+        loadNwbdcpConsolidatedMonthlyReport();
       }
     }
 
@@ -25287,6 +25894,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (repScEl) {
         repScEl.innerHTML = '<option value="ALL">-- सर्व उपकेंद्रे --</option>' + 
           scList.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+      }
+
+      const consScEl = document.getElementById('nwbdcpConsSubcenterFilter');
+      if (consScEl) {
+        const prevVal = consScEl.value || 'ALL';
+        consScEl.innerHTML = '<option value="ALL">-- सर्व उपकेंद्रे (एकत्रित) --</option>' +
+          scList.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+        if ([...consScEl.options].some(o => o.value === prevVal)) consScEl.value = prevVal;
       }
 
       // Modal Subcenter
@@ -26857,6 +27472,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       renderNwbdcpRegisterTable();
       renderNwbdcpLabResultsTable();
       if (typeof renderBpTables === 'function') renderBpTables();
+      if (typeof renderBpGpPicker === 'function') renderBpGpPicker();
+      if (typeof renderBpDispatchQueue === 'function') renderBpDispatchQueue();
       updateNwbdcpHistoricalDispatchDatesDropdown();
     }
 
@@ -29283,6 +29900,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     function renderNwbdcpReportData() {
       const activeMode = window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO';
       const type = document.getElementById('nwbdcpReportTypeSelect')?.value || 'REGISTER';
+      if (type === 'CONSOLIDATED_MONTHLY') {
+        const sel = document.getElementById('nwbdcpReportTypeSelect');
+        if (sel) sel.value = 'REGISTER';
+        openNwbdcpConsolidatedMonthlyView();
+        return;
+      }
       const fromDate = document.getElementById('nwbdcpReportFromDate')?.value || '';
       const toDate = document.getElementById('nwbdcpReportToDate')?.value || '';
       const subcenter = document.getElementById('nwbdcpReportSubcenterSelect')?.value || 'ALL';
@@ -29500,6 +30123,322 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       `;
 
       container.innerHTML = headerHtml + groupsHtml + totalsSummaryHtml;
+    }
+
+    // ================= CONSOLIDATED MONTHLY & PROGRESSIVE REPORT (BIO + CHEM + BP) =================
+    let nwbdcpConsReturnMode = null;
+    let nwbdcpConsLatestData = null;
+    let nwbdcpConsReqToken = 0;
+
+    function openNwbdcpConsolidatedMonthlyView(fromWorkspace) {
+      const monthInput = document.getElementById('nwbdcpConsMonthInput');
+      if (monthInput && !monthInput.value) {
+        monthInput.value = new Date().toISOString().slice(0, 7);
+      }
+
+      const origin = String(fromWorkspace || '').toUpperCase();
+      if (origin === 'BP' || origin === 'WQS') {
+        nwbdcpConsReturnMode = origin;
+        const bpWs = document.getElementById('nwbdcpBleachingWorkspace');
+        const wqsWs = document.getElementById('nwbdcpWqsWorkspace');
+        if (bpWs) bpWs.style.display = 'none';
+        if (wqsWs) wqsWs.style.display = 'none';
+        document.querySelectorAll('.nwbdcp-subpane').forEach(p => { p.style.display = 'none'; });
+        const consPane = document.getElementById('nwbdcpPaneConsolidatedReport');
+        const backBar = document.getElementById('nwbdcpConsBackBar');
+        if (consPane) consPane.style.display = 'block';
+        if (backBar) backBar.style.display = 'block';
+        loadNwbdcpConsolidatedMonthlyReport();
+      } else {
+        nwbdcpConsReturnMode = null;
+        switchNwbdcpSubtab('consolidated');
+      }
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+    }
+
+    function closeNwbdcpConsolidatedFromSubWorkspace() {
+      const returnTo = nwbdcpConsReturnMode || window.nwbdcpActiveMode || 'BP';
+      nwbdcpConsReturnMode = null;
+      const consPane = document.getElementById('nwbdcpPaneConsolidatedReport');
+      const backBar = document.getElementById('nwbdcpConsBackBar');
+      if (consPane) consPane.style.display = 'none';
+      if (backBar) backBar.style.display = 'none';
+      setNwbdcpMode(returnTo === 'WQS' ? 'WQS' : 'BP');
+    }
+
+    async function loadNwbdcpConsolidatedMonthlyReport() {
+      const myToken = ++nwbdcpConsReqToken;
+      const monthInput = document.getElementById('nwbdcpConsMonthInput');
+      if (monthInput && !monthInput.value) {
+        monthInput.value = new Date().toISOString().slice(0, 7);
+      }
+      const month = monthInput?.value || new Date().toISOString().slice(0, 7);
+      const progressiveMode = document.getElementById('nwbdcpConsProgMode')?.value || 'FY';
+      const subcenter = document.getElementById('nwbdcpConsSubcenterFilter')?.value || 'ALL';
+
+      const exportLink = document.getElementById('nwbdcpConsExportLink');
+      const qs = new URLSearchParams({ month, progressiveMode, subcenter }).toString();
+      if (exportLink) exportLink.href = `/api/export/nwbdcp-consolidated-monthly.xlsx?${qs}`;
+
+      const res = await nwbdcpFetchOrStatic(
+        `/api/nwbdcp/consolidated-monthly-report?${qs}`,
+        { method: 'GET' },
+        async () => window.StaticClientHelpers.generateNwbdcpConsolidatedMonthlyReport(nwbdcpStateObj(), {
+          month,
+          progressiveMode,
+          subcenter
+        })
+      );
+
+      if (myToken !== nwbdcpConsReqToken) return;
+
+      if (res && res.success) {
+        nwbdcpConsLatestData = res;
+        renderNwbdcpConsolidatedMonthlyHtml(res);
+      } else {
+        const area = document.getElementById('nwbdcpConsDisplayArea');
+        if (area) {
+          area.innerHTML = `<div style="text-align:center; padding:30px; color:#b91c1c; font-weight:700;">अहवाल लोड करताना त्रुटी आली. कृपया पुन्हा प्रयत्न करा.</div>`;
+        }
+      }
+    }
+
+    function buildNwbdcpConsolidatedReportMarkup(data, isPrint = false) {
+      const monthLabel = escapeNwbdcpHtml(data.monthLabelMarathi || data.monthCode || data.month);
+      const mStartDisp = escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(data.monthlyRange?.start) || data.monthlyRange?.start || '');
+      const mEndDisp = escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(data.monthlyRange?.end) || data.monthlyRange?.end || '');
+      const pStartDisp = escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(data.progressiveRange?.start) || data.progressiveRange?.start || '');
+      const pEndDisp = escapeNwbdcpHtml(nwbdcpFormatDateForDisplay(data.progressiveRange?.end) || data.progressiveRange?.end || '');
+      const progLabel = escapeNwbdcpHtml(data.progressiveLabel || '');
+      const scText = data.subcenterFilter && data.subcenterFilter !== 'ALL' ? ` · उपकेंद्र: ${escapeNwbdcpHtml(data.subcenterFilter)}` : ' · सर्व उपकेंद्रे (PHC भादा)';
+
+      const bioT = data.totals?.BIO || { monthly: {}, progressive: {} };
+      const chemT = data.totals?.CHEM || { monthly: {}, progressive: {} };
+      const bpT = data.totals?.BP || { monthly: {}, progressive: {} };
+      const allT = data.totals?.ALL || { monthly: {}, progressive: {} };
+
+      const cardsHtml = isPrint ? '' : `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(265px, 1fr)); gap:12px; margin-bottom:20px;">
+          ${[
+            { title: '💧 अणुजीव तपासणी (Anujiv - BIO)', color: '#0369a1', bg: '#f0f9ff', bd: '#bae6fd', obj: bioT },
+            { title: '🧪 रासायनिक तपासणी (Rasaynik - CHEM)', color: '#92400e', bg: '#fffbeb', bd: '#fde68a', obj: chemT },
+            { title: '🧼 ब्लीचिंग पावडर (Bleaching - BP)', color: '#0f766e', bg: '#f0fdfa', bd: '#99f6e4', obj: bpT }
+          ].map(card => `
+            <div style="background:${card.bg}; border:1px solid ${card.bd}; border-left:4px solid ${card.color}; border-radius:10px; padding:12px 14px;">
+              <div style="font-size:13px; font-weight:800; color:${card.color}; margin-bottom:8px;">${card.title}</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px;">
+                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:7px; padding:7px 9px;">
+                  <div style="font-size:10.5px; font-weight:800; color:#475569;">मासिक (${escapeNwbdcpHtml(data.monthCode)})</div>
+                  <div style="margin-top:3px; line-height:1.45;">
+                    पाठवलेले: <b>${card.obj.monthly.sent || 0}</b><br>
+                    योग्य: <b style="color:#15803d;">${card.obj.monthly.fit || 0}</b> · अयोग्य: <b style="color:#b91c1c;">${card.obj.monthly.unfit || 0}</b><br>
+                    प्रलंबित: <b style="color:#b45309;">${card.obj.monthly.pending || 0}</b>
+                  </div>
+                </div>
+                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:7px; padding:7px 9px;">
+                  <div style="font-size:10.5px; font-weight:800; color:#475569;">प्रोग्रेसिव्ह (संचयी)</div>
+                  <div style="margin-top:3px; line-height:1.45;">
+                    पाठवलेले: <b>${card.obj.progressive.sent || 0}</b><br>
+                    योग्य: <b style="color:#15803d;">${card.obj.progressive.fit || 0}</b> · अयोग्य: <b style="color:#b91c1c;">${card.obj.progressive.unfit || 0}</b><br>
+                    प्रलंबित: <b style="color:#b45309;">${card.obj.progressive.pending || 0}</b>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      const progRows = data.programRows || [];
+      const pad = isPrint ? '5px 6px' : '8px 10px';
+      const fontSz = isPrint ? '10.5px' : '12.5px';
+      const subPad = isPrint ? '4px 3px' : '7px 5px';
+      const subFont = isPrint ? '9.5px' : '11.5px';
+
+      const programTableHtml = `
+        <div style="margin-bottom:20px; break-inside:avoid;">
+          <div style="font-size:${isPrint ? '12px' : '14px'}; font-weight:800; color:#0f172a; margin-bottom:7px;">
+            १. कार्यक्रमनिहाय एकत्रित मासिक व प्रगतीशील गोषवारा (अणुजीव + रासायनिक + ब्लीचिंग पावडर)
+          </div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:${fontSz}; font-variant-numeric:tabular-nums;">
+              <thead>
+                <tr style="background:#f1f5f9; color:#0f172a;">
+                  <th rowspan="2" style="border:1px solid #94a3b8; padding:${pad}; text-align:center; width:40px;">अ.क्र.</th>
+                  <th rowspan="2" style="border:1px solid #94a3b8; padding:${pad}; text-align:left; min-width:190px;">तपासणी कार्यक्रम (Test Stream)</th>
+                  <th colspan="5" style="border:1px solid #94a3b8; padding:${pad}; text-align:center; background:#e0f2fe; color:#0c4a6e;">मासिक अहवाल (${escapeNwbdcpHtml(data.monthCode)} · ${mStartDisp} ते ${mEndDisp})</th>
+                  <th colspan="5" style="border:1px solid #94a3b8; padding:${pad}; text-align:center; background:#f0fdfa; color:#115e59;">प्रोग्रेसिव्ह संचयी (${pStartDisp} ते ${pEndDisp})</th>
+                </tr>
+                <tr style="background:#f8fafc; color:#0f172a; font-size:${isPrint ? '10px' : '11.5px'};">
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center;">पाठवलेले</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#15803d;">योग्य</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#b91c1c;">अयोग्य</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#b45309;">प्रलंबित</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center;">% योग्य</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center;">पाठवलेले</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#15803d;">योग्य</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#b91c1c;">अयोग्य</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#b45309;">प्रलंबित</th>
+                  <th style="border:1px solid #94a3b8; padding:${pad}; text-align:center;">% योग्य</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${progRows.map((row, idx) => `
+                  <tr>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:700;">${idx + 1}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; font-weight:800; color:#0f172a;">${escapeNwbdcpHtml(row.label)}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:800;">${row.monthly.sent}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:800; color:#15803d;">${row.monthly.fit}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:800; color:#b91c1c;">${row.monthly.unfit}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:700; color:#b45309;">${row.monthly.pending}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:700;">${row.monthly.fitPct}%</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:800;">${row.progressive.sent}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:800; color:#15803d;">${row.progressive.fit}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:800; color:#b91c1c;">${row.progressive.unfit}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:700; color:#b45309;">${row.progressive.pending}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${pad}; text-align:center; font-weight:700;">${row.progressive.fitPct}%</td>
+                  </tr>
+                `).join('')}
+                <tr style="background:#f1f5f9; font-weight:900; color:#0f172a;">
+                  <td colspan="2" style="border:1px solid #94a3b8; padding:${pad}; text-align:right;">एकूण एकत्रित (Grand Total)</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center;">${allT.monthly.sent || 0}</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#15803d;">${allT.monthly.fit || 0}</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#b91c1c;">${allT.monthly.unfit || 0}</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#b45309;">${allT.monthly.pending || 0}</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center;">${allT.monthly.fitPct || 0}%</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center;">${allT.progressive.sent || 0}</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#15803d;">${allT.progressive.fit || 0}</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#b91c1c;">${allT.progressive.unfit || 0}</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center; color:#b45309;">${allT.progressive.pending || 0}</td>
+                  <td style="border:1px solid #94a3b8; padding:${pad}; text-align:center;">${allT.progressive.fitPct || 0}%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      const scRows = data.subcenterRows || [];
+      const renderBucketTds = (b, bold = false) => {
+        const fw = bold ? '900' : '700';
+        const pendNote = (b?.pending || 0) > 0 ? `<span style="font-size:8.5px; color:#b45309;" title="प्रलंबित: ${b.pending}"> (${b.pending}प्र)</span>` : '';
+        return `
+          <td style="border:1px solid #cbd5e1; padding:${subPad}; text-align:center; font-weight:${fw};">${b?.sent || 0}${pendNote}</td>
+          <td style="border:1px solid #cbd5e1; padding:${subPad}; text-align:center; font-weight:${fw}; color:#15803d;">${b?.fit || 0}</td>
+          <td style="border:1px solid #cbd5e1; padding:${subPad}; text-align:center; font-weight:${fw}; color:#b91c1c;">${b?.unfit || 0}</td>
+        `;
+      };
+
+      const subcenterTableHtml = `
+        <div style="break-inside:avoid;">
+          <div style="font-size:${isPrint ? '12px' : '14px'}; font-weight:800; color:#0f172a; margin-bottom:7px;">
+            २. उपकेंद्रनिहाय एकत्रित मासिक व प्रगतीशील अहवाल (पाठवलेले / योग्य / अयोग्य)
+          </div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:${subFont}; font-variant-numeric:tabular-nums;">
+              <thead>
+                <tr style="background:#f1f5f9; color:#0f172a;">
+                  <th rowspan="2" style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; width:30px;">अ.क्र.</th>
+                  <th rowspan="2" style="border:1px solid #94a3b8; padding:${subPad}; text-align:left; min-width:95px;">उपकेंद्र</th>
+                  <th colspan="3" style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; background:#e0f2fe; color:#0369a1;">अणुजीव (मासिक)</th>
+                  <th colspan="3" style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; background:#bae6fd; color:#0c4a6e;">अणुजीव (प्रोग्रेसिव्ह)</th>
+                  <th colspan="3" style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; background:#fef3c7; color:#92400e;">रासायनिक (मासिक)</th>
+                  <th colspan="3" style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; background:#fde68a; color:#78350f;">रासायनिक (प्रोग्रेसिव्ह)</th>
+                  <th colspan="3" style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; background:#ccfbf1; color:#0f766e;">ब्लीचिंग (मासिक)</th>
+                  <th colspan="3" style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; background:#99f6e4; color:#115e59;">ब्लीचिंग (प्रोग्रेसिव्ह)</th>
+                </tr>
+                <tr style="background:#f8fafc; color:#334155; font-size:${isPrint ? '8.5px' : '10.5px'};">
+                  ${Array.from({ length: 6 }).map(() => `
+                    <th style="border:1px solid #94a3b8; padding:${subPad}; text-align:center;">पाठ.</th>
+                    <th style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; color:#15803d;">योग्य</th>
+                    <th style="border:1px solid #94a3b8; padding:${subPad}; text-align:center; color:#b91c1c;">अयोग्य</th>
+                  `).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${scRows.map((r, idx) => `
+                  <tr>
+                    <td style="border:1px solid #cbd5e1; padding:${subPad}; text-align:center; font-weight:700;">${idx + 1}</td>
+                    <td style="border:1px solid #cbd5e1; padding:${subPad}; font-weight:800; color:#0f172a; white-space:nowrap;">${escapeNwbdcpHtml(r.subcenter)}</td>
+                    ${renderBucketTds(r.BIO?.monthly)}
+                    ${renderBucketTds(r.BIO?.progressive)}
+                    ${renderBucketTds(r.CHEM?.monthly)}
+                    ${renderBucketTds(r.CHEM?.progressive)}
+                    ${renderBucketTds(r.BP?.monthly)}
+                    ${renderBucketTds(r.BP?.progressive)}
+                  </tr>
+                `).join('')}
+                <tr style="background:#f1f5f9; font-weight:900; color:#0f172a;">
+                  <td colspan="2" style="border:1px solid #94a3b8; padding:${subPad}; text-align:right; white-space:nowrap;">एकूण प्रा.आ.केंद्र</td>
+                  ${renderBucketTds(bioT.monthly, true)}
+                  ${renderBucketTds(bioT.progressive, true)}
+                  ${renderBucketTds(chemT.monthly, true)}
+                  ${renderBucketTds(chemT.progressive, true)}
+                  ${renderBucketTds(bpT.monthly, true)}
+                  ${renderBucketTds(bpT.progressive, true)}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="font-size:${isPrint ? '9.5px' : '11.5px'}; color:#475569; margin-top:6px;">
+            टिप: पाठवलेल्या नमुन्यांपैकी प्रलंबित (अहवाल अप्राप्त) नमुने कंसात <b>(Xप्र)</b> दर्शविले आहेत · योग्य + अयोग्य + प्रलंबित = एकूण पाठवलेले.
+          </div>
+        </div>
+      `;
+
+      const headerBlock = `
+        <div style="text-align:center; border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:16px;">
+          <div style="font-size:${isPrint ? '11.5px' : '13px'}; font-weight:700; color:#334155;">महाराष्ट्र शासन — सार्वजनिक आरोग्य विभाग</div>
+          <h2 style="margin:2px 0; font-size:${isPrint ? '17px' : '20px'}; font-weight:900; color:#0f172a;">प्राथमिक आरोग्य केंद्र, भादा (ता. औसा, जि. लातूर)</h2>
+          <div style="font-size:${isPrint ? '11px' : '12.5px'}; font-weight:700; color:#0369a1;">
+            राष्ट्रीय जलजन्य रोग नियंत्रण कार्यक्रम (NWBDCP) · एकत्रित मासिक व प्रगतीशील अहवाल — ${monthLabel}${scText}
+          </div>
+          <div style="font-size:${isPrint ? '10px' : '12px'}; color:#475569; margin-top:3px;">
+            मासिक कालावधी: <b>${mStartDisp} ते ${mEndDisp}</b> · प्रोग्रेसिव्ह कालावधी: <b>${progLabel}</b> (${pStartDisp} ते ${pEndDisp})
+          </div>
+        </div>
+      `;
+
+      const footerBlock = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px; margin-top:20px; padding-top:12px; border-top:1.5px solid #0f172a; font-size:${isPrint ? '10.5px' : '12.5px'}; break-inside:avoid;">
+          <div>
+            <b>एकूण सर्व तपासण्या (${escapeNwbdcpHtml(data.monthCode)}):</b>
+            मासिक पाठवलेले: <b>${allT.monthly.sent || 0}</b> (योग्य: <b style="color:#15803d;">${allT.monthly.fit || 0}</b>, अयोग्य: <b style="color:#b91c1c;">${allT.monthly.unfit || 0}</b>) ·
+            प्रोग्रेसिव्ह पाठवलेले: <b>${allT.progressive.sent || 0}</b> (योग्य: <b style="color:#15803d;">${allT.progressive.fit || 0}</b>, अयोग्य: <b style="color:#b91c1c;">${allT.progressive.unfit || 0}</b>)
+          </div>
+          <div style="text-align:center; min-width:190px;">
+            <div style="height:26px;"></div>
+            <b>वैद्यकीय अधिकारी</b><br>
+            <span style="color:#475569;">प्राथमिक आरोग्य केंद्र, भादा</span>
+          </div>
+        </div>
+      `;
+
+      return headerBlock + cardsHtml + programTableHtml + subcenterTableHtml + footerBlock;
+    }
+
+    function renderNwbdcpConsolidatedMonthlyHtml(data) {
+      const subtitle = document.getElementById('nwbdcpConsPeriodSubtitle');
+      if (subtitle && data) {
+        subtitle.textContent = `महिना: ${data.monthLabelMarathi || data.monthCode} · ${data.progressiveLabel || ''}`;
+      }
+      const area = document.getElementById('nwbdcpConsDisplayArea');
+      if (!area) return;
+      area.innerHTML = buildNwbdcpConsolidatedReportMarkup(data, false);
+    }
+
+    async function printNwbdcpConsolidatedMonthlyReport() {
+      if (!nwbdcpConsLatestData) {
+        await loadNwbdcpConsolidatedMonthlyReport();
+      }
+      if (!nwbdcpConsLatestData) {
+        showToast('⚠️ प्रिंट करण्यासाठी अहवाल डेटा उपलब्ध नाही.', 'error');
+        return;
+      }
+      const bodyHtml = buildNwbdcpConsolidatedReportMarkup(nwbdcpConsLatestData, true);
+      const docTitle = `NWBDCP एकत्रित मासिक अहवाल - ${nwbdcpConsLatestData.monthCode || nwbdcpConsLatestData.month}`;
+      const landscapeCss = '@page { size: A4 landscape; margin: 9mm; } body { padding: 4px; }';
+      openPrintHtml(buildNwbdcpStandalonePrintDoc(docTitle, bodyHtml, landscapeCss), docTitle);
     }
 
     // Historical Import Functions with Full Excel & Devanagari Unicode Support

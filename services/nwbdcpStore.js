@@ -1376,6 +1376,231 @@ export function generateNwbdcpReports(reportType, options = {}) {
   };
 }
 
+function normalizeIsoDateForReport(rawDate) {
+  const clean = String(rawDate || '').trim();
+  if (!clean) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(clean)) return clean.slice(0, 10);
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(clean)) {
+    const [dd, mm, yyyy] = clean.split('/');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  return '';
+}
+
+function createConsolidatedBucket() {
+  return { sent: 0, fit: 0, unfit: 0, pending: 0, received: 0, fitPct: 0, unfitPct: 0 };
+}
+
+function finalizeConsolidatedBucket(b) {
+  b.fitPct = b.received > 0 ? Number(((b.fit / b.received) * 100).toFixed(1)) : 0;
+  b.unfitPct = b.received > 0 ? Number(((b.unfit / b.received) * 100).toFixed(1)) : 0;
+  return b;
+}
+
+function addSampleToBucket(b, resultStr) {
+  const resText = String(resultStr || '').trim();
+  const isFit = resText.includes('योग्य') && !resText.includes('अयोग्य');
+  const isUnfit = resText.includes('अयोग्य');
+  b.sent++;
+  if (isFit) {
+    b.fit++;
+    b.received++;
+  } else if (isUnfit) {
+    b.unfit++;
+    b.received++;
+  } else {
+    b.pending++;
+  }
+}
+
+export function generateNwbdcpConsolidatedMonthlyReport(options = {}) {
+  const {
+    month: rawMonth = '',
+    year: rawYear = '',
+    progressiveMode: rawProgMode = 'FY',
+    subcenter = 'ALL',
+    samples: overrideSamples = null,
+    subcenters: overrideSubcenters = null
+  } = options || {};
+
+  const now = new Date();
+  let targetMonthStr = String(rawMonth || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(targetMonthStr)) {
+    if (rawYear && /^\d{4}$/.test(String(rawYear).trim()) && /^\d{1,2}$/.test(targetMonthStr)) {
+      targetMonthStr = `${String(rawYear).trim()}-${targetMonthStr.padStart(2, '0')}`;
+    } else {
+      targetMonthStr = now.toISOString().slice(0, 7);
+    }
+  }
+
+  const [yPart, mPart] = targetMonthStr.split('-');
+  const yearNum = Number(yPart) || now.getFullYear();
+  let monthNum = Number(mPart) || (now.getMonth() + 1);
+  if (monthNum < 1 || monthNum > 12) monthNum = 1;
+  const paddedMonth = String(monthNum).padStart(2, '0');
+  const normalizedMonth = `${yearNum}-${paddedMonth}`;
+
+  const lastDay = new Date(Date.UTC(yearNum, monthNum, 0)).getUTCDate();
+  const monthlyStart = `${normalizedMonth}-01`;
+  const monthlyEnd = `${normalizedMonth}-${String(lastDay).padStart(2, '0')}`;
+
+  const progMode = String(rawProgMode || 'FY').trim().toUpperCase() === 'CY' ? 'CY' : 'FY';
+  const MR_MONTHS = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'];
+  const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthCode = `${EN_MONTHS[monthNum - 1]}-${yearNum}`;
+  const monthLabelMarathi = `${MR_MONTHS[monthNum - 1]} ${yearNum} (${monthCode})`;
+
+  let progressiveStart = `${yearNum}-01-01`;
+  let progressiveLabel = `कॅलेंडर वर्ष ${yearNum} संचयी (Jan-${yearNum} ते ${monthCode})`;
+  if (progMode === 'FY') {
+    const fyStartYear = monthNum >= 4 ? yearNum : yearNum - 1;
+    const fyEndShort = String(fyStartYear + 1).slice(-2);
+    progressiveStart = `${fyStartYear}-04-01`;
+    progressiveLabel = `आर्थिक वर्ष ${fyStartYear}-${fyEndShort} संचयी (एप्रिल ${fyStartYear} ते ${MR_MONTHS[monthNum - 1]} ${yearNum})`;
+  }
+  const progressiveEnd = monthlyEnd;
+
+  const scFilter = String(subcenter || 'ALL').trim() || 'ALL';
+  const sourceList = Array.isArray(overrideSamples) ? overrideSamples : nwbdcpSampleDispatches;
+  const masterScNames = Array.isArray(overrideSubcenters)
+    ? overrideSubcenters.map(s => (typeof s === 'string' ? s : (s?.name || ''))).filter(Boolean)
+    : (subcenterMaster || []).map(s => s.name).filter(Boolean);
+
+  const subcenterOrder = [];
+  const subcenterMap = {};
+  const ensureSubcenterRow = (scName) => {
+    const key = String(scName || 'इतर').trim() || 'इतर';
+    if (!subcenterMap[key]) {
+      subcenterOrder.push(key);
+      subcenterMap[key] = {
+        subcenter: key,
+        BIO: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+        CHEM: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+        BP: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+        ALL: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() }
+      };
+    }
+    return subcenterMap[key];
+  };
+
+  if (scFilter !== 'ALL') {
+    ensureSubcenterRow(scFilter);
+  } else {
+    masterScNames.forEach(name => ensureSubcenterRow(name));
+  }
+
+  const totals = {
+    BIO: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+    CHEM: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+    BP: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() },
+    ALL: { monthly: createConsolidatedBucket(), progressive: createConsolidatedBucket() }
+  };
+
+  (sourceList || []).forEach(s => {
+    if (!s) return;
+    const scName = String(s.subcenter || s.bleachingData?.subcenter || 'इतर').trim() || 'इतर';
+    if (scFilter !== 'ALL' && scName !== scFilter) return;
+
+    const dIso = normalizeIsoDateForReport(s.dispatchDate || s.collectionDate);
+    if (!dIso) return;
+    const inMonthly = dIso >= monthlyStart && dIso <= monthlyEnd;
+    const inProgressive = dIso >= progressiveStart && dIso <= progressiveEnd;
+    if (!inMonthly && !inProgressive) return;
+
+    const tType = getSampleTestType(s);
+    const streamKey = (tType === 'CHEM' || tType === 'BP') ? tType : 'BIO';
+    const scRow = ensureSubcenterRow(scName);
+
+    if (inMonthly) {
+      addSampleToBucket(totals[streamKey].monthly, s.result);
+      addSampleToBucket(totals.ALL.monthly, s.result);
+      addSampleToBucket(scRow[streamKey].monthly, s.result);
+      addSampleToBucket(scRow.ALL.monthly, s.result);
+    }
+    if (inProgressive) {
+      addSampleToBucket(totals[streamKey].progressive, s.result);
+      addSampleToBucket(totals.ALL.progressive, s.result);
+      addSampleToBucket(scRow[streamKey].progressive, s.result);
+      addSampleToBucket(scRow.ALL.progressive, s.result);
+    }
+  });
+
+  ['BIO', 'CHEM', 'BP', 'ALL'].forEach(k => {
+    finalizeConsolidatedBucket(totals[k].monthly);
+    finalizeConsolidatedBucket(totals[k].progressive);
+  });
+
+  const subcenterRows = subcenterOrder.map(name => {
+    const row = subcenterMap[name];
+    ['BIO', 'CHEM', 'BP', 'ALL'].forEach(k => {
+      finalizeConsolidatedBucket(row[k].monthly);
+      finalizeConsolidatedBucket(row[k].progressive);
+    });
+    return row;
+  });
+
+  const programRows = [
+    { key: 'BIO', label: 'अणुजीव पाणी तपासणी (Anujiv)', shortLabel: 'अणुजीव (BIO)', monthly: totals.BIO.monthly, progressive: totals.BIO.progressive },
+    { key: 'CHEM', label: 'रासायनिक पाणी तपासणी (Rasaynik)', shortLabel: 'रासायनिक (CHEM)', monthly: totals.CHEM.monthly, progressive: totals.CHEM.progressive },
+    { key: 'BP', label: 'ब्लीचिंग पावडर तपासणी (Bleaching)', shortLabel: 'ब्लीचिंग (BP)', monthly: totals.BP.monthly, progressive: totals.BP.progressive }
+  ];
+
+  return {
+    success: true,
+    month: normalizedMonth,
+    monthCode,
+    monthLabelMarathi,
+    progressiveMode: progMode,
+    progressiveLabel,
+    subcenterFilter: scFilter,
+    monthlyRange: { start: monthlyStart, end: monthlyEnd },
+    progressiveRange: { start: progressiveStart, end: progressiveEnd },
+    programRows,
+    totals,
+    subcenterRows,
+    generatedAt: new Date().toISOString()
+  };
+}
+
+export function buildNwbdcpConsolidatedMonthlyExcelPayload(report) {
+  const rep = report || generateNwbdcpConsolidatedMonthlyReport({});
+  const headers = [
+    'अ.क्र. (Sr No)',
+    'उपकेंद्र (Subcenter)',
+    'अणुजीव मासिक पाठवलेले', 'अणुजीव मासिक योग्य', 'अणुजीव मासिक अयोग्य', 'अणुजीव मासिक प्रलंबित',
+    'अणुजीव प्रोग्रेसिव्ह पाठवलेले', 'अणुजीव प्रोग्रेसिव्ह योग्य', 'अणुजीव प्रोग्रेसिव्ह अयोग्य', 'अणुजीव प्रोग्रेसिव्ह प्रलंबित',
+    'रासायनिक मासिक पाठवलेले', 'रासायनिक मासिक योग्य', 'रासायनिक मासिक अयोग्य', 'रासायनिक मासिक प्रलंबित',
+    'रासायनिक प्रोग्रेसिव्ह पाठवलेले', 'रासायनिक प्रोग्रेसिव्ह योग्य', 'रासायनिक प्रोग्रेसिव्ह अयोग्य', 'रासायनिक प्रोग्रेसिव्ह प्रलंबित',
+    'ब्लीचिंग मासिक पाठवलेले', 'ब्लीचिंग मासिक योग्य', 'ब्लीचिंग मासिक अयोग्य', 'ब्लीचिंग मासिक प्रलंबित',
+    'ब्लीचिंग प्रोग्रेसिव्ह पाठवलेले', 'ब्लीचिंग प्रोग्रेसिव्ह योग्य', 'ब्लीचिंग प्रोग्रेसिव्ह अयोग्य', 'ब्लीचिंग प्रोग्रेसिव्ह प्रलंबित',
+    'एकूण मासिक पाठवलेले', 'एकूण मासिक योग्य', 'एकूण मासिक अयोग्य',
+    'एकूण प्रोग्रेसिव्ह पाठवलेले', 'एकूण प्रोग्रेसिव्ह योग्य', 'एकूण प्रोग्रेसिव्ह अयोग्य'
+  ];
+
+  const rowToArr = (srNo, label, item) => [
+    srNo,
+    label,
+    item.BIO.monthly.sent, item.BIO.monthly.fit, item.BIO.monthly.unfit, item.BIO.monthly.pending,
+    item.BIO.progressive.sent, item.BIO.progressive.fit, item.BIO.progressive.unfit, item.BIO.progressive.pending,
+    item.CHEM.monthly.sent, item.CHEM.monthly.fit, item.CHEM.monthly.unfit, item.CHEM.monthly.pending,
+    item.CHEM.progressive.sent, item.CHEM.progressive.fit, item.CHEM.progressive.unfit, item.CHEM.progressive.pending,
+    item.BP.monthly.sent, item.BP.monthly.fit, item.BP.monthly.unfit, item.BP.monthly.pending,
+    item.BP.progressive.sent, item.BP.progressive.fit, item.BP.progressive.unfit, item.BP.progressive.pending,
+    item.ALL.monthly.sent, item.ALL.monthly.fit, item.ALL.monthly.unfit,
+    item.ALL.progressive.sent, item.ALL.progressive.fit, item.ALL.progressive.unfit
+  ];
+
+  const rows = (rep.subcenterRows || []).map((r, idx) => rowToArr(idx + 1, r.subcenter, r));
+  rows.push(rowToArr('', 'एकूण प्रा.आ.केंद्र (PHC Total)', rep.totals));
+
+  return {
+    filename: `NWBDCP_Consolidated_Masik_Ahval_${rep.monthCode || rep.month}`,
+    sheetName: `Masik_${rep.month || 'Report'}`.slice(0, 31),
+    headers,
+    rows
+  };
+}
+
 // =========================================================================
 // 7. HISTORICAL DATA CONTROLLED IMPORT
 // =========================================================================
@@ -1488,16 +1713,51 @@ function normalizeBleachingEntry(raw = {}) {
 }
 
 export function dispatchBleachingPowderSamples(payload, user = "System") {
-  const items = Array.isArray(payload?.samples) && payload.samples.length > 0
-    ? payload.samples
-    : [payload || {}];
+  const rawPayload = payload && typeof payload === 'object' ? payload : {};
+  const hasArraySamples = Array.isArray(rawPayload.samples) && rawPayload.samples.length > 0;
+  const items = hasArraySamples ? rawPayload.samples : [rawPayload];
+  const sharedDefaults = hasArraySamples ? {
+    subcenter: rawPayload.subcenter,
+    collectionDate: rawPayload.collectionDate,
+    dispatchDate: rawPayload.dispatchDate || rawPayload.sentDate,
+    companyName: rawPayload.companyName,
+    brandName: rawPayload.brandName,
+    batchNo: rawPayload.batchNo,
+    mfdDate: rawPayload.mfdDate || rawPayload.mfd,
+    expDate: rawPayload.expDate || rawPayload.exp,
+    labName: rawPayload.labName,
+    dispatchedBy: rawPayload.dispatchedBy,
+    remarks: rawPayload.remarks
+  } : {};
+
+  const pickNonEmpty = (base, override) => {
+    const out = { ...(base || {}) };
+    Object.entries(override || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && String(v).trim() !== '') {
+        out[k] = v;
+      }
+    });
+    return out;
+  };
 
   const createdRecords = [];
   const skippedDuplicates = [];
   const norm = (val) => String(val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const buildBpSourceId = (sc, gp, batch) => {
+    const key = `${norm(sc)}|${norm(gp)}|${norm(batch)}`;
+    let hash = 2166136261;
+    for (let i = 0; i < key.length; i++) {
+      hash ^= key.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const hex = (hash >>> 0).toString(16).padStart(8, '0');
+    const slug = String(batch || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 28) || 'BATCH';
+    return `BP_${slug}_${hex}`;
+  };
 
   for (const rawItem of items) {
-    const entry = normalizeBleachingEntry(rawItem);
+    const mergedItem = hasArraySamples ? pickNonEmpty(sharedDefaults, rawItem) : rawItem;
+    const entry = normalizeBleachingEntry(mergedItem);
     if (!entry.subcenter) return { success: false, message: "⚠️ कृपया उपकेंद्र (Subcenter) निवडा." };
     if (!entry.gramPanchayat) return { success: false, message: "⚠️ कृपया ग्रामपंचायत (Grampanchayat) प्रविष्ट करा." };
     if (!entry.collectionDate) return { success: false, message: "⚠️ कृपया नमुना संकलन दिनांक (Date of Collection) निवडा." };
@@ -1557,7 +1817,7 @@ export function dispatchBleachingPowderSamples(payload, user = "System") {
       sampleId,
       testType: 'BP',
       dispatchSrNo: nextSrNo,
-      sourceId: `BP_${entry.batchNo.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)}`,
+      sourceId: buildBpSourceId(entry.subcenter, entry.gramPanchayat, entry.batchNo),
       sourceCode: entry.batchNo,
       subcenter: entry.subcenter,
       gramPanchayat: entry.gramPanchayat,
@@ -1582,6 +1842,7 @@ export function dispatchBleachingPowderSamples(payload, user = "System") {
       history: [{
         action: 'BP_DISPATCHED',
         testType: 'BP',
+        dispatchSrNo: nextSrNo,
         status: SAMPLE_STATUSES.DISPATCHED,
         date: entry.dispatchDate,
         by: user,
@@ -1610,11 +1871,12 @@ export function dispatchBleachingPowderSamples(payload, user = "System") {
   );
   saveNwbdcpDbToDisk();
 
+  const noun = createdRecords.length === 1 ? 'नमुना' : 'नमुने';
   return {
     success: true,
     message: skippedDuplicates.length > 0
-      ? `✅ ${createdRecords.length} ब्लीचिंग पावडर नमुना नोंदवला (${skippedDuplicates.length} दुबार टाळले).`
-      : `✅ ${createdRecords.length} ब्लीचिंग पावडर नमुना यशस्वीरित्या जतन झाला!`,
+      ? `✅ ${createdRecords.length} ब्लीचिंग पावडर ${noun} नोंदवले (${skippedDuplicates.length} दुबार टाळले).`
+      : `✅ ${createdRecords.length} ब्लीचिंग पावडर ${noun} यशस्वीरित्या जतन झाले!`,
     samples: createdRecords,
     dispatchedCount: createdRecords.length,
     skippedCount: skippedDuplicates.length,

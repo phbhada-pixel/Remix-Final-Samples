@@ -134,6 +134,8 @@ import {
   updateRetestResult,
   getRetestsList,
   generateNwbdcpReports,
+  generateNwbdcpConsolidatedMonthlyReport,
+  buildNwbdcpConsolidatedMonthlyExcelPayload,
   importHistoricalWaterSamples,
   saveNwbdcpReportFileToPersistentStorage,
   getNwbdcpReportFileFromPersistentStorage
@@ -3098,6 +3100,16 @@ app.get('/api/nwbdcp/reports', (req, res) => {
   }
 });
 
+// 6b. Consolidated Monthly & Progressive Report (Anujiv BIO + Rasaynik CHEM + Bleaching BP)
+app.get('/api/nwbdcp/consolidated-monthly-report', (req, res) => {
+  try {
+    const report = generateNwbdcpConsolidatedMonthlyReport(req.query || {});
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // 7. Historical Data Import Endpoint
 app.post('/api/nwbdcp/import-historical-samples', async (req, res) => {
   try {
@@ -3360,6 +3372,17 @@ app.get('/api/export/nwbdcp-samples.xlsx', (req, res) => {
       : `phc_bhada_nwbdcp_samples_${new Date().toISOString().slice(0, 10)}`;
     const sheetName = isChem ? 'Chemical_Register' : 'Sample_Register';
     return sendExportData(req, res, fileName, headers, rows, sheetName);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 9b. Export Consolidated Monthly & Progressive Report (.xlsx / .csv)
+app.get(['/api/export/nwbdcp-consolidated-monthly.xlsx', '/api/export/nwbdcp-consolidated-monthly.csv'], (req, res) => {
+  try {
+    const report = generateNwbdcpConsolidatedMonthlyReport(req.query || {});
+    const excel = buildNwbdcpConsolidatedMonthlyExcelPayload(report);
+    return sendExportData(req, res, excel.filename, excel.headers, excel.rows, excel.sheetName);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

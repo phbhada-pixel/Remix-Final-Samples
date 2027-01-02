@@ -206,3 +206,175 @@ test('GitHub Pages StaticClientHelpers hydrates Bleaching Powder Batch No, MFD, 
   assert.equal(mapDbToSampleDispatch(noHistoryRow).bleachingData.batchNo, 'GH-BP-42');
 });
 
+test('Bleaching Powder (BP) multi-Gram Panchayat ordered group dispatch, incremental sequence, Supabase dispatchSrNo, and StaticClientHelpers export parity', async () => {
+  const beforeLen = nwbdcpSampleDispatches.length;
+  const testDate = '2027-02-10';
+  const commonBatch = `GRP-BP-${Date.now()}`;
+
+  try {
+    // Dispatch 3 Gram Panchayats across different subcenters in explicit custom selection order
+    const res1 = dispatchBleachingPowderSamples({
+      collectionDate: '2027-02-09',
+      dispatchDate: testDate,
+      companyName: 'GACL',
+      brandName: 'Shakti TCL',
+      batchNo: commonBatch,
+      mfdDate: '2026-11-01',
+      expDate: '2027-10-31',
+      labName: 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर',
+      samples: [
+        { subcenter: 'कोरंगळा', gramPanchayat: 'कोरंगळा' },
+        { subcenter: 'भादा', gramPanchayat: 'भादा' },
+        { subcenter: 'आलमला', gramPanchayat: 'आलमला', batchNo: `${commonBatch}-OVR` }
+      ]
+    }, 'Tester');
+
+    assert.equal(res1.success, true);
+    assert.equal(res1.dispatchedCount, 3);
+    assert.equal(res1.samples.length, 3);
+    assert.deepEqual(res1.samples.map(s => s.gramPanchayat), ['कोरंगळा', 'भादा', 'आलमला']);
+    assert.deepEqual(res1.samples.map(s => s.dispatchSrNo), [1, 2, 3]);
+    assert.deepEqual(res1.samples.map(s => s.sampleId), [
+      'BP-20270210-0001',
+      'BP-20270210-0002',
+      'BP-20270210-0003'
+    ]);
+    assert.equal(res1.samples[0].bleachingData.batchNo, commonBatch);
+    assert.equal(res1.samples[2].bleachingData.batchNo, `${commonBatch}-OVR`);
+    assert.equal(res1.samples[1].history[0].dispatchSrNo, 2);
+    // Critical: distinct GPs sharing same batchNo must produce distinct sourceIds for Supabase (source_id, dispatch_date) unique constraint
+    assert.equal(new Set(res1.samples.map(s => s.sourceId)).size, 3);
+
+    // Incremental dispatch on the same date: 1 duplicate skipped, 1 new GP appended as #4, plus same GP with different batch as #5
+    const res2 = dispatchBleachingPowderSamples({
+      collectionDate: '2027-02-09',
+      dispatchDate: testDate,
+      companyName: 'GACL',
+      brandName: 'Shakti TCL',
+      batchNo: commonBatch,
+      samples: [
+        { subcenter: 'भादा', gramPanchayat: 'भादा' }, // duplicate
+        { subcenter: 'बोरगाव', gramPanchayat: 'बोरगाव' }, // new -> #4
+        { subcenter: 'भादा', gramPanchayat: 'भादा', batchNo: `${commonBatch}-B2` } // different batch -> #5
+      ]
+    }, 'Tester');
+
+    assert.equal(res2.success, true);
+    assert.equal(res2.dispatchedCount, 2);
+    assert.equal(res2.skippedCount, 1);
+    assert.deepEqual(res2.samples.map(s => s.dispatchSrNo), [4, 5]);
+    assert.deepEqual(res2.samples.map(s => s.sampleId), ['BP-20270210-0004', 'BP-20270210-0005']);
+
+    // Verify getDispatchedSamples({ testType: 'BP' }) returns exact selection order #1..#5
+    const bpList = getDispatchedSamples({ testType: 'BP' }).filter(s => s.dispatchDate === testDate);
+    assert.deepEqual(bpList.map(s => s.dispatchSrNo), [1, 2, 3, 4, 5]);
+    assert.deepEqual(bpList.map(s => s.gramPanchayat), ['कोरंगळा', 'भादा', 'आलमला', 'बोरगाव', 'भादा']);
+
+    // Verify Supabase round-trip preserves custom dispatchSrNo via history[0]
+    const dbRow = mapSampleDispatchToDb(res1.samples[1]);
+    const hydrated = mapDbToSampleDispatch(dbRow);
+    assert.equal(hydrated.dispatchSrNo, 2);
+    assert.equal(hydrated.gramPanchayat, 'भादा');
+
+    // Verify StaticClientHelpers parity for multi-GP ordered dispatch & XLSX export payload
+    await import('../static-helpers.js');
+    const H = globalThis.StaticClientHelpers;
+    const state = { sampleDispatches: [] };
+    const stRes = H.dispatchBleachingPowderSamples(state, {
+      collectionDate: '2027-02-09',
+      dispatchDate: testDate,
+      companyName: 'Grasim',
+      brandName: 'Shakti',
+      batchNo: 'ST-01',
+      samples: [
+        { subcenter: 'शिवली', gramPanchayat: 'शिवली' },
+        { subcenter: 'लखनगाव', gramPanchayat: 'लखनगाव', batchNo: 'ST-02' },
+        { subcenter: 'भेटा', gramPanchayat: 'भेटा' }
+      ]
+    }, 'Web User');
+    assert.equal(stRes.success, true);
+    assert.equal(stRes.dispatchedCount, 3);
+    assert.deepEqual(Array.from(stRes.samples, s => s.dispatchSrNo), [1, 2, 3]);
+    assert.deepEqual(Array.from(stRes.samples, s => s.gramPanchayat), ['शिवली', 'लखनगाव', 'भेटा']);
+    assert.equal(stRes.samples[1].bleachingData.batchNo, 'ST-02');
+    assert.equal(H.mapDbToSampleDispatch(H.mapSampleDispatchToDb(stRes.samples[2])).dispatchSrNo, 3);
+
+    const exportPayload = H.buildStaticExportPayload('/api/export/nwbdcp-samples.xlsx?testType=BP', state);
+    assert.ok(exportPayload);
+    assert.equal(exportPayload.sheetName, 'Bleaching_Powder_Register');
+    assert.deepEqual(Array.from(exportPayload.rows, r => r[1]), [1, 2, 3]);
+    assert.deepEqual(Array.from(exportPayload.rows, r => r[4]), ['शिवली', 'लखनगाव', 'भेटा']);
+    assert.equal(exportPayload.rows[0][0], 'BP-20270210');
+  } finally {
+    nwbdcpSampleDispatches.splice(beforeLen);
+  }
+});
+
+test('Bleaching Powder (BP) supports per-GP Company Name and Brand Name (even with blank top defaults) and same Batch No across multiple GPs', async () => {
+  const beforeLen = nwbdcpSampleDispatches.length;
+  const testDate = '2027-04-12';
+  const sharedBatch = `SHARED-BATCH-${Date.now()}`;
+
+  try {
+    // 1) Top companyName/brandName blank; each GP provides its own Company Name and Brand Name, while 2 GPs share the exact same Batch No
+    const res = dispatchBleachingPowderSamples({
+      collectionDate: '2027-04-11',
+      dispatchDate: testDate,
+      companyName: '',
+      brandName: '',
+      batchNo: '',
+      samples: [
+        { subcenter: 'भादा', gramPanchayat: 'भादा', companyName: 'Grasim', brandName: 'Shakti', batchNo: sharedBatch },
+        { subcenter: 'आलमला', gramPanchayat: 'आलमला', companyName: 'Grasim', brandName: 'Shakti', batchNo: sharedBatch },
+        { subcenter: 'कोरंगळा', gramPanchayat: 'कोरंगळा', companyName: 'GACL', brandName: 'ChloroPlus', batchNo: `${sharedBatch}-ALT` }
+      ]
+    }, 'Tester');
+
+    assert.equal(res.success, true);
+    assert.equal(res.dispatchedCount, 3);
+    assert.deepEqual(res.samples.map(s => s.bleachingData.companyName), ['Grasim', 'Grasim', 'GACL']);
+    assert.deepEqual(res.samples.map(s => s.bleachingData.brandName), ['Shakti', 'Shakti', 'ChloroPlus']);
+    assert.deepEqual(res.samples.map(s => s.bleachingData.batchNo), [sharedBatch, sharedBatch, `${sharedBatch}-ALT`]);
+    assert.equal(new Set(res.samples.map(s => s.sourceId)).size, 3);
+    assert.deepEqual(res.samples.map(s => s.dispatchSrNo), [1, 2, 3]);
+
+    // Missing brandName for one GP must fail clearly
+    const missingBrand = dispatchBleachingPowderSamples({
+      collectionDate: '2027-04-11',
+      dispatchDate: testDate,
+      samples: [
+        { subcenter: 'बोरगाव', gramPanchayat: 'बोरगाव', companyName: 'GACL', brandName: '', batchNo: sharedBatch }
+      ]
+    }, 'Tester');
+    assert.equal(missingBrand.success, false);
+
+    // StaticClientHelpers parity for per-GP company/brand & same batchNo across multiple GPs
+    await import('../static-helpers.js');
+    const H = globalThis.StaticClientHelpers;
+    const state = { sampleDispatches: [] };
+    const stRes = H.dispatchBleachingPowderSamples(state, {
+      collectionDate: '2027-04-11',
+      dispatchDate: testDate,
+      companyName: 'DefaultCo',
+      brandName: 'DefaultBrand',
+      batchNo: sharedBatch,
+      samples: [
+        { subcenter: 'भादा', gramPanchayat: 'भादा' },
+        { subcenter: 'आलमला', gramPanchayat: 'आलमला', companyName: 'CustomCo', brandName: 'CustomBrand' }
+      ]
+    }, 'Web User');
+    assert.equal(stRes.success, true);
+    assert.equal(stRes.samples[0].bleachingData.companyName, 'DefaultCo');
+    assert.equal(stRes.samples[0].bleachingData.brandName, 'DefaultBrand');
+    assert.equal(stRes.samples[1].bleachingData.companyName, 'CustomCo');
+    assert.equal(stRes.samples[1].bleachingData.brandName, 'CustomBrand');
+    assert.equal(stRes.samples[0].bleachingData.batchNo, sharedBatch);
+    assert.equal(stRes.samples[1].bleachingData.batchNo, sharedBatch);
+    assert.notEqual(stRes.samples[0].sourceId, stRes.samples[1].sourceId);
+  } finally {
+    nwbdcpSampleDispatches.splice(beforeLen);
+  }
+});
+
+
+
