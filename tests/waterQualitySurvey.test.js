@@ -5,6 +5,7 @@ import {
   WQS_QUESTIONS,
   mapSourceTypeToFormType,
   generateWqsPeriods,
+  generateWqsReportPeriods,
   getWqsEndDate,
   calculateWqsRisk,
   enrichAnujivSourcesForWqs,
@@ -55,19 +56,43 @@ test('WQS sourceType -> Form A/B/C mapping parity (server + static)', () => {
   }
 });
 
-test('WQS periods generation and end-date calculation', () => {
+test('WQS periods generation restricts old periods and rolls as Oct 2027 arrives', () => {
+  // In Jan 2027 & Sept 2027: only Oct 2026 (last) and Apr 2027 (upcoming/current)
   assert.deepEqual(
-    generateWqsPeriods(2024, new Date(2026, 3, 15)), // April 2026
-    ['एप्रिल २०२४', 'ऑक्टोबर २०२४', 'एप्रिल २०२५', 'ऑक्टोबर २०२५', 'एप्रिल २०२६']
+    generateWqsPeriods(2026, new Date(2027, 0, 2)),
+    ['ऑक्टोबर २०२६', 'एप्रिल २०२७']
   );
   assert.deepEqual(
-    generateWqsPeriods(2024, new Date(2026, 8, 1)), // Sept 2026
-    ['एप्रिल २०२४', 'ऑक्टोबर २०२४', 'एप्रिल २०२५', 'ऑक्टोबर २०२५', 'एप्रिल २०२६', 'ऑक्टोबर २०२६']
+    H.generateWqsPeriods(2026, new Date(2027, 8, 25)),
+    ['ऑक्टोबर २०२६', 'एप्रिल २०२७']
   );
-  assert.deepEqual(H.generateWqsPeriods(2024, new Date(2026, 8, 1)), ['एप्रिल २०२४', 'ऑक्टोबर २०२४', 'एप्रिल २०२५', 'ऑक्टोबर २०२५', 'एप्रिल २०२६', 'ऑक्टोबर २०२६']);
-  assert.equal(getWqsEndDate('एप्रिल २०२६'), '३० एप्रिल २०२६');
+  // As Oct 2027 arrives (month >= 10): Oct 2027 displays dynamically
+  assert.deepEqual(
+    generateWqsPeriods(2026, new Date(2027, 9, 1)),
+    ['एप्रिल २०२७', 'ऑक्टोबर २०२७']
+  );
+  assert.deepEqual(
+    H.generateWqsPeriods(2026, new Date(2027, 9, 1)),
+    ['एप्रिल २०२७', 'ऑक्टोबर २०२७']
+  );
+  // In Nov 2027: Oct 2027 (last) + Apr 2028 (upcoming)
+  assert.deepEqual(
+    generateWqsPeriods(2026, new Date(2027, 10, 5)),
+    ['ऑक्टोबर २०२७', 'एप्रिल २०२८']
+  );
+  assert.equal(getWqsEndDate('एप्रिल २०२७'), '३० एप्रिल २०२७');
   assert.equal(getWqsEndDate('ऑक्टोबर २०२६'), '३१ ऑक्टोबर २०२६');
-  assert.equal(H.getWqsEndDate('ऑक्टोबर २०२६'), '३१ ऑक्टोबर २०२६');
+  assert.equal(H.getWqsEndDate('ऑक्टोबर २०२७'), '३१ ऑक्टोबर २०२७');
+
+  // Reports & Certificates allow viewing any historical + current/upcoming period
+  assert.deepEqual(
+    generateWqsReportPeriods(2024, new Date(2027, 0, 2)),
+    ['एप्रिल २०२४', 'ऑक्टोबर २०२४', 'एप्रिल २०२५', 'ऑक्टोबर २०२५', 'एप्रिल २०२६', 'ऑक्टोबर २०२६', 'एप्रिल २०२७']
+  );
+  assert.deepEqual(
+    H.generateWqsReportPeriods(2024, new Date(2027, 9, 1)),
+    ['एप्रिल २०२४', 'ऑक्टोबर २०२४', 'एप्रिल २०२५', 'ऑक्टोबर २०२५', 'एप्रिल २०२६', 'ऑक्टोबर २०२६', 'एप्रिल २०२७', 'ऑक्टोबर २०२७']
+  );
 });
 
 test('WQS risk stratification bands', () => {
@@ -115,10 +140,67 @@ test('WQS enriches Anujiv Tapasani active sources with village GP & population a
   assert.equal(remB.length, 2);
 });
 
-test('WQS survey validation rejects depPop > villagePop and invalid question scores, and computes valid payload', () => {
+test('WQS survey validation enforces allowed periods, depPop <= villagePop, and question scores', () => {
   const validScoresB = WQS_QUESTIONS.B.map((q, idx) => (idx < 3 ? q.marks : 0)); // 15 + 5 + 10 = 30 -> मध्यम जोखीम
-  const badPop = validateAndCreateWqsSurvey({
+  const jan2027 = new Date(2027, 0, 2);
+  const oct2027 = new Date(2027, 9, 1);
+
+  // Old periods rejected on Jan 2027 (server + static)
+  const restrictedOld = validateAndCreateWqsSurvey({
     surveyPeriod: 'एप्रिल २०२६',
+    formType: 'B',
+    subcenter: 'भादा',
+    village: 'भादा',
+    sourceName: 'शाळेजवळील हातपंप',
+    villagePopulation: 1000,
+    dependentHouses: 100,
+    dependentPopulation: 500,
+    questionScores: validScoresB
+  }, jan2027);
+  assert.equal(restrictedOld.ok, false);
+
+  const restrictedStaticOld = H.validateAndCreateWqsSurvey({
+    surveyPeriod: 'एप्रिल २०२४',
+    formType: 'B',
+    subcenter: 'भादा',
+    village: 'भादा',
+    sourceName: 'शाळेजवळील हातपंप',
+    villagePopulation: 1000,
+    dependentHouses: 100,
+    dependentPopulation: 500,
+    questionScores: validScoresB
+  }, jan2027);
+  assert.equal(restrictedStaticOld.ok, false);
+
+  // Unarrived future Oct 2027 rejected in Jan 2027, allowed once Oct 2027 arrives
+  const earlyOct2027 = validateAndCreateWqsSurvey({
+    surveyPeriod: 'ऑक्टोबर २०२७',
+    formType: 'B',
+    subcenter: 'भादा',
+    village: 'भादा',
+    sourceName: 'शाळेजवळील हातपंप',
+    villagePopulation: 1000,
+    dependentHouses: 100,
+    dependentPopulation: 500,
+    questionScores: validScoresB
+  }, jan2027);
+  assert.equal(earlyOct2027.ok, false);
+
+  const arrivedOct2027 = validateAndCreateWqsSurvey({
+    surveyPeriod: 'ऑक्टोबर २०२७',
+    formType: 'B',
+    subcenter: 'भादा',
+    village: 'भादा',
+    sourceName: 'शाळेजवळील हातपंप',
+    villagePopulation: 1000,
+    dependentHouses: 100,
+    dependentPopulation: 500,
+    questionScores: validScoresB
+  }, oct2027);
+  assert.equal(arrivedOct2027.ok, true);
+
+  const badPop = validateAndCreateWqsSurvey({
+    surveyPeriod: 'ऑक्टोबर २०२६',
     formType: 'B',
     subcenter: 'भादा',
     village: 'भादा',
@@ -127,11 +209,11 @@ test('WQS survey validation rejects depPop > villagePop and invalid question sco
     dependentHouses: 250,
     dependentPopulation: 1200,
     questionScores: validScoresB
-  });
+  }, jan2027);
   assert.equal(badPop.ok, false);
 
   const badQuestionCount = validateAndCreateWqsSurvey({
-    surveyPeriod: 'एप्रिल २०२६',
+    surveyPeriod: 'ऑक्टोबर २०२६',
     formType: 'A',
     subcenter: 'भादा',
     village: 'भादा',
@@ -140,11 +222,11 @@ test('WQS survey validation rejects depPop > villagePop and invalid question sco
     dependentHouses: 100,
     dependentPopulation: 500,
     questionScores: [0, 0, 0]
-  });
+  }, jan2027);
   assert.equal(badQuestionCount.ok, false);
 
   const badQuestionMarks = validateAndCreateWqsSurvey({
-    surveyPeriod: 'एप्रिल २०२६',
+    surveyPeriod: 'एप्रिल २०२७',
     formType: 'B',
     subcenter: 'भादा',
     village: 'भादा',
@@ -153,11 +235,11 @@ test('WQS survey validation rejects depPop > villagePop and invalid question sco
     dependentHouses: 100,
     dependentPopulation: 500,
     questionScores: WQS_QUESTIONS.B.map(() => 99)
-  });
+  }, jan2027);
   assert.equal(badQuestionMarks.ok, false);
 
   const okServer = validateAndCreateWqsSurvey({
-    surveyPeriod: 'एप्रिल २०२६',
+    surveyPeriod: 'ऑक्टोबर २०२६',
     formType: 'B',
     subcenter: 'भादा',
     village: 'भादा',
@@ -168,13 +250,13 @@ test('WQS survey validation rejects depPop > villagePop and invalid question sco
     dependentHouses: 80,
     dependentPopulation: 400,
     questionScores: validScoresB
-  });
+  }, jan2027);
   assert.equal(okServer.ok, true);
   assert.equal(okServer.survey.totalScore, 30);
   assert.equal(okServer.survey.riskLevel, 'मध्यम जोखीम');
 
   const okStatic = H.validateAndCreateWqsSurvey({
-    surveyPeriod: 'एप्रिल २०२६',
+    surveyPeriod: 'एप्रिल २०२७',
     formType: 'B',
     subcenter: 'भादा',
     village: 'भादा',
@@ -185,7 +267,7 @@ test('WQS survey validation rejects depPop > villagePop and invalid question sco
     dependentHouses: 80,
     dependentPopulation: 400,
     questionScores: validScoresB
-  });
+  }, jan2027);
   assert.equal(okStatic.ok, true);
   assert.equal(okStatic.survey.totalScore, 30);
   assert.equal(okStatic.survey.riskLevel, 'मध्यम जोखीम');

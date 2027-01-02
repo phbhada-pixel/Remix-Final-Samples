@@ -1,1 +1,36 @@
-[]
+[
+  {
+    "id": "WQS_1798883884379_6000",
+    "surveyPeriod": "ऑक्टोबर २०२६",
+    "formType": "A",
+    "phc": "प्रा. आ. केंद्र भादा",
+    "subcenter": "आलमला",
+    "gramPanchayat": "आलमला",
+    "village": "आलमला",
+    "sourceId": "SRC_1798880715976_0_448",
+    "sourceCode": "WS-ALM-TAP-001",
+    "sourceName": "सार्वजनीक नळयोजना शळेजवळील",
+    "sourceType": "सार्वजनिक पाणीपुरवठा योजना (नळ योजना)",
+    "villagePopulation": 3706,
+    "dependentHouses": 650,
+    "dependentPopulation": 3706,
+    "totalScore": 20,
+    "riskLevel": "सौम्य जोखीम",
+    "questionScores": [
+      0,
+      0,
+      20,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "createdBy": "Web User",
+    "createdAt": "2027-01-02T09:58:04.379+00:00",
+    "updatedAt": "2027-01-02T09:58:04.379+00:00"
+  }
+]

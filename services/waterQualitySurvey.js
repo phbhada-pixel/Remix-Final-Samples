@@ -87,18 +87,45 @@ export function mapSourceTypeToFormType(sourceType) {
   return 'C';
 }
 
-export function generateWqsPeriods(baseYear = 2024, refDate = new Date()) {
+export function generateWqsPeriods(baseOrDate = 2026, maybeRefDate = new Date()) {
+  const refDate = baseOrDate instanceof Date ? baseOrDate : (maybeRefDate instanceof Date ? maybeRefDate : new Date());
   const currentYear = refDate.getFullYear();
   const currentMonth = refDate.getMonth() + 1;
-  const periods = [];
-  const safeEndYear = Math.max(baseYear, currentYear);
 
-  for (let y = baseYear; y <= safeEndYear; y++) {
+  // Floor at Oct 2026 so older kalavadis (2024, 2025, Apr 2026) stay restricted from new data entry.
+  const unlocked = ['ऑक्टोबर २०२६'];
+  const maxCheckYear = Math.max(2027, currentYear + (currentMonth >= 11 ? 1 : 0));
+
+  for (let y = 2027; y <= maxCheckYear; y++) {
     const mYear = toDevanagariNumber(y);
-    if (y < currentYear || (y === currentYear && currentMonth >= 3)) {
+    // April Y becomes available as upcoming starting Nov (Y-1), and stays valid through year Y
+    if (currentYear > y || currentYear === y || (currentYear === y - 1 && currentMonth >= 11)) {
+      unlocked.push(`एप्रिल ${mYear}`);
+    }
+    // October Y unlocks when October of year Y arrives (month >= 10)
+    if (currentYear > y || (currentYear === y && currentMonth >= 10)) {
+      unlocked.push(`ऑक्टोबर ${mYear}`);
+    }
+  }
+
+  // Keep only last and current/upcoming kalavadi for new survey entry
+  return unlocked.slice(-2);
+}
+
+export function generateWqsReportPeriods(baseYear = 2024, refDate = new Date()) {
+  const d = refDate instanceof Date ? refDate : new Date();
+  const currentYear = d.getFullYear();
+  const currentMonth = d.getMonth() + 1;
+  const startYear = Math.min(2024, Number(baseYear) || 2024);
+  const maxCheckYear = Math.max(2027, currentYear + (currentMonth >= 11 ? 1 : 0));
+  const periods = [];
+
+  for (let y = startYear; y <= maxCheckYear; y++) {
+    const mYear = toDevanagariNumber(y);
+    if (y < currentYear || currentYear === y || (currentYear === y - 1 && currentMonth >= 11)) {
       periods.push(`एप्रिल ${mYear}`);
     }
-    if (y < currentYear || (y === currentYear && currentMonth >= 9)) {
+    if (y < currentYear || (currentYear === y && currentMonth >= 10)) {
       periods.push(`ऑक्टोबर ${mYear}`);
     }
   }
@@ -217,7 +244,7 @@ export function filterRemainingSourcesForSurvey({ sources = [], surveys = [], pe
   });
 }
 
-export function validateAndCreateWqsSurvey(payload = {}) {
+export function validateAndCreateWqsSurvey(payload = {}, refDate = new Date()) {
   const surveyPeriod = normalizeText(payload.surveyPeriod);
   const formType = normalizeText(payload.formType).toUpperCase();
   const phc = normalizeText(payload.phc) || WQS_PHC_DEFAULT;
@@ -233,6 +260,13 @@ export function validateAndCreateWqsSurvey(payload = {}) {
   const dependentPopulation = Number(payload.dependentPopulation);
 
   if (!surveyPeriod) return { ok: false, error: 'कृपया सर्वेक्षण कालावधी निवडा.' };
+  const allowedPeriods = generateWqsPeriods(2026, refDate instanceof Date ? refDate : new Date());
+  if (!allowedPeriods.includes(surveyPeriod)) {
+    return {
+      ok: false,
+      error: `जुना किंवा अवैध सर्वेक्षण कालावधी प्रतिबंधित आहे. फक्त चालू / आगामी कालावधीसाठी (${allowedPeriods.join(' / ')}) नोंद करता येईल.`
+    };
+  }
   if (!['A', 'B', 'C'].includes(formType)) return { ok: false, error: 'कृपया वैध प्रपत्र (A/B/C) निवडा.' };
   if (!subcenter) return { ok: false, error: 'कृपया उपकेंद्र निवडा.' };
   if (!village) return { ok: false, error: 'कृपया गाव निवडा.' };

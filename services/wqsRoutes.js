@@ -15,6 +15,7 @@ import {
   buildWqsSurveyUniqueKey,
   enrichAnujivSourcesForWqs,
   generateWqsPeriods,
+  generateWqsReportPeriods,
   mapSourceTypeToFormType,
   normalizeText,
   validateAndCreateWqsSurvey
@@ -150,7 +151,8 @@ export function registerWqsRoutes(app, { syncSingleRowToSupabase } = {}) {
 
       res.json({
         success: true,
-        periods: generateWqsPeriods(2024, new Date()),
+        periods: generateWqsPeriods(2026, new Date()),
+        reportPeriods: generateWqsReportPeriods(2024, new Date()),
         subcenters: subcenterNames,
         villages: villageOptions,
         sources,

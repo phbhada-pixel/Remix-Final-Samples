@@ -24053,6 +24053,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       bootstrapped: false,
       activeTab: 'survey',
       periods: [],
+      reportPeriods: [],
       subcenters: [],
       villages: [],
       sources: [],
@@ -24138,7 +24139,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             ].filter(Boolean)));
             return {
               success: true,
-              periods: H.generateWqsPeriods(2024, new Date()),
+              periods: H.generateWqsPeriods(2026, new Date()),
+              reportPeriods: H.generateWqsReportPeriods(2024, new Date()),
               subcenters,
               villages: vList.map(v => ({
                 villageName: String(v.villageName || v.name || '').trim(),
@@ -24154,6 +24156,9 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
         if (res && res.success) {
           wqsState.periods = Array.isArray(res.periods) ? res.periods : [];
+          wqsState.reportPeriods = Array.isArray(res.reportPeriods) && res.reportPeriods.length > 0
+            ? res.reportPeriods
+            : (wqsHelper().generateWqsReportPeriods ? wqsHelper().generateWqsReportPeriods(2024, new Date()) : wqsState.periods);
           wqsState.subcenters = Array.isArray(res.subcenters) ? res.subcenters : [];
           wqsState.villages = Array.isArray(res.villages) ? res.villages : [];
           wqsState.sources = Array.isArray(res.sources) ? res.sources : [];
@@ -24174,7 +24179,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
     function populateWqsSelectControls() {
       const periods = wqsState.periods || [];
-      const latestPeriod = periods.length > 0 ? periods[periods.length - 1] : '';
+      const curMonth = new Date().getMonth() + 1;
+      // Default to last active period during Nov-Feb transition, else current/latest period
+      const defaultEntryPeriod = periods.length > 1 && (curMonth <= 2 || curMonth >= 11)
+        ? periods[0]
+        : (periods[periods.length - 1] || '');
+      const savedPeriods = Array.from(new Set((wqsState.surveys || []).map(s => String(s.surveyPeriod || '').trim()).filter(Boolean)));
+      const reportPeriods = Array.from(new Set([...(wqsState.reportPeriods || periods), ...periods, ...savedPeriods]));
       const subcenters = wqsState.subcenters || [];
 
       const surveyPeriodEl = document.getElementById('wqsSurveyPeriod');
@@ -24183,24 +24194,24 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         surveyPeriodEl.innerHTML = '<option value="">-- कालावधी निवडा --</option>' +
           periods.map(p => `<option value="${wqsEscape(p)}">${wqsEscape(p)}</option>`).join('');
         if (prev && periods.includes(prev)) surveyPeriodEl.value = prev;
-        else if (!prev && latestPeriod) surveyPeriodEl.value = latestPeriod;
+        else if (defaultEntryPeriod) surveyPeriodEl.value = defaultEntryPeriod;
       }
 
       ['wqsExcelPeriod', 'wqsPendingPeriod', 'wqsCardPeriod'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         const prev = el.value;
-        el.innerHTML = periods.map(p => `<option value="${wqsEscape(p)}">${wqsEscape(p)}</option>`).join('');
-        if (prev && periods.includes(prev)) el.value = prev;
-        else if (latestPeriod) el.value = latestPeriod;
+        el.innerHTML = reportPeriods.map(p => `<option value="${wqsEscape(p)}">${wqsEscape(p)}</option>`).join('');
+        if (prev && reportPeriods.includes(prev)) el.value = prev;
+        else if (defaultEntryPeriod) el.value = defaultEntryPeriod;
       });
 
       const histPeriod = document.getElementById('wqsHistoryPeriodFilter');
       if (histPeriod) {
         const prev = histPeriod.value;
         histPeriod.innerHTML = '<option value="ALL">-- सर्व कालावधी --</option>' +
-          periods.map(p => `<option value="${wqsEscape(p)}">${wqsEscape(p)}</option>`).join('');
-        if (prev) histPeriod.value = prev;
+          reportPeriods.map(p => `<option value="${wqsEscape(p)}">${wqsEscape(p)}</option>`).join('');
+        if (prev && (prev === 'ALL' || reportPeriods.includes(prev))) histPeriod.value = prev;
       }
 
       const scSelectConfigs = [
