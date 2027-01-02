@@ -3870,8 +3870,13 @@
       );
     }
     list.sort((a, b) => {
-      if (b.dispatchDate !== a.dispatchDate) return (b.dispatchDate || '').localeCompare(a.dispatchDate || '');
-      return (b.sampleId || '').localeCompare(a.sampleId || '');
+      const dA = String(a.dispatchDate || '').slice(0, 10);
+      const dB = String(b.dispatchDate || '').slice(0, 10);
+      if (dB !== dA) return dB.localeCompare(dA);
+      const srA = Number(a.dispatchSrNo) || 0;
+      const srB = Number(b.dispatchSrNo) || 0;
+      if (srA && srB && srA !== srB) return srA - srB;
+      return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
     });
     return list;
   }
@@ -4029,7 +4034,7 @@
         reportUploadedAt: '',
         createdDate: new Date().toISOString(),
         createdBy: user,
-        history: [{ action: 'DISPATCHED', testType: mode, date: cleanDispatchDate, user, note: `प्रयोगशाळा: ${labName || 'जिल्हा आरोग्य प्रयोगशाळा'}` }]
+        history: [{ action: 'DISPATCHED', testType: mode, dispatchSrNo: maxSrNo, date: cleanDispatchDate, user, note: `प्रयोगशाळा: ${labName || 'जिल्हा आरोग्य प्रयोगशाळा'}` }]
       };
       list.push(record);
       createdRecords.push(record);
@@ -4607,6 +4612,20 @@
 
   function mapSampleDispatchToDb(s) {
     const sampleId = String(s.sampleId || s.id || '');
+    const rawHistory = Array.isArray(s.history)
+      ? s.history.map(h => (h && typeof h === 'object' ? { ...h } : h))
+      : [];
+    const srNum = parseInt(s.dispatchSrNo, 10);
+    if (!isNaN(srNum) && srNum > 0) {
+      const hasMeta = rawHistory.some(h => h && typeof h === 'object' && parseInt(h.dispatchSrNo, 10) > 0);
+      if (!hasMeta) {
+        if (rawHistory[0] && typeof rawHistory[0] === 'object') {
+          rawHistory[0].dispatchSrNo = srNum;
+        } else {
+          rawHistory.unshift({ action: 'DISPATCH_META', dispatchSrNo: srNum });
+        }
+      }
+    }
     return {
       id: sampleId,
       sample_id: sampleId,
@@ -4636,7 +4655,7 @@
       report_uploaded_at: String(s.reportUploadedAt || ''),
       created_date: (parseDateSafe(s.createdDate) || new Date()).toISOString(),
       created_by: String(s.createdBy || ''),
-      history: Array.isArray(s.history) ? s.history : [],
+      history: rawHistory,
       updated_at: new Date().toISOString()
     };
   }
@@ -4654,16 +4673,27 @@
     const testType = upperSampleId.startsWith('BP-')
       ? 'BP'
       : (upperSampleId.startsWith('CHEM-') ? 'CHEM' : 'BIO');
+    let dispatchSrNo = parseInt(row.dispatch_sr_no, 10);
+    if (isNaN(dispatchSrNo) || dispatchSrNo <= 0) dispatchSrNo = 0;
     let chemicalData = null;
     let bleachingData = null;
     for (let i = 0; i < history.length; i++) {
       const h = history[i];
+      if (!dispatchSrNo && h && typeof h === 'object') {
+        const hSr = parseInt(h.dispatchSrNo, 10);
+        if (!isNaN(hSr) && hSr > 0) dispatchSrNo = hSr;
+      }
       if (h && h.chemicalData && typeof h.chemicalData === 'object') {
         chemicalData = { ...(chemicalData || {}), ...h.chemicalData };
       }
       if (h && h.bleachingData && typeof h.bleachingData === 'object') {
         bleachingData = { ...(bleachingData || {}), ...h.bleachingData };
       }
+    }
+    if (!dispatchSrNo && sampleId) {
+      const idParts = String(sampleId).split('-');
+      const tailSeq = idParts.length >= 3 ? parseInt(idParts[idParts.length - 1], 10) : NaN;
+      if (!isNaN(tailSeq) && tailSeq > 0) dispatchSrNo = tailSeq;
     }
     if (row.bleaching_data && typeof row.bleaching_data === 'object') {
       bleachingData = { ...(bleachingData || {}), ...row.bleaching_data };
@@ -4678,6 +4708,7 @@
     return {
       sampleId,
       testType,
+      dispatchSrNo,
       chemicalData,
       bleachingData,
       sourceId: row.source_id || '',

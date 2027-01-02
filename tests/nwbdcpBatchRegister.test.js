@@ -275,3 +275,97 @@ test('Shared water source supports separate BIO and CHEM dispatches on same date
     nwbdcpSampleDispatches.push(...backup);
   }
 });
+
+test('Selection order dictates dispatchSrNo, sampleId sequence, incremental append order, and report/filter sorting for BIO and CHEM', () => {
+  const H = loadStaticHelpers();
+  const state = { sampleDispatches: [], auditLogs: [] };
+
+  const s1 = { id: 'SRC-A', subcenter: 'भादा', village: 'आलमला', sourceName: 'पहिले स्त्रोत A', sourceType: 'विहीर' };
+  const s2 = { id: 'SRC-B', subcenter: 'भादा', village: 'भादा', sourceName: 'दुसरे स्त्रोत B', sourceType: 'हातपंप' };
+  const s3 = { id: 'SRC-C', subcenter: 'भादा', village: 'कोरंगळा', sourceName: 'तिसरे स्त्रोत C', sourceType: 'विद्युत पंप' };
+  const s4 = { id: 'SRC-D', subcenter: 'भादा', village: 'जायफळ', sourceName: 'चौथे स्त्रोत D', sourceType: 'RO Plant' };
+
+  // Custom out-of-order selection: s3 first, s1 second, s2 third
+  const bioDispatch = H.dispatchWaterSamples(state, {
+    dispatchDate: '2027-02-10',
+    testType: 'BIO',
+    selectedSources: [s3, s1, s2]
+  }, 'Tester');
+  assert.equal(bioDispatch.success, true);
+  assert.deepEqual(Array.from(bioDispatch.records, r => r.sourceId), ['SRC-C', 'SRC-A', 'SRC-B']);
+  assert.deepEqual(Array.from(bioDispatch.records, r => r.dispatchSrNo), [1, 2, 3]);
+  assert.deepEqual(
+    Array.from(bioDispatch.records, r => r.sampleId),
+    ['NWBDCP-20270210-0001', 'NWBDCP-20270210-0002', 'NWBDCP-20270210-0003']
+  );
+
+  // Append s4 on same date -> gets #4 and -0004
+  const bioAppend = H.dispatchWaterSamples(state, {
+    dispatchDate: '2027-02-10',
+    testType: 'BIO',
+    selectedSources: [s4]
+  }, 'Tester');
+  assert.equal(bioAppend.success, true);
+  assert.equal(bioAppend.records[0].dispatchSrNo, 4);
+  assert.equal(bioAppend.records[0].sampleId, 'NWBDCP-20270210-0004');
+
+  // Filter returns ascending dispatchSrNo (1, 2, 3, 4)
+  const filteredBio = H.filterDispatchedSamples(state.sampleDispatches, { testType: 'BIO' });
+  assert.deepEqual(Array.from(filteredBio, r => `${r.dispatchSrNo}:${r.sourceId}`), ['1:SRC-C', '2:SRC-A', '3:SRC-B', '4:SRC-D']);
+
+  // CHEM on same date preserves its own independent 1..N sequence in selection order
+  const chemDispatch = H.dispatchWaterSamples(state, {
+    dispatchDate: '2027-02-10',
+    testType: 'CHEM',
+    selectedSources: [s2, s4, s1]
+  }, 'Tester');
+  assert.equal(chemDispatch.success, true);
+  assert.deepEqual(Array.from(chemDispatch.records, r => r.dispatchSrNo), [1, 2, 3]);
+  assert.deepEqual(
+    Array.from(chemDispatch.records, r => r.sampleId),
+    ['CHEM-20270210-0001', 'CHEM-20270210-0002', 'CHEM-20270210-0003']
+  );
+  const filteredChem = H.filterDispatchedSamples(state.sampleDispatches, { testType: 'CHEM' });
+  assert.deepEqual(Array.from(filteredChem, r => `${r.dispatchSrNo}:${r.sourceId}`), ['1:SRC-B', '2:SRC-D', '3:SRC-A']);
+
+  // Backend nwbdcpStore also preserves custom selection order and sorts DESC date, ASC dispatchSrNo
+  const backup = [...nwbdcpSampleDispatches];
+  nwbdcpSampleDispatches.length = 0;
+  try {
+    const older = serverDispatchWaterSamples({
+      dispatchDate: '2027-02-05',
+      testType: 'BIO',
+      selectedSources: [s2, s1]
+    }, 'UnitTest');
+    const newer = serverDispatchWaterSamples({
+      dispatchDate: '2027-02-08',
+      testType: 'BIO',
+      selectedSources: [s3, s2, s1]
+    }, 'UnitTest');
+    assert.equal(older.success, true);
+    assert.equal(newer.success, true);
+
+    const fetched = serverGetDispatchedSamples({ testType: 'BIO' });
+    assert.deepEqual(
+      fetched.map(s => `${s.dispatchDate}#${s.dispatchSrNo}:${s.sourceId}`),
+      [
+        '2027-02-08#1:SRC-C',
+        '2027-02-08#2:SRC-B',
+        '2027-02-08#3:SRC-A',
+        '2027-02-05#1:SRC-B',
+        '2027-02-05#2:SRC-A'
+      ]
+    );
+
+    const rep = serverGenerateNwbdcpReports('ALL', { testType: 'BIO' });
+    assert.equal(rep.dateGroups.length, 2);
+    assert.deepEqual(rep.dateGroups[0].samples.map(s => s.dispatchSrNo), [1, 2, 3]);
+    assert.deepEqual(rep.dateGroups[0].samples.map(s => s.sourceId), ['SRC-C', 'SRC-B', 'SRC-A']);
+    assert.deepEqual(rep.dateGroups[1].samples.map(s => s.dispatchSrNo), [1, 2]);
+    assert.deepEqual(rep.dateGroups[1].samples.map(s => s.sourceId), ['SRC-B', 'SRC-A']);
+  } finally {
+    nwbdcpSampleDispatches.length = 0;
+    nwbdcpSampleDispatches.push(...backup);
+  }
+});
+

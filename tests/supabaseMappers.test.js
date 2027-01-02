@@ -276,3 +276,39 @@ test('village master gramPanchayat round-trips across Supabase mapper, static he
   }
 });
 
+test('NWBDCP dispatchSrNo round-trips via Supabase mappers without unmigrated DB columns (server and static)', async () => {
+  await import('../static-helpers.js');
+  const H = globalThis.StaticClientHelpers;
+
+  const sample = {
+    sampleId: 'CHEM-20270210-0003',
+    testType: 'CHEM',
+    dispatchSrNo: 3,
+    sourceId: 'SRC-CUSTOM-3',
+    sourceName: 'टेस्ट स्त्रोत ३',
+    dispatchDate: '2027-02-10',
+    collectionDate: '2027-02-10',
+    history: [{ action: 'DISPATCHED', testType: 'CHEM', date: '2027-02-10', by: 'Tester' }]
+  };
+
+  // Server mapper keeps DB schema clean (no dispatch_sr_no column) and restores dispatchSrNo from history
+  const serverRow = mapSampleDispatchToDb(sample);
+  assert.equal(Object.prototype.hasOwnProperty.call(serverRow, 'dispatch_sr_no'), false);
+  const serverBack = mapDbToSampleDispatch(serverRow);
+  assert.equal(serverBack.dispatchSrNo, 3);
+
+  // Also test row where sampleId tail differs from custom dispatchSrNo (e.g. non-standard ID): history wins
+  const customIdRow = mapSampleDispatchToDb({ ...sample, sampleId: 'CUSTOM-ID-99', dispatchSrNo: 2, history: [] });
+  assert.equal(mapDbToSampleDispatch(customIdRow).dispatchSrNo, 2);
+
+  // StaticClientHelpers parity
+  const staticRow = H.mapSampleDispatchToDb(sample);
+  assert.equal(Object.prototype.hasOwnProperty.call(staticRow, 'dispatch_sr_no'), false);
+  const staticBack = H.mapDbToSampleDispatch(staticRow);
+  assert.equal(staticBack.dispatchSrNo, 3);
+
+  const staticCustomBack = H.mapDbToSampleDispatch(H.mapSampleDispatchToDb({ ...sample, sampleId: 'CUSTOM-ID-99', dispatchSrNo: 4, history: [] }));
+  assert.equal(staticCustomBack.dispatchSrNo, 4);
+});
+
+

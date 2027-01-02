@@ -7448,8 +7448,11 @@
             <table class="table-modern" style="margin:0;">
               <thead style="position:sticky; top:0; z-index:2; background:#f8fafc;">
                 <tr>
-                  <th style="width:42px; text-align:center;">
-                    <input type="checkbox" id="nwbdcpDispatchHeaderCheckbox" onchange="toggleAllNwbdcpDispatchCheckboxes(this.checked)" aria-label="उपलब्ध सर्व जलस्त्रोत निवडा">
+                  <th style="width:68px; text-align:center; white-space:nowrap;">
+                    <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; font-size:11.5px; font-weight:800; color:#334155;">
+                      <input type="checkbox" id="nwbdcpDispatchHeaderCheckbox" onchange="toggleAllNwbdcpDispatchCheckboxes(this.checked)" aria-label="उपलब्ध सर्व जलस्त्रोत निवडा">
+                      <span>क्रम</span>
+                    </label>
                   </th>
                   <th style="white-space:nowrap;">उपकेंद्र / गाव</th>
                   <th>जलस्त्रोताचे नाव (कोड)</th>
@@ -7460,6 +7463,8 @@
               <tbody id="nwbdcpDispatchSourcesTableBody"></tbody>
             </table>
           </div>
+
+          <div id="nwbdcpDispatchQueueBox" style="display:none; margin-top:12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px;"></div>
 
           <!-- Single Clear Action Bar -->
           <div style="margin-top:14px; padding-top:14px; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
@@ -7753,17 +7758,17 @@
                   <th style="width:40px; text-align:center;">
                     <input type="checkbox" id="nwbdcpLabHeaderCheckbox" onchange="toggleAllNwbdcpLabCheckboxes(this.checked)">
                   </th>
-                  <th style="width:50px; text-align:center;">#</th>
-                  <th>नमुना आयडी (Sample ID)</th>
-                  <th>पाठवणी दिनांक</th>
-                  <th>उपकेंद्र</th>
-                  <th>गाव</th>
-                  <th>जलस्त्रोताचे नाव (Source)</th>
-                  <th style="min-width:170px;">स्वतंत्र निकाल (योग्य / अयोग्य)</th>
-                  <th>अहवाल दिनांक</th>
-                  <th style="text-align:center;">अहवालाची प्रत (Report Copy)</th>
-                  <th>निकाल स्थिती (Status)</th>
-                  <th style="text-align:center; width:170px;">कृती (Actions)</th>
+                  <th style="width:48px; text-align:center; white-space:nowrap;">#</th>
+                  <th style="white-space:nowrap;">नमुना आयडी (Sample ID)</th>
+                  <th style="white-space:nowrap;">पाठवणी दिनांक</th>
+                  <th style="white-space:nowrap;">उपकेंद्र</th>
+                  <th style="white-space:nowrap;">गाव</th>
+                  <th style="min-width:185px;">जलस्त्रोताचे नाव (Source)</th>
+                  <th style="min-width:165px; white-space:nowrap;">स्वतंत्र निकाल (योग्य / अयोग्य)</th>
+                  <th style="white-space:nowrap;">अहवाल दिनांक</th>
+                  <th style="text-align:center; white-space:nowrap;">अहवालाची प्रत (Report Copy)</th>
+                  <th style="white-space:nowrap;">निकाल स्थिती (Status)</th>
+                  <th style="text-align:center; width:150px; white-space:nowrap;">कृती (Actions)</th>
                 </tr>
               </thead>
               <tbody id="nwbdcpLabResultsTableBody">
@@ -23379,6 +23384,37 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       return idStr.startsWith('CHEM-') ? 'CHEM' : 'BIO';
     }
 
+    function extractNwbdcpSampleSeqFallback(s) {
+      if (!s) return 0;
+      const sr = parseInt(s.dispatchSrNo, 10);
+      if (!isNaN(sr) && sr > 0) return sr;
+      if (Array.isArray(s.history)) {
+        for (const h of s.history) {
+          const hSr = parseInt(h && h.dispatchSrNo, 10);
+          if (!isNaN(hSr) && hSr > 0) return hSr;
+        }
+      }
+      const match = String(s.sampleId || '').match(/-(\d+)$/);
+      if (match) {
+        const parsed = parseInt(match[1], 10);
+        if (!isNaN(parsed) && parsed > 0) return parsed;
+      }
+      return 0;
+    }
+
+    function sortNwbdcpSamplesByBatchAndOrder(samples) {
+      return [...(Array.isArray(samples) ? samples : [])].sort((a, b) => {
+        const dA = String(a?.dispatchDate || '').slice(0, 10);
+        const dB = String(b?.dispatchDate || '').slice(0, 10);
+        if (dB !== dA) return dB.localeCompare(dA);
+        const srA = extractNwbdcpSampleSeqFallback(a);
+        const srB = extractNwbdcpSampleSeqFallback(b);
+        if (srA && srB && srA !== srB) return srA - srB;
+        if (srA !== srB) return srA ? -1 : 1;
+        return String(a?.sampleId || '').localeCompare(String(b?.sampleId || ''));
+      });
+    }
+
     function applyNwbdcpModeFilter() {
       const mode = window.nwbdcpActiveMode === 'WQS' ? 'WQS' : (window.nwbdcpActiveMode === 'BP' ? 'BP' : (window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO'));
       nwbdcpBleachingSamplesList = (nwbdcpAllDispatchedSamplesList || []).filter(s => getNwbdcpSampleMode(s) === 'BP');
@@ -23392,11 +23428,25 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         dateGroups[dDate].push(d);
       });
       Object.values(dateGroups).forEach(group => {
-        group.sort((a, b) => String(a.sampleId || '').localeCompare(String(b.sampleId || '')));
-        group.forEach((d, idx) => {
-          if (!d.dispatchSrNo || typeof d.dispatchSrNo !== 'number') d.dispatchSrNo = idx + 1;
+        group.sort((a, b) => {
+          const srA = extractNwbdcpSampleSeqFallback(a);
+          const srB = extractNwbdcpSampleSeqFallback(b);
+          if (srA && srB && srA !== srB) return srA - srB;
+          if (srA !== srB) return srA ? -1 : 1;
+          return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
+        });
+        let nextFreeSr = group.reduce((mx, item) => Math.max(mx, extractNwbdcpSampleSeqFallback(item)), 0);
+        group.forEach(d => {
+          const resolved = extractNwbdcpSampleSeqFallback(d);
+          if (resolved > 0) {
+            d.dispatchSrNo = resolved;
+          } else {
+            nextFreeSr += 1;
+            d.dispatchSrNo = nextFreeSr;
+          }
         });
       });
+      nwbdcpDispatchedSamplesList = sortNwbdcpSamplesByBatchAndOrder(nwbdcpDispatchedSamplesList);
     }
 
     function setNwbdcpMode(mode) {
@@ -23494,7 +23544,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       if (bioBar) bioBar.style.display = isChem ? 'none' : 'block';
       if (chemNotice) chemNotice.style.display = isChem ? 'block' : 'none';
 
-      if (typeof selectedDispatchSources !== 'undefined') selectedDispatchSources.clear();
+      if (typeof clearDispatchSourceSelection === 'function') clearDispatchSourceSelection();
+      else if (typeof selectedDispatchSources !== 'undefined') selectedDispatchSources.clear();
       if (typeof checkedRegisterSamples !== 'undefined') checkedRegisterSamples.clear();
       if (typeof checkedLabSamples !== 'undefined') checkedLabSamples.clear();
       if (typeof labIndividualResults !== 'undefined') labIndividualResults.clear();
@@ -26116,12 +26167,44 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
     }
 
     // =========================================================================
-    // MULTI-SELECT SAMPLE DISPATCH CONTROLLER
+    // MULTI-SELECT SAMPLE DISPATCH CONTROLLER (ORDERED SELECTION)
     // =========================================================================
     let selectedDispatchSubcenters = new Set();
     let selectedDispatchVillages = new Set();
     let selectedDispatchSources = new Set();
+    let selectedDispatchOrder = [];
     let nwbdcpDispatchInitialized = false;
+
+    function addDispatchSourceInOrder(sourceId) {
+      if (!sourceId) return;
+      if (!selectedDispatchSources.has(sourceId)) {
+        selectedDispatchSources.add(sourceId);
+        selectedDispatchOrder.push(sourceId);
+      }
+    }
+
+    function removeDispatchSourceInOrder(sourceId) {
+      selectedDispatchSources.delete(sourceId);
+      selectedDispatchOrder = selectedDispatchOrder.filter(id => id !== sourceId);
+    }
+
+    function clearDispatchSourceSelection() {
+      selectedDispatchSources.clear();
+      selectedDispatchOrder = [];
+    }
+
+    function moveNwbdcpDispatchOrder(sourceId, delta) {
+      const idx = selectedDispatchOrder.indexOf(sourceId);
+      if (idx === -1) return;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= selectedDispatchOrder.length) return;
+      const next = [...selectedDispatchOrder];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      selectedDispatchOrder = next;
+      selectedDispatchSources = new Set(next);
+      renderNwbdcpDispatchSourcesList();
+    }
 
     function pruneStaleNwbdcpDispatchSources() {
       const validSourceIds = new Set(
@@ -26133,9 +26216,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           )
           .map(s => s.id)
       );
-      selectedDispatchSources.forEach(id => {
-        if (!validSourceIds.has(id)) selectedDispatchSources.delete(id);
-      });
+      selectedDispatchOrder = selectedDispatchOrder.filter(id => validSourceIds.has(id));
+      selectedDispatchSources = new Set(selectedDispatchOrder);
     }
 
     function updateNwbdcpDispatchSubcenterCountBadge() {
@@ -26197,7 +26279,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           .forEach(v => selectedDispatchVillages.add(v.villageName));
       } else {
         selectedDispatchVillages.clear();
-        selectedDispatchSources.clear();
+        clearDispatchSourceSelection();
       }
       renderNwbdcpDispatchSection();
     }
@@ -26256,7 +26338,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         filteredVillages.forEach(v => selectedDispatchVillages.add(v.villageName));
       } else {
         selectedDispatchVillages.clear();
-        selectedDispatchSources.clear();
+        clearDispatchSourceSelection();
       }
       renderNwbdcpDispatchVillagesList();
     }
@@ -26317,13 +26399,69 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const colEl = document.getElementById('nwbdcpDispatchCollectionDate');
       if (colEl && !colEl.value && dispatchDate) colEl.value = dispatchDate;
       // Drop any previously checked sources that are already dispatched on this newly chosen date
-      for (const id of Array.from(selectedDispatchSources)) {
+      for (const id of [...selectedDispatchOrder]) {
         const src = nwbdcpWaterSourcesList.find(s => s.id === id);
         if (!src || findExistingDispatchForDate(src, dispatchDate)) {
-          selectedDispatchSources.delete(id);
+          removeDispatchSourceInOrder(id);
         }
       }
       renderNwbdcpDispatchSourcesList();
+    }
+
+    function renderNwbdcpDispatchQueueBox(dispatchDate) {
+      const box = document.getElementById('nwbdcpDispatchQueueBox');
+      if (!box) return;
+      const sourceById = new Map((nwbdcpWaterSourcesList || []).map(s => [s.id, s]));
+      const activeMode = window.nwbdcpActiveMode === 'CHEM' ? 'CHEM' : 'BIO';
+      const existingForDateCount = (nwbdcpDispatchedSamplesList || []).filter(d =>
+        String(d.dispatchDate || '').trim().slice(0, 10) === String(dispatchDate || '').trim().slice(0, 10)
+      ).reduce((maxSr, d) => Math.max(maxSr, extractNwbdcpSampleSeqFallback(d)), 0);
+
+      const orderedSources = selectedDispatchOrder
+        .filter(id => selectedDispatchSources.has(id))
+        .map(id => sourceById.get(id))
+        .filter(Boolean);
+
+      if (orderedSources.length === 0) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div style="font-size:12.5px; font-weight:800; color:#0f172a;">
+            निवडलेला नमुना पाठवणी क्रम · <span style="font-variant-numeric:tabular-nums; color:#0369a1;">${orderedSources.length} नमुने</span>
+          </div>
+          <div style="font-size:11.5px; color:#475569;">
+            ${existingForDateCount > 0 ? `या दिनांकास आधीचे #1..#${existingForDateCount} नोंदवले आहेत · पुढील क्रमांक #${existingForDateCount + 1} पासून` : 'याच क्रमाने नमुना क्रमांक (#1, #2, #3...) दिले जातील'}
+          </div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:4px; max-height:210px; overflow-y:auto;">
+          ${orderedSources.map((s, idx) => {
+            const safeId = escapeNwbdcpHtml(s.id);
+            const assignedNo = existingForDateCount + idx + 1;
+            const isFirst = idx === 0;
+            const isLast = idx === orderedSources.length - 1;
+            return `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:5px 10px;">
+                <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+                  <span style="font-family:monospace; font-variant-numeric:tabular-nums; font-weight:800; font-size:12px; color:${activeMode === 'CHEM' ? '#92400e' : '#0369a1'}; min-width:30px;">#${assignedNo}</span>
+                  <div style="font-size:12px; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                    <b>${escapeNwbdcpHtml(s.village)}</b> · ${escapeNwbdcpHtml(s.sourceName)} <span style="font-family:monospace; font-size:11px; color:#64748b;">(${escapeNwbdcpHtml(s.sourceCode || s.sourceId || s.id)})</span>
+                  </div>
+                </div>
+                <div style="display:inline-flex; align-items:center; gap:4px; shrink:0;">
+                  <button type="button" onclick="moveNwbdcpDispatchOrder('${safeId}', -1)" ${isFirst ? 'disabled' : ''} aria-label="${escapeNwbdcpHtml(s.sourceName)} वर न्या" title="वर न्या" style="padding:3px 7px; font-size:11px; font-weight:800; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; border-radius:4px; cursor:${isFirst ? 'not-allowed' : 'pointer'}; opacity:${isFirst ? '0.4' : '1'};">▲</button>
+                  <button type="button" onclick="moveNwbdcpDispatchOrder('${safeId}', 1)" ${isLast ? 'disabled' : ''} aria-label="${escapeNwbdcpHtml(s.sourceName)} खाली न्या" title="खाली न्या" style="padding:3px 7px; font-size:11px; font-weight:800; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; border-radius:4px; cursor:${isLast ? 'not-allowed' : 'pointer'}; opacity:${isLast ? '0.4' : '1'};">▼</button>
+                  <button type="button" onclick="onNwbdcpDispatchSourceCheckboxChange('${safeId}', false)" aria-label="${escapeNwbdcpHtml(s.sourceName)} निवडीतून काढा" title="काढा" style="padding:3px 7px; font-size:11px; font-weight:800; border:1px solid #fecaca; background:#fef2f2; color:#b91c1c; border-radius:4px; cursor:pointer;">✕</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
     }
 
     function renderNwbdcpDispatchSourcesList() {
@@ -26357,12 +26495,21 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         if (existing) {
           dupMap.set(s.id, existing);
           dispatchedCount++;
-          selectedDispatchSources.delete(s.id);
+          removeDispatchSourceInOrder(s.id);
         }
       });
 
       const availableSources = sources.filter(s => !dupMap.has(s.id));
       const visibleSources = hideDispatched ? availableSources : sources;
+
+      const existingForDateMaxSr = (nwbdcpDispatchedSamplesList || []).filter(d =>
+        String(d.dispatchDate || '').trim().slice(0, 10) === String(dispatchDate || '').trim().slice(0, 10)
+      ).reduce((maxSr, d) => Math.max(maxSr, extractNwbdcpSampleSeqFallback(d)), 0);
+
+      const orderIndexMap = new Map();
+      selectedDispatchOrder.forEach((id, idx) => {
+        orderIndexMap.set(id, existingForDateMaxSr + idx + 1);
+      });
 
       const tbody = document.getElementById('nwbdcpDispatchSourcesTableBody');
       const counterEl = document.getElementById('nwbdcpDispatchSelectedCounter');
@@ -26381,15 +26528,17 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       }
 
       if (counterEl) {
-        counterEl.innerText = `उपलब्ध: ${availableSources.length} · पाठवलेले: ${dispatchedCount} · निवडलेले: ${selectedDispatchSources.size}`;
+        counterEl.innerText = `उपलब्ध: ${availableSources.length} · पाठवलेले: ${dispatchedCount} · निवडलेले: ${selectedDispatchOrder.length}`;
       }
 
       if (submitBtn) {
-        submitBtn.innerText = selectedDispatchSources.size > 0
-          ? `निवडलेले ${selectedDispatchSources.size} नमुने पाठवा`
+        submitBtn.innerText = selectedDispatchOrder.length > 0
+          ? `निवडलेले ${selectedDispatchOrder.length} नमुने पाठवा`
           : 'निवडलेले नमुने पाठवा';
-        submitBtn.style.opacity = selectedDispatchSources.size > 0 ? '1' : '0.75';
+        submitBtn.style.opacity = selectedDispatchOrder.length > 0 ? '1' : '0.75';
       }
+
+      renderNwbdcpDispatchQueueBox(dispatchDate);
 
       if (!tbody) return;
 
@@ -26406,14 +26555,18 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         const existing = dupMap.get(s.id);
         const isAlreadySent = Boolean(existing);
         const isChecked = !isAlreadySent && selectedDispatchSources.has(s.id);
+        const seqNo = isChecked ? (orderIndexMap.get(s.id) || '') : '';
         const code = escapeNwbdcpHtml(s.sourceCode || s.sourceId || s.id);
         const rowBg = isAlreadySent ? '#f8fafc' : (isChecked ? '#f0f9ff' : '#ffffff');
         const safeId = escapeNwbdcpHtml(s.id);
 
         return `
           <tr onclick="if(${!isAlreadySent} && event.target.tagName!=='INPUT'){onNwbdcpDispatchSourceCheckboxChange('${safeId}', ${!isChecked});}" style="cursor:${isAlreadySent ? 'not-allowed' : 'pointer'}; background:${rowBg}; ${isAlreadySent ? 'opacity:0.78;' : ''}">
-            <td style="text-align:center;">
-              <input type="checkbox" value="${safeId}" ${isChecked ? 'checked' : ''} ${isAlreadySent ? 'disabled title="या दिनांकास आधीच पाठवले गेले आहे"' : ''} onchange="onNwbdcpDispatchSourceCheckboxChange('${safeId}', this.checked)">
+            <td style="text-align:center; white-space:nowrap;">
+              <div style="display:inline-flex; align-items:center; gap:5px;">
+                <input type="checkbox" value="${safeId}" ${isChecked ? 'checked' : ''} ${isAlreadySent ? 'disabled title="या दिनांकास आधीच पाठवले गेले आहे"' : ''} onchange="onNwbdcpDispatchSourceCheckboxChange('${safeId}', this.checked)">
+                ${seqNo ? `<span style="font-family:monospace; font-variant-numeric:tabular-nums; font-weight:800; font-size:11.5px; color:#0369a1;">#${seqNo}</span>` : ''}
+              </div>
             </td>
             <td style="white-space:nowrap;">
               <div style="font-weight:700; color:#0f172a;">${escapeNwbdcpHtml(s.village)}</div>
@@ -26428,8 +26581,8 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             </td>
             <td style="white-space:nowrap; font-size:12px;">
               ${isAlreadySent
-                ? `<div style="font-weight:700; color:#047857;">✓ आधीच पाठवले</div><div style="font-family:monospace; font-size:11px; color:#64748b;">${escapeNwbdcpHtml(existing.sampleId)}</div>`
-                : `<span style="color:#475569; font-weight:600;">${isChecked ? 'निवडलेले' : 'पाठवण्यासाठी उपलब्ध'}</span>`
+                ? `<div style="font-weight:700; color:#047857;">✓ आधीच पाठवले ${existing.dispatchSrNo ? `(#${existing.dispatchSrNo})` : ''}</div><div style="font-family:monospace; font-size:11px; color:#64748b;">${escapeNwbdcpHtml(existing.sampleId)}</div>`
+                : `<span style="color:${isChecked ? '#0369a1' : '#475569'}; font-weight:${isChecked ? '800' : '600'}; font-variant-numeric:tabular-nums;">${isChecked ? `नमुना क्रम #${seqNo}` : 'पाठवण्यासाठी उपलब्ध'}</span>`
               }
             </td>
           </tr>
@@ -26446,9 +26599,9 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
       if (isChecked) {
-        selectedDispatchSources.add(sourceId);
+        addDispatchSourceInOrder(sourceId);
       } else {
-        selectedDispatchSources.delete(sourceId);
+        removeDispatchSourceInOrder(sourceId);
       }
       renderNwbdcpDispatchSourcesList();
     }
@@ -26472,15 +26625,15 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       );
 
       if (!checkAll && !search && typeFilter === 'ALL') {
-        selectedDispatchSources.clear();
+        clearDispatchSourceSelection();
       } else {
         sources.forEach(s => {
           if (checkAll) {
             if (!findExistingDispatchForDate(s, dispatchDate)) {
-              selectedDispatchSources.add(s.id);
+              addDispatchSourceInOrder(s.id);
             }
           } else {
-            selectedDispatchSources.delete(s.id);
+            removeDispatchSourceInOrder(s.id);
           }
         });
       }
@@ -26509,14 +26662,14 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
 
       selectedDispatchSubcenters.clear();
       selectedDispatchVillages.clear();
-      selectedDispatchSources.clear();
+      clearDispatchSourceSelection();
 
       renderNwbdcpDispatchSection();
       showToast('सर्व निवड व फिल्टर साफ केले गेले.');
     }
 
     function submitNwbdcpBatchDispatch() {
-      if (selectedDispatchSources.size === 0) {
+      if (selectedDispatchOrder.length === 0) {
         showToast('कृपया नमुने पाठवण्यासाठी किमान एक उपलब्ध जलस्त्रोत निवडा.', 'error');
         return;
       }
@@ -26525,7 +26678,11 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const dispatchDate = document.getElementById('nwbdcpDispatchDate').value;
       const labName = document.getElementById('nwbdcpDispatchLabName').value;
 
-      const selectedList = nwbdcpWaterSourcesList.filter(s => selectedDispatchSources.has(s.id));
+      const sourceById = new Map((nwbdcpWaterSourcesList || []).map(s => [s.id, s]));
+      const selectedList = selectedDispatchOrder
+        .filter(id => selectedDispatchSources.has(id))
+        .map(id => sourceById.get(id))
+        .filter(Boolean);
       const sourcesToDispatch = selectedList.filter(s => !findExistingDispatchForDate(s, dispatchDate));
       const clientSkipped = selectedList.length - sourcesToDispatch.length;
 
@@ -26570,7 +26727,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           const sentCount = res.dispatchedCount || res.count || (Array.isArray(res.samples) ? res.samples.length : sourcesToDispatch.length);
           const totalSkipped = (Number(res.skippedCount) || 0) + clientSkipped;
           showToast(res.message || `${sentCount} नमुने प्रयोगशाळेकडे रवाना झाले!`);
-          selectedDispatchSources.clear();
+          clearDispatchSourceSelection();
           window.lastDispatchedDateRef = dispatchDate;
 
           const countEl = document.getElementById('nwbdcpSuccessModalCount');
@@ -26615,7 +26772,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         if (dInput) dInput.value = dateVal;
         if (cInput) cInput.value = dateVal;
       }
-      selectedDispatchSources.clear();
+      clearDispatchSourceSelection();
       switchNwbdcpSubtab('dispatch');
       renderNwbdcpDispatchSourcesList();
       showToast('ℹ️ आपण या पाठवणीमध्ये आणखी नमुने जोडू शकता.');
@@ -26715,7 +26872,12 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       });
       const sortedDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
       return sortedDates.map((date, gIdx) => {
-        const batchSamples = [...byDate[date]].sort((a, b) => (Number(a.dispatchSrNo) || 0) - (Number(b.dispatchSrNo) || 0) || String(a.sampleId || '').localeCompare(String(b.sampleId || '')));
+        const batchSamples = [...byDate[date]].sort((a, b) => {
+          const srA = extractNwbdcpSampleSeqFallback(a);
+          const srB = extractNwbdcpSampleSeqFallback(b);
+          if (srA && srB && srA !== srB) return srA - srB;
+          return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
+        });
         const linkMap = new Map();
         batchSamples.forEach(s => {
           const url = String(s.reportFileUrl || '').trim();
@@ -27141,7 +27303,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
-      samples.sort((a, b) => (a.dispatchSrNo || 0) - (b.dispatchSrNo || 0) || a.sampleId.localeCompare(b.sampleId));
+      samples = sortNwbdcpSamplesByBatchAndOrder(samples);
 
       const area = document.getElementById('nwbdcpStickersPrintArea');
       if (area) {
@@ -27173,7 +27335,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
       const currentYear = new Date().getFullYear();
       const labAddress = (samples[0]?.labName || document.getElementById('nwbdcpDispatchLabName')?.value || 'जिल्हा सार्वजनिक आरोग्य प्रयोगशाळा, लातूर').trim();
 
-      const sorted = [...samples].sort((a, b) => (a.dispatchSrNo || 0) - (b.dispatchSrNo || 0) || a.sampleId.localeCompare(b.sampleId));
+      const sorted = sortNwbdcpSamplesByBatchAndOrder(samples);
 
       const isChemLetter = samples.some(s => getNwbdcpSampleMode(s) === 'CHEM') || window.nwbdcpActiveMode === 'CHEM';
       const refPrefix = isChemLetter ? 'NWBDCP-CHEM' : 'NWBDCP';
@@ -27339,7 +27501,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
         return;
       }
 
-      samples.sort((a, b) => (a.dispatchSrNo || 0) - (b.dispatchSrNo || 0) || a.sampleId.localeCompare(b.sampleId));
+      samples = sortNwbdcpSamplesByBatchAndOrder(samples);
       window.currentCombinedSamplesRef = samples;
 
       const letterPart = buildGovLetterHtml(samples, refDate);
@@ -27917,9 +28079,13 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
           d.sampleId.toLowerCase().includes(q) || 
           (d.sourceCode && d.sourceCode.toLowerCase().includes(q)) ||
           d.sourceName.toLowerCase().includes(q) ||
-          d.village.toLowerCase().includes(q)
+          d.village.toLowerCase().includes(q) ||
+          String(d.dispatchSrNo || '').includes(q)
         );
       }
+
+      // Maintain batch order (dispatchDate DESC) and exact selection sequence (#1, #2, #3...) within each batch
+      list = sortNwbdcpSamplesByBatchAndOrder(list);
 
       // Update total pending badge
       const pendingCount = nwbdcpDispatchedSamplesList.filter(d => d.status !== 'अहवाल अपडेट पूर्ण').length;
@@ -28009,17 +28175,17 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
             <td style="text-align:center;">
               <input type="checkbox" value="${d.sampleId}" ${isChecked ? 'checked' : ''} onchange="onNwbdcpLabCheckboxChange('${d.sampleId}', this.checked)">
             </td>
-            <td style="text-align:center; font-weight:800; color:#475569;">#${permanentSr}</td>
-            <td style="font-family:monospace; font-weight:800; color:${isChemMode ? '#92400e' : '#0369a1'};">${d.sampleId}</td>
-            <td><b>${nwbdcpFormatDateForDisplay(d.dispatchDate)}</b></td>
-            <td>${d.subcenter}</td>
-            <td><b>${d.village}</b></td>
-            <td style="font-weight:700;">
-              <span style="font-family:monospace; font-size:11px; background:${isChemMode ? '#fef3c7' : '#e0f2fe'}; color:${isChemMode ? '#92400e' : '#0369a1'}; padding:2px 5px; border-radius:4px; margin-right:5px; border:1px solid ${isChemMode ? '#fcd34d' : '#bae6fd'};">${d.sourceCode || d.sourceId || ''}</span>
-              ${d.sourceName}
+            <td style="text-align:center; font-weight:800; color:#475569; white-space:nowrap; font-variant-numeric:tabular-nums;">#${permanentSr}</td>
+            <td style="font-family:monospace; font-weight:800; color:${isChemMode ? '#92400e' : '#0369a1'}; white-space:nowrap; font-size:12px;">${d.sampleId}</td>
+            <td style="white-space:nowrap; font-variant-numeric:tabular-nums;"><b>${nwbdcpFormatDateForDisplay(d.dispatchDate)}</b></td>
+            <td style="white-space:nowrap;">${d.subcenter}</td>
+            <td style="white-space:nowrap;"><b>${d.village}</b></td>
+            <td style="font-weight:700; min-width:185px;">
+              <span style="font-family:monospace; font-size:11px; background:${isChemMode ? '#fef3c7' : '#e0f2fe'}; color:${isChemMode ? '#92400e' : '#0369a1'}; padding:2px 5px; border-radius:4px; margin-right:5px; border:1px solid ${isChemMode ? '#fcd34d' : '#bae6fd'}; white-space:nowrap;">${d.sourceCode || d.sourceId || ''}</span>
+              <span>${d.sourceName}</span>
             </td>
             <td style="white-space:nowrap;">${resCellHtml}</td>
-            <td>${nwbdcpFormatDateForDisplay(d.reportReceivedDate) || '--'}</td>
+            <td style="white-space:nowrap; font-variant-numeric:tabular-nums;">${nwbdcpFormatDateForDisplay(d.reportReceivedDate) || '--'}</td>
             <td style="text-align:center;">${reportCopyCell}</td>
             <td>${statusBadge}</td>
             <td style="text-align:center; white-space:nowrap;">
@@ -29274,7 +29440,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
                   </tr>
                 </thead>
                 <tbody>
-                  ${(dg.samples || []).map((row, idx) => {
+                  ${sortNwbdcpSamplesByBatchAndOrder(dg.samples || []).map((row, idx) => {
                     const resStr = String(row.result || '');
                     const resColor = (resStr.includes('योग्य') && !resStr.includes('अयोग्य')) ? '#15803d' : (resStr.includes('अयोग्य') ? '#b91c1c' : '#b45309');
                     const repUrl = String(row.reportFileUrl || '').trim();
@@ -29315,7 +29481,7 @@ BS_VIL_5,श्री सुर्यवंशी एस. आर.,18-02-2026,भ
                 </tbody>
               </table>
             </div>
-            ${isChemReport ? `<div style="padding:0 12px 14px 12px;">${(dg.samples || []).map((row, idx) => buildNwbdcpChemReportCardHtml(row, idx)).join('')}</div>` : ''}
+            ${isChemReport ? `<div style="padding:0 12px 14px 12px;">${sortNwbdcpSamplesByBatchAndOrder(dg.samples || []).map((row, idx) => buildNwbdcpChemReportCardHtml(row, idx)).join('')}</div>` : ''}
           </div>
         `;
       }).join('');

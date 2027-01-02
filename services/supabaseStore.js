@@ -579,6 +579,20 @@ export function mapDbToWaterSource(d) {
 
 export function mapSampleDispatchToDb(s) {
   const sampleId = String(s.sampleId || s.id || '');
+  const rawHistory = Array.isArray(s.history)
+    ? s.history.map(h => (h && typeof h === 'object' ? { ...h } : h))
+    : [];
+  const srNum = parseInt(s.dispatchSrNo, 10);
+  if (!isNaN(srNum) && srNum > 0) {
+    const hasMeta = rawHistory.some(h => h && typeof h === 'object' && parseInt(h.dispatchSrNo, 10) > 0);
+    if (!hasMeta) {
+      if (rawHistory[0] && typeof rawHistory[0] === 'object') {
+        rawHistory[0].dispatchSrNo = srNum;
+      } else {
+        rawHistory.unshift({ action: 'DISPATCH_META', dispatchSrNo: srNum });
+      }
+    }
+  }
   return {
     id: sampleId,
     sample_id: sampleId,
@@ -608,7 +622,7 @@ export function mapSampleDispatchToDb(s) {
     report_uploaded_at: String(s.reportUploadedAt || ''),
     created_date: toIsoString(s.createdDate, new Date().toISOString()),
     created_by: String(s.createdBy || ''),
-    history: Array.isArray(s.history) ? s.history : [],
+    history: rawHistory,
     updated_at: new Date().toISOString()
   };
 }
@@ -625,16 +639,27 @@ export function mapDbToSampleDispatch(d) {
   const testType = upperSampleId.startsWith('BP-')
     ? 'BP'
     : (upperSampleId.startsWith('CHEM-') ? 'CHEM' : 'BIO');
+  let dispatchSrNo = parseInt(d.dispatch_sr_no, 10);
+  if (isNaN(dispatchSrNo) || dispatchSrNo <= 0) dispatchSrNo = 0;
   let chemicalData = null;
   let bleachingData = null;
   for (let i = 0; i < history.length; i++) {
     const h = history[i];
+    if (!dispatchSrNo && h && typeof h === 'object') {
+      const hSr = parseInt(h.dispatchSrNo, 10);
+      if (!isNaN(hSr) && hSr > 0) dispatchSrNo = hSr;
+    }
     if (h && h.chemicalData && typeof h.chemicalData === 'object') {
       chemicalData = { ...(chemicalData || {}), ...h.chemicalData };
     }
     if (h && h.bleachingData && typeof h.bleachingData === 'object') {
       bleachingData = { ...(bleachingData || {}), ...h.bleachingData };
     }
+  }
+  if (!dispatchSrNo && sampleId) {
+    const idParts = String(sampleId).split('-');
+    const tailSeq = idParts.length >= 3 ? parseInt(idParts[idParts.length - 1], 10) : NaN;
+    if (!isNaN(tailSeq) && tailSeq > 0) dispatchSrNo = tailSeq;
   }
   if (d.bleaching_data && typeof d.bleaching_data === 'object') {
     bleachingData = { ...(bleachingData || {}), ...d.bleaching_data };
@@ -649,6 +674,7 @@ export function mapDbToSampleDispatch(d) {
   return {
     sampleId,
     testType,
+    dispatchSrNo,
     chemicalData,
     bleachingData,
     sourceId: d.source_id || '',

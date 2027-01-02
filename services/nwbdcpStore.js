@@ -644,6 +644,7 @@ export function dispatchWaterSamples(payload, user = "System") {
       history: [{
         action: "DISPATCHED",
         testType: mode,
+        dispatchSrNo: maxSrNo,
         status: SAMPLE_STATUSES.DISPATCHED,
         date: cleanDispatchDate,
         by: user,
@@ -715,8 +716,16 @@ export function getDispatchedSamples(filters = {}) {
     );
   }
 
-  // Sort descending by dispatch date and sample ID
-  list.sort((a, b) => b.dispatchDate.localeCompare(a.dispatchDate) || b.sampleId.localeCompare(a.sampleId));
+  // Sort descending by dispatch date (newest batch first), ascending by dispatchSrNo (selection order) within batch
+  list.sort((a, b) => {
+    const dA = String(a.dispatchDate || '').slice(0, 10);
+    const dB = String(b.dispatchDate || '').slice(0, 10);
+    if (dB !== dA) return dB.localeCompare(dA);
+    const srA = Number(a.dispatchSrNo) || 0;
+    const srB = Number(b.dispatchSrNo) || 0;
+    if (srA && srB && srA !== srB) return srA - srB;
+    return String(a.sampleId || '').localeCompare(String(b.sampleId || ''));
+  });
 
   return list;
 }
@@ -1188,13 +1197,16 @@ export function generateNwbdcpReports(reportType, options = {}) {
     return new Date(clean).getTime() || 0;
   }
 
-  // Sort samples: Primary Dispatch Date DESC (Newest First), Secondary Sample ID ASC
+  // Sort samples: Primary Dispatch Date DESC (Newest First), Secondary dispatchSrNo ASC (selection order)
   samples.sort((a, b) => {
     const timeA = parseDateTimestamp(a.dispatchDate);
     const timeB = parseDateTimestamp(b.dispatchDate);
     if (timeB !== timeA) {
       return timeB - timeA; // DESCENDING order (Newest date at top)
     }
+    const srA = Number(a.dispatchSrNo) || 0;
+    const srB = Number(b.dispatchSrNo) || 0;
+    if (srA && srB && srA !== srB) return srA - srB;
     return (a.sampleId || '').localeCompare(b.sampleId || '');
   });
 
